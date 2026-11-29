@@ -40,8 +40,11 @@ export function uploadLabels(steps: Pick<FillStep, "kind" | "itemKind" | "prompt
   });
 }
 
-/** a starts b and ends on a word boundary there: "no" starts "no, thanks" but not "none" (#632). A blank option starts nothing (#722). */
-const startsWord = (a: string, b: string) => !!a && b.startsWith(a) && (b.length === a.length || /\W/.test(b[a.length]) || /\W/.test(a[a.length - 1]));
+/**
+ * a starts b and ends on a word boundary there: "no" starts "no, thanks" but not "none" (#632). A blank option starts nothing
+ * (#722). "#" and "+" are part of a name, so "c" starts neither "c#" nor "c++" (#1939). fill.js carries the same rule.
+ */
+const startsWord = (a: string, b: string) => !!a && b.startsWith(a) && (b.length === a.length || /[^\w#+]/.test(b[a.length]) || /\W/.test(a[a.length - 1]));
 
 /**
  * An option or answer as compared: a required mark ("Yes*") is not part of it (#1061), and curly quotes match straight
@@ -115,9 +118,16 @@ export function pickOne(answer: string, labels: string[]): number {
  * count too (#1647). So do "You have successfully completed the application", "Your application is in!", "Thank-you for
  * applying" and "Your resume has been submitted" (#1728). "You've applied!" and "You have applied to Acme." too, but not "Have you
  * applied before?" or "You have applied to this job before." (#1777).
+ * Nor a phrase led in by "could not confirm", "unable to verify" and the like: "We could not confirm your application has
+ * been received" is a failed submit (#1802).
+ * "Your application is on its way", "Application completed successfully" and "Applied!" on a line of its own count, and
+ * "submitted unsuccessfully" doesn't (#1858). "Thank you so much for applying", "Thank you very much for your application" and
+ * "Thanks again for applying" count (#1875).
+ * "Your application is submitted", "is now submitted" and "Your submission is received" count, but not "is not submitted",
+ * "Make sure your application is submitted" or "is submitted only after the last step" (#1886).
  * extension/firefox/fill.js and background.js carry the same pattern.
  */
-export const CONFIRMATION = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you) for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b|application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$)))/i;
+export const CONFIRMATION = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?<!\b(?:could(?:n['’]t| not)|can(?:['’]t|not)|(?:unable|failed) to)\s+(?:confirm|verify|tell|determine|check|ensure|guarantee)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you)(?: (?:so (?:very )?much|very much|again))? for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) is (?:now )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+(?:unsuccessfully|only|once|when|after|until|if)\b)|application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$))|\byour application is (?:now )?on its way\b|(?:^|\n)\s*applied!(?=\s*(?:\n|$)))/i;
 
 /**
  * Whether an answer reads as one for a checkbox at all: a yes, a no or nothing. A text answer ("https://linkedin.com/in/...")
@@ -134,9 +144,10 @@ export function answersBox(answer: string): boolean {
  * past tense too ("Agreed"), and "I have read and agree", "I understand" (#681), "I have read and understand", "I've read and understood" (#796),
  * "I hereby agree", "I hereby certify", a bare "Understood" and "Read and agreed" (#899).
  * "I authorize", "I attest" and "I affirm", for background-check and attestation boxes (#911).
+ * "I have read, understood and agree", "I have reviewed and agree", "I declare" and "I give my consent" (#1824).
  * Anything else, including empty, leaves the box as it is.
  */
 export function checksBox(answer: string): boolean {
   const a = answer.replace(/\*/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-  return /^(yes|true|(i(( have|'ve|’ve)? read| understand) and |read and |i (hereby )?)?(agreed?|acknowledged?|confirm(ed)?|consent(ed)?|certif(y|ied)|accept(ed)?|authori[sz]e[ds]?|attest(ed)?|affirm(ed)?)|(i(( have|'ve|’ve)? read and)? |read and )?underst(and|ood))\b/.test(a);
+  return /^(yes|true|(i(( have|'ve|’ve)? (read|reviewed)(,? understood,?)?| understand) and |(read|reviewed)(,? understood,?)? and |i (hereby )?)?(agreed?|acknowledged?|confirm(ed)?|consent(ed)?|certif(y|ied)|accept(ed)?|authori[sz]e[ds]?|attest(ed)?|affirm(ed)?|declared?)|i (hereby )?give (my )?consent|(i(( have|'ve|’ve)? (read|reviewed) and)? |(read|reviewed) and )?underst(and|ood))\b/.test(a);
 }

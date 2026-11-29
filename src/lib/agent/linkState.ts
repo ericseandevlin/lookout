@@ -1,4 +1,6 @@
 /** Pure classification of a posting check, kept apart from the DB code so it's testable. */
+import { listPage } from "./rules";
+
 export type LinkState = "open" | "gone" | "unknown";
 
 /** The line Lookout adds to a find's notes when it closes the posting. */
@@ -41,7 +43,9 @@ const CLOSED = [
   // Built In's "Sorry, this job was removed at 3:14 a.m. ...": "was" with filled, closed or removed only, so "this role was
   // available to remote candidates" stays open (#1271). "Has been archived" and "was archived" too (#1279).
   // Deleted, withdrawn, unpublished, cancelled and taken down too, but not "taken down to three days a week" (#1451).
-  /(?<!\b(?:(?:until|till|til)(?: such time as)?|once|when|after|if|before|unless|for|of|to|on|with|in|about) (?:the |this |a |our )?(?:(?:job|role|position) )?)(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)(job|position|posting|role|requisition|opening|vacancy|opportunity|listing)( ad)? ((is )?no longer (available|filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)|(is )?has (?:already |now )?been (available|filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)|was (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)\b)(?! to\b)/i,
+  // "No longer available" and "has been filled", but not "has been available since October 1" or "no longer filled by a
+  // contractor": those describe a live job (#1935).
+  /(?<!\b(?:(?:until|till|til)(?: such time as)?|once|when|after|if|before|unless|for|of|to|on|with|in|about) (?:the |this |a |our )?(?:(?:job|role|position) )?)(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)(job|position|posting|role|requisition|opening|vacancy|opportunity|listing)( ad)? ((is )?no longer (available|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)|(is )?has (?:already |now )?been (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)|was (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)\b)(?! to\b)/i,
   // Ending there too, as below (#1516).
   /(job|posting|position|page) (was )?not found(?=\s*(?:[.!?,;:|)\n-]|$))/i,
   /(?<!\b(?:until|till|til|once|when|after|if|before|unless) )this (job|position|posting|role)( ad)? (is |has )?(now )?(expired|closed|been filled)\b(?! to\b|[- ]?date\b|-)/i,
@@ -53,7 +57,9 @@ const CLOSED = [
   /\b(job|posting|position|listing|vacancy|opportunity|role|advert|opening|requisition)( ad| advert| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
   /(job|position|posting|role|page) you(['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open)) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired)|is no longer (available|active|open))\b/i,
-  /(job|position|posting|role|opening) is not available anymore/i,
+  // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
+  // available anymore": the job must be the subject, as above (#1864).
+  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (is not|isn['’]t) (available|open|active|live) (anymore|any longer)\b/i,
   // A duty about such a screen is not one: "the screen that says the page you're looking for doesn't exist", "customers who
   // can't find the page they need", "users who couldn't find the page, across web" (#1553).
   /(?<!\b(?:says|said|saying|reads|shows|showing|tells (?:them|users|people|you)|like|when|if|where|that|which) (?:that )?(?:the |this )?)page you(['’]re| are| were) looking for (doesn['’]t|does not|no longer) exists?|(?<!\bwho )(can(['’]|no)t|couldn['’]t|could not) find (that|this|the) page(?=\s*(?:[.!?\n]|$)|\s+you(?:['’]re| are| were)? (?:looking for|requested|wanted))/i,
@@ -88,10 +94,17 @@ const CLOSED = [
   // available for visa sponsorship" stay open.
   /\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)?\b[^.!?\n]{0,40}?\b(no longer exists?|does(?:n['’]t| not) exist)( anymore| any longer)?\s*(?:[.!?\n]|$)/i,
   /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( you(['’]re| are) looking for)? is (currently )?not available( anymore)?\s*(?:[.!?\n]|$)/i,
+  // "This job is unavailable", "This position is currently unavailable." Only as the end of the sentence, so "this role is
+  // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
+  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? is (currently |now )?unavailable\s*(?:[.!?\n]|$)/i,
+  // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
+  /\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b(?!,? (from|via|by|through)\b)/i,
+  // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800).
+  /(?:^|\n)\s*(?:(?:this )?(?:job|position|role|posting|vacancy) (?:has been )?filled|not (?:currently )?accepting (?:new )?applications)\s*[.!]?\s*(?:\n|$)/i,
   // "This position is not currently accepting applications", but not from agencies or by email, as above.
   /\b(is|are) not currently accepting (applications|applicants|candidates)\b(?!,? (from|via|by|through)\b)/i,
-  // "Applications closed" on its own line, and "The application deadline has passed".
-  /(?:^|\n)\s*applications? (?:are )?closed\s*[.!]?\s*(?:\n|$)/i,
+  // "Applications closed" on its own line, "Closed for applications" too (#1887), and "The application deadline has passed".
+  /(?:^|\n)\s*(?:applications? (?:are )?closed|closed (?:to|for) (?:new )?applications)\s*[.!]?\s*(?:\n|$)/i,
   /\b(application|applications|submission) deadline (has|have) (now )?passed\b/i,
   // "The deadline to apply for this job has passed", "The deadline for this position has passed", "The application
   // deadline for this role has now passed" (#1714). The job or applying must follow "deadline".
@@ -99,6 +112,21 @@ const CLOSED = [
   // "We're no longer hiring for this role", "We are no longer recruiting for this position" (#1458). The job must follow,
   // so "no longer hiring for our old office" or "we're no longer recruiting through agencies" stays open.
   /\bno longer (hiring|recruiting) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity)\b/i,
+  // "Hiring for this role has paused", "Recruiting for this position has ended", "Recruitment for this vacancy has now
+  // closed", "Hiring is on hold for this role" (#1864). The job must be named, so "hiring is paused for our Berlin office" or
+  // "we paused hiring last year" stays open.
+  /\b(hiring|recruiting|recruitment|the search) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity) (is |has )?(now |currently )?(been )?(paused|on hold|suspended|ended|concluded|closed|complete|completed)\b(?! to\b)/i,
+  /\b(hiring|recruiting|recruitment) (is|has been) (now |currently )?(paused|on hold|suspended) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity)\b/i,
+  // "This role is on hold", only as the end of the sentence (#1864).
+  /\b(this|the) (job|position|posting|role|opening|vacancy|requisition)( posting| post| ad)? is (currently |now )?on hold\s*(?:[.!?\n]|$)/i,
+  // "The application window has closed", "The application period for this job is over", "The window to apply has
+  // closed" (#1887). "The application window closes Friday" is a deadline still ahead and stays open.
+  /\b(?:application|applications|submission|hiring) (?:window|period)(?: for (?:this|the) (?:job|role|position|posting|vacancy|opening|opportunity))? (?:has |is )?(?:now |already )?(?:closed|ended|over|expired)\b(?! to\b)|\bwindow to apply(?: for (?:this|the) (?:job|role|position|posting|vacancy|opening|opportunity))? (?:has |is )?(?:now |already )?(?:closed|ended|over)\b(?! to\b)/i,
+  // "This job is closed to applications", "This role is closed for applications", only as the end of the sentence, so
+  // "closed to applicants outside the EU" stays open (#1887).
+  /\b(job|posting|position|role|vacancy|opportunity|listing|advert|opening|requisition)( posting| post| ad| advert| opening)? (is |has )?(now )?(been )?closed (?:to|for) (?:applications|applicants|candidates|submissions)\s*(?:[.!?\n]|$)/i,
+  // "Applications are no longer open", ending the sentence, so "no longer open to agencies" stays open (#1887).
+  /\bapplications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (open|available)\s*(?:[.!?\n]|$)/i,
   // "We have stopped accepting applications for this job", but not from agencies or by email, as above (#1458).
   /\b(have|has|we['’]ve) (now )?stopped accepting (applications|applicants|candidates)\b(?!,? (from|via|by|through)\b)/i,
 ];
@@ -153,14 +181,38 @@ function saysClosed(r: RegExp, text: string) {
   return false;
 }
 
-export function classifyPage(status: number, text: string, finalUrl = ""): { state: LinkState; reason: string } {
+/** via: the addresses the fetch was redirected to on its way to finalUrl (#1925). */
+export function classifyPage(status: number, text: string, finalUrl = "", via: string[] = []): { state: LinkState; reason: string } {
   if (status === 404 || status === 410) return { state: "gone", reason: `page answered ${status}` };
-  // Greenhouse sends a closed job to the company's board with ?error=true, Workable with ?not_found=true (#1099).
-  if (/[?&](error|not_found)=true\b/.test(finalUrl)) return { state: "gone", reason: "the job board says it's closed" };
+  // Greenhouse sends a closed job to the company's board with ?error=true, Workable with ?not_found=true (#1099). The board
+  // may then send it on to the company's careers page (Airbnb, Stripe, Figma), so any address on the way counts (#1925).
+  // Jobvite sends one to the company's job list with ?error=404 (#1927).
+  if ([...via, finalUrl].some((u) => /[?&](?:(?:error|not_found)=true|error=(?:404|410))(?![\w.-])/.test(u))) return { state: "gone", reason: "the job board says it's closed" };
   if (status !== 200) return { state: "unknown", reason: `page answered ${status}` };
   const head = text.slice(0, 2500);
   // Closed wording wins: real "job not available" pages often mention maintenance or sign-in somewhere too.
   if (CLOSED.some((r) => saysClosed(r, head))) return { state: "gone", reason: "page says it's closed" };
   if (NOT_A_VERDICT.some((r) => r.test(head))) return { state: "unknown", reason: "site unavailable or blocked" };
   return { state: "open", reason: "posting is up" };
+}
+
+/**
+ * The job link was sent up to its own board's list of jobs, as Breezy does with a job that's gone: same host, a path
+ * that holds the job's path, and a page listPage reads as a list (#1928). Narrow so no live job closes on it: a locale or
+ * /apply redirect is not a parent path, and a login or careers site on another host proves nothing.
+ */
+export function sentToBoardHome(jobUrl: string, finalUrl: string): boolean {
+  let job: URL, landed: URL;
+  try {
+    job = new URL(jobUrl);
+    landed = new URL(finalUrl);
+  } catch {
+    return false;
+  }
+  const host = (u: URL) => u.hostname.toLowerCase().replace(/^www\./, "");
+  if (host(job) !== host(landed)) return false;
+  const path = (u: URL) => u.pathname.replace(/\/+$/, "").toLowerCase();
+  const [from, to] = [path(job), path(landed)];
+  if (from === to || !from.startsWith(`${to}/`)) return false;
+  return listPage(finalUrl) && !listPage(jobUrl);
 }

@@ -459,14 +459,14 @@ describe("extension fill: choices", () => {
     expect((p.doc.querySelector("#o1") as HTMLInputElement).checked).toBe(false);
   });
 
-  it("ticks a lone labeled checkbox on any yes, by the same rule as the server (#669)", async () => {
-    const answers = ["Yes, I agree", "I acknowledge", "I certify", "No", "", "I do not agree", "Agreed", "I have read and agree", "I understand", "I have read and understand", "I authorize", "I attest"];
+  it("ticks a lone labeled checkbox on any yes, by the same rule as the server (#669, #1824)", async () => {
+    const answers = ["Yes, I agree", "I acknowledge", "I certify", "No", "", "I do not agree", "Agreed", "I have read and agree", "I understand", "I have read and understand", "I authorize", "I attest", "I have read, understood and agree", "I declare", "I give my consent"];
     const p = page(answers.map((_, i) => `<label><input type="checkbox" id="b${i}"> Consent ${i}</label>`).join(""));
     const log = await p.fill({ steps: answers.map((content, i) => ({ prompt: `Consent ${i}`, kind: "text", content, required: false })) });
     const ticked = answers.map((_, i) => (p.doc.querySelector(`#b${i}`) as HTMLInputElement).checked);
-    expect(ticked).toEqual([true, true, true, false, false, false, true, true, true, true, true, true]);
+    expect(ticked).toEqual([true, true, true, false, false, false, true, true, true, true, true, true, true, true, true]);
     expect(ticked).toEqual(answers.map(checksBox));
-    expect(log.map((l) => l.how)).toEqual(["checked", "checked", "checked", "left unchecked", "left unchecked", "left unchecked", "checked", "checked", "checked", "checked", "checked", "checked"]);
+    expect(log.map((l) => l.how)).toEqual(["checked", "checked", "checked", "left unchecked", "left unchecked", "left unchecked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked"]);
   });
 
   it("never unticks a box whose label only holds a text answer's question (#1112)", async () => {
@@ -742,6 +742,25 @@ describe("extension fill: custom dropdowns", () => {
     const log = await p.fill({ steps: [text("Phone", "555-0100")] });
     expect(log[1]).toEqual({ prompt: "Phone country", ok: true, how: "picked option" });
     expect((p.doc.querySelector("#cc") as HTMLInputElement).dataset.picked).toBe("United States");
+  });
+
+  it("sets the phone's picker to the country the packet names (#1794)", async () => {
+    const p = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><input id="cc" role="combobox">`);
+    combobox(p.w, "cc", ["United States", "United Kingdom +44"]);
+    const log = await p.fill({ steps: [text("Phone", "+44 20 7946 0958")], phoneCountry: "United Kingdom" });
+    expect(log[1]).toEqual({ prompt: "Phone country", ok: true, how: "picked option" });
+    expect((p.doc.querySelector("#cc") as HTMLInputElement).dataset.picked).toBe("United Kingdom +44");
+  });
+
+  it("selects the packet's country in a native <select>, and says so when it isn't there (#1794)", async () => {
+    const opts = `<option value="us">United States</option><option value="de">Germany</option>`;
+    const p = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><select id="cc">${opts}</select>`);
+    const log = await p.fill({ steps: [text("Phone", "+49 30 123456")], phoneCountry: "Germany" });
+    expect(log[1]).toEqual({ prompt: "Phone country", ok: true, how: "selected" });
+    expect(p.value("#cc")).toBe("de");
+    const q = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><select id="cc">${opts}</select>`);
+    const miss = await q.fill({ steps: [text("Phone", "+33 1 23 45 67 89")], phoneCountry: "France" });
+    expect(miss[1]).toEqual({ prompt: "Phone country", ok: false, how: "France not in the list" });
   });
 
   it("picks United States from a native country <select> next to the phone", async () => {

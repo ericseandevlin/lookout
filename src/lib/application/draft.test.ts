@@ -144,6 +144,59 @@ describe("newNumbers", () => {
     expect(newNumbers("Led 4 teams.", "Led 4 teams and $5 million in spend.")).toEqual(["$5m"]);
   });
 
+  it("doesn't take a word like B2B, K-12 or M&A after a number as its unit (#1932)", () => {
+    expect(newNumbers("Launched 3 B2B products", "Launched 3 products")).toEqual([]);
+    expect(newNumbers("Built tools for 4 K-12 districts", "Built tools for 4 school districts")).toEqual([]);
+    expect(newNumbers("Supported 12 M&A deals", "Supported 12 deals")).toEqual([]);
+    expect(newNumbers("Launched 3 products", "Launched 3 B2B products")).toEqual([]);
+    // Units still read: a range, a plus, and a unit before a stop.
+    expect(newNumbers("Raised $5M-$10M from 50K+ users", "Raised $5M-$10M from 50K+ users")).toEqual([]);
+    expect(newNumbers("Raised $5M.", "Raised $6M.")).toEqual(["$6m"]);
+    expect(newNumbers("Grew to 5K users", "Grew from 5K-10K users")).toEqual(["10k"]);
+  });
+
+  it("reads tens, hundreds, a dozen and 'per cent' in the master as the draft's digits (#1798)", () => {
+    expect(newNumbers("Led thirty engineers", "Led 30 engineers")).toEqual([]);
+    expect(newNumbers("Opened Forty stores", "Opened 40 stores")).toEqual([]);
+    expect(newNumbers("Managed twenty-five designers and sixty one vendors", "Managed 25 designers and 61 vendors")).toEqual([]);
+    expect(newNumbers("Served one hundred clients", "Served 100 clients")).toEqual([]);
+    expect(newNumbers("Served two hundred and fifty clients", "Served 250 clients")).toEqual([]);
+    expect(newNumbers("Ran a dozen launches", "Ran 12 launches")).toEqual([]);
+    expect(newNumbers("Cut costs by ten percent", "Cut costs by 10%")).toEqual([]);
+    expect(newNumbers("Grew revenue by 35 per cent", "Grew revenue by 35%")).toEqual([]);
+    expect(newNumbers("Grew revenue by 35%", "Grew revenue by 35 per cent")).toEqual([]);
+    expect(newNumbers("Reached ten thousand users", "Reached 10,000 users")).toEqual([]);
+    // Still flagged: a different number, and "hundreds" or "dozens" are no count.
+    expect(newNumbers("Led thirty engineers", "Led 35 engineers")).toEqual(["35"]);
+    expect(newNumbers("Served hundreds of clients across dozens of teams", "Served 100 clients across 12 teams")).toEqual(["100", "12"]);
+    expect(newNumbers("One of the leads on the team", "1 of the leads")).toEqual(["1"]);
+  });
+
+  it("flags a made-up number the draft spells out (#1931)", () => {
+    expect(newNumbers("Managed a team of 6 designers", "Managed a team of twelve designers")).toEqual(["12"]);
+    expect(newNumbers("10 years in product design", "I bring fifteen years of product design")).toEqual(["15"]);
+    expect(newNumbers("Reached 10,000 users", "Reached one million users")).toEqual(["1m"]);
+    // The same fact in words on either side, and a lone "one", stay unflagged.
+    expect(newNumbers("Managed a team of 6 designers", "Managed a team of six designers")).toEqual([]);
+    expect(newNumbers("Led thirty engineers", "Led thirty engineers")).toEqual([]);
+    expect(newNumbers("Led 4 teams", "One of the leads across 4 teams")).toEqual([]);
+  });
+
+  it("reads 'one million', 'a thousand' and 'half a million' in the master as the draft's digits (#1920)", () => {
+    expect(newNumbers("Reached one million users", "Reached 1 million users")).toEqual([]);
+    expect(newNumbers("Reached One Million users", "Reached 1M users")).toEqual([]);
+    expect(newNumbers("Opened one thousand stores", "Opened 1,000 stores")).toEqual([]);
+    expect(newNumbers("Served a million riders", "Served 1M riders")).toEqual([]);
+    expect(newNumbers("Managed one billion dollars in spend", "Managed 1 billion dollars in spend")).toEqual([]);
+    expect(newNumbers("Grew to half a million users", "Grew to 500K users")).toEqual([]);
+    expect(newNumbers("Grew to half a million users", "Grew to 500,000 users")).toEqual([]);
+    expect(newNumbers("Processed half a billion events", "Processed 500M events")).toEqual([]);
+    // Still flagged: a different count, and a lone "one" is no count.
+    expect(newNumbers("Reached one million users", "Reached 2 million users")).toEqual(["2m"]);
+    expect(newNumbers("Grew to half a million users", "Grew to 600K users")).toEqual(["600k"]);
+    expect(newNumbers("One of the leads on the team", "1 of the leads")).toEqual(["1"]);
+  });
+
   it("reads a + after a unit the way it reads one after a plain number (#1611)", () => {
     expect(newNumbers("Served 50K+ users.", "Served over 50,000 users.")).toEqual([]);
     expect(newNumbers("Served over 50,000 users.", "Served 50K+ users.")).toEqual([]);

@@ -153,6 +153,18 @@ describe("sameJob", () => {
     // An employer param alone names no job, so it does not change the key.
     expect(jobKey("https://career4.successfactors.com/career?company=acmeP")).toBe("url:career4.successfactors.com/career");
   });
+  it("matches a SuccessFactors career site's apply page to its posting by host and ID (#1869)", () => {
+    const job = "https://jobs.acme.com/job/New-York-Senior-Designer-NY-10001/1234567801/";
+    expect(jobKey(job)).toBe("jobid:jobs.acme.com:1234567801");
+    expect(sameJob(["https://jobs.acme.com/talentcommunity/apply/1234567801/?locale=en_US"], [job])).toBe(true);
+    expect(sameJob(["https://jobs.acme.com/job/New-York-Senior-Designer/1234567801"], [job])).toBe(true);
+    expect(sameJob(["https://jobs.acme.com/talentcommunity/apply/1234567802/?locale=en_US"], [job])).toBe(false);
+    expect(sameJob(["https://jobs.globex.com/talentcommunity/apply/1234567801/"], [job])).toBe(false);
+    // A /job/<slug> page without a long ID, or with more after it, keeps its path key.
+    expect(jobKey("https://acme.com/job/senior-designer")).toBe("url:acme.com/job/senior-designer");
+    expect(jobKey("https://acme.com/job/senior-designer/12345")).toMatch(/^url:/);
+    expect(jobKey("https://acme.com/job/nyc/1234567801/details")).toMatch(/^url:/);
+  });
   it("keeps a hash route as part of the job, but not a plain anchor (#841)", () => {
     expect(sameJob(["https://careers.acme.com/#/jobs/101"], ["https://careers.acme.com/#/jobs/202"])).toBe(false);
     expect(sameJob(["https://careers.acme.com/#!/job/101/apply"], ["https://careers.acme.com/#!/job/101"])).toBe(true);
@@ -176,6 +188,76 @@ describe("sameJob", () => {
     const ulti = "https://recruiting.ultipro.com/ACM1000ACME/JobBoard/0b6b7c8e-1a2b-4c3d-9e8f-123456789abc/OpportunityDetail?opportunityId=1f2e3d4c-5b6a-4789-8abc-def012345678";
     expect(sameJob([ulti.replace("OpportunityDetail", "OpportunityApply")], [ulti])).toBe(true);
     expect(sameJob([ulti.replace("OpportunityDetail", "OpportunityApply").replace("1f2e3d4c", "aaaaaaaa")], [ulti])).toBe(false);
+  });
+
+  it("keys a Taleo Business Edition job by employer and ID, and matches its apply page (#1842)", () => {
+    const tbe = (page: string, org: string, rid: string) => `https://chk.tbe.taleo.net/chk01/ats/careers/v2/${page}?org=${org}&cws=39&rid=${rid}`;
+    expect(jobKey(tbe("viewRequisition", "ACME", "1234"))).toBe("taleo:chk.tbe.taleo.net:acme:1234");
+    expect(jobKey(tbe("viewRequisition", "ACME", "1234"))).not.toBe(jobKey(tbe("viewRequisition", "ACME", "5678")));
+    expect(jobKey(tbe("viewRequisition", "ACME", "1234"))).not.toBe(jobKey(tbe("viewRequisition", "GLOBEX", "1234")));
+    expect(sameJob([tbe("viewRequisition", "GLOBEX", "77")], [tbe("viewRequisition", "ACME", "1234")])).toBe(false);
+    expect(sameJob([tbe("applyRequisition", "ACME", "1234")], [tbe("viewRequisition", "ACME", "1234")])).toBe(true);
+  });
+
+  it("keys a Dice job by its ID and matches its apply wizard (#1868)", () => {
+    const id = "0c3f1a2b-4d5e-6f70-8a9b-0c1d2e3f4a5b";
+    const job = `https://www.dice.com/job-detail/${id}`;
+    expect(jobKey(job)).toBe(`dice:${id}`);
+    expect(sameJob([`https://www.dice.com/job-applications/${id}/wizard`], [job])).toBe(true);
+    expect(sameJob([`https://www.dice.com/job-applications/${id.toUpperCase()}/wizard?step=2`], [`${job}?searchlink=x`])).toBe(true);
+    expect(sameJob(["https://www.dice.com/job-applications/11111111-2222-3333-4444-555555555555/wizard"], [job])).toBe(false);
+    // A search or a company page is no one job.
+    expect(jobKey("https://www.dice.com/jobs?q=designer")).toMatch(/^url:/);
+    expect(jobKey("https://www.dice.com/company-profile/acme")).toMatch(/^url:/);
+  });
+
+  it("matches an Avature apply page to its posting, with or without the title and locale (#1880)", () => {
+    const job = "https://ea.avature.net/en_US/careers/JobDetail/Senior-UX-Designer/12345";
+    expect(jobKey(job)).toBe("avature:ea.avature.net:12345");
+    expect(sameJob(["https://ea.avature.net/en_US/careers/ApplicationMethods?jobId=12345"], [job])).toBe(true);
+    expect(sameJob(["https://ea.avature.net/careers/JobDetail?jobId=12345&source=LinkedIn"], [job])).toBe(true);
+    expect(sameJob(["https://ea.avature.net/careers/JobDetail/12345"], [job])).toBe(true);
+    expect(sameJob(["https://ea.avature.net/en_US/careers/ApplicationMethods?jobId=67890"], [job])).toBe(false);
+    expect(sameJob(["https://other.avature.net/en_US/careers/JobDetail/Senior-UX-Designer/12345"], [job])).toBe(false);
+    // The search list isn't one job.
+    expect(jobKey("https://ea.avature.net/en_US/careers/SearchJobs")).toMatch(/^url:/);
+  });
+
+  it("keys a Rippling job by its UUID, with or without a locale or the apply step (#1901)", () => {
+    const id = "1b2c3d4e-1111-2222-3333-444455556666";
+    const job = `https://ats.rippling.com/acme/jobs/${id}`;
+    expect(jobKey(job)).toBe(`rippling:${id}`);
+    expect(sameJob([`https://ats.rippling.com/en-GB/acme/jobs/${id}`], [job])).toBe(true);
+    expect(sameJob([`https://ats.rippling.com/acme/jobs/${id.toUpperCase()}/apply?step=application`], [job])).toBe(true);
+    expect(sameJob([`https://ats.rippling.com/en-US/acme/jobs/${id}/apply/`], [`${job}?jobSite=LinkedIn`])).toBe(true);
+    expect(sameJob(["https://ats.rippling.com/acme/jobs/11111111-2222-3333-4444-555555555555"], [job])).toBe(false);
+    // The board home has no job.
+    expect(jobKey("https://ats.rippling.com/acme/jobs")).toMatch(/^url:/);
+    expect(jobKey("https://ats.rippling.com/en-GB/acme")).toMatch(/^url:/);
+  });
+
+  it("keys a BambooHR job by its ID, on /careers/<id> and the old /jobs/view.php?id= (#1903)", () => {
+    const job = "https://acme.bamboohr.com/careers/123";
+    expect(jobKey(job)).toBe("bamboohr:acme.bamboohr.com:123");
+    expect(sameJob(["https://acme.bamboohr.com/jobs/view.php?id=123"], [job])).toBe(true);
+    expect(sameJob(["https://acme.bamboohr.com/careers/123/apply?source=linkedin"], ["https://acme.bamboohr.com/jobs/view.php?id=123&source=aWQ9MTU="])).toBe(true);
+    expect(sameJob(["https://acme.bamboohr.com/careers/456"], [job])).toBe(false);
+    expect(sameJob(["https://globex.bamboohr.com/careers/123"], [job])).toBe(false);
+    // The board home has no ID.
+    expect(jobKey("https://acme.bamboohr.com/careers")).toMatch(/^url:/);
+    expect(jobKey("https://acme.bamboohr.com/jobs/view.php")).toMatch(/^url:/);
+  });
+
+  it("keys a JazzHR job by its code, with or without the title (#1870)", () => {
+    const job = "https://acme.applytojob.com/apply/AbC123xYz/Product-Designer";
+    expect(jobKey(job)).toBe("jazzhr:acme.applytojob.com:abc123xyz");
+    expect(sameJob(["https://acme.applytojob.com/apply/AbC123xYz"], [job])).toBe(true);
+    expect(sameJob(["https://acme.applytojob.com/apply/AbC123xYz/?source=LinkedIn"], [job])).toBe(true);
+    expect(sameJob(["https://acme.applytojob.com/apply/ZzZ987wVu/Product-Designer"], [job])).toBe(false);
+    expect(sameJob(["https://globex.applytojob.com/apply/AbC123xYz/Product-Designer"], [job])).toBe(false);
+    // The board home has no code.
+    expect(jobKey("https://acme.applytojob.com/apply")).toMatch(/^url:/);
+    expect(jobKey("https://acme.applytojob.com/apply/jobs")).toMatch(/^url:/);
   });
 
   it("matches a Paylocity form to its posting by job ID (#1435)", () => {

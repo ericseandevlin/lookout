@@ -19,15 +19,23 @@ const EEO = /ethnic|\brace\b|racial|hispanic|latin[oax]|gender|\bsex\b|sexual or
 // Questions about one employer: a No is true almost everywhere, but a Yes or a referrer's name is about that company only.
 // \b: "referr" sits inside "preferred", which made every preferred name a referrer's (#1048).
 const ONE_EMPLOYER = /previously (worked|employed)|ever (been )?employed by|worked (here|for us)|\breferr/i;
-// "When would you be available to start?" and "availability to start" too (#1596).
-const START = /start date|earliest.*start|when can you start|availab(le|ility) to start/i;
+// "When would you be available to start?" and "availability to start" too (#1596). "When are you able to start?", "How
+// soon could you start?", "What date can you begin?" and "Earliest date you could join?" too (#1874), but not "When can
+// you join a call?".
+const START =
+  /start date|earliest.*(start|join|begin)|when can you start|availab(le|ility) to start|\b(?:when|how soon|what date)\b[^?.]{0,30}?\b(?:can|could|would|will|are|might)\s+you\b[^?.]{0,20}?\b(?:start|begin|join)\b(?!\s+(?:a|an|the|our)\s+(?:call|interview|meeting|conversation|chat)\b)/i;
+// A notice period that names a day ("Ends January 31", "My last day is Friday") is as dated as a start day (#1852).
+const NOTICE = /notice period|how much notice/i;
 // A calendar date ("12/1", "2026-12-01", "Dec 1", "June 1st", "1st December", "January 2027") passes;
 // "2 weeks after an offer" stays true (#1079).
 // Whole month names only: "dec" must not match "decision". "May" alone is a verb too, so it needs a day or year beside it.
 const MONTH = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b\.?/i;
 // "2-3 weeks" and "4-6 weeks after an offer" are a span, not a day and month (#1575).
 const DATE_FORMS = /\b\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?\b(?!\s*(?:business\s+|working\s+)?(?:days?|weeks?|wks?|months?|mos?)\b)|\b\d{4}-\d{2}-\d{2}\b|\bmay,?\s+(\d{1,2}|(19|20)\d{2})\b|\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?may\b|\b\d{1,2}(st|nd|rd|th)\b|\b(19|20)\d{2}\b/i;
-const DATE = { test: (a: string) => MONTH.test(a) || DATE_FORMS.test(a) };
+// A day named from when it was written is one too: "Next Monday", "Tomorrow", "End of Q1", "After the holidays" (#1845).
+const RELATIVE_DAY =
+  /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|tonight|q[1-4]|holidays?|thanksgiving|christmas|xmas|new year(?:['’]s)?|easter)\b|\b(?:this|next|coming|following)\s+(?:week|month|year|quarter|spring|summer|fall|autumn|winter|season)\b|\bend of (?:the )?(?:week|month|year|quarter)\b|\b(?:spring|summer|fall|autumn|winter)\s+(?:19|20)?\d{2}\b/i;
+const DATE = { test: (a: string) => MONTH.test(a) || DATE_FORMS.test(a) || RELATIVE_DAY.test(a) };
 
 // "How did you hear about us?" answered with a referral, a friend or a recruiter is about that company; "LinkedIn" travels (#1097).
 const HEARD = /how did you (hear|learn|find out)|where did you (hear|learn|find)/i;
@@ -35,7 +43,7 @@ const REFERRAL = /\breferr|\bemployee\b|\bfriend|\bcolleague|\bco-?worker|\brecr
 
 /** An answer that fits only the application it was given on, so it must not travel to the next one (#1032). */
 export const onlyThisOne = (question: string, answer: string) =>
-  (ONE_EMPLOYER.test(question) && !/^no\b/i.test(answer.trim())) || (START.test(question) && DATE.test(answer)) || (HEARD.test(question) && REFERRAL.test(answer));
+  (ONE_EMPLOYER.test(question) && !/^no\b/i.test(answer.trim())) || ((START.test(question) || NOTICE.test(question)) && DATE.test(answer)) || (HEARD.test(question) && REFERRAL.test(answer));
 
 export const answerKey = (q: string) =>
   q
@@ -75,18 +83,42 @@ const JOB_PLACE_FIRST =
 // work in?" are facts about the person and stay.
 const JOB_SITE =
   /\b(?:which|what)\s+(?:city|office|site|location)s?\b[^?.]{0,40}?\b(?:(?:are|were)\s+you\s+(?:apply\w*|interested)|you(?:['’]re| are)\s+(?:apply\w*|interested)|(?:would|wish|want|like|prefer|hope|plan)\w*\s+(?:to\s+)?(?:be\s+)?(?:work\w*|join\w*|based))\b|\bpreferred\s+(?:work\s+|office\s+|job\s+)?(?:city|office|site|location)\b|\boffice location\b/i;
-const JOB_PLACE = new RegExp(`${JOB_PLACE_FIRST.source}|${MORE_PLACES.source}|${JOB_SITE.source}`, "i");
+// Moving to the employer's own site, or for this one job: "Are you open to relocation to our headquarters?" and "willing to
+// relocate to Austin for this job?" Each employer's headquarters is somewhere else, so the answer never travels (#1814).
+// "Are you willing to relocate?" with no place is about the person and stays.
+const RELOCATE_SITE =
+  /\brelocat\w*\b[^?.]{0,40}?\b(?:to|near|for)\s+(?:(?:one|any)\s+of\s+)?(?:our|the company['’]?s|its)\s+(?:[\w-]+\s+){0,3}?(?:headquarters|hq|offices?|campus(?:es)?|sites?|locations?|hubs?|studios?)\b|\brelocat\w*\b[^?.]{0,60}?\bfor\s+(?:this|the)\s+(?:job|opportunity|role|position)\b/i;
+// "The location(s) of this role", "the country(ies) for this position", "the posting country" and "the country where the
+// vacancy is based" (#1818). The "(s)" broke "location of this role", and "vacancy" wasn't read like "role".
+const PLURAL_PLACES =
+  /\b(?:country|countries|location|locations)(?:\s*\((?:s|ies)\))?\s+(?:of|for)\s+(?:this|the)\s+(?:role|job|position|opportunity|posting|vacancy)\b|\bposting (?:country|location)\b|\bvacancy\b[^?.]{0,20}?\b(?:is|will be)\s+(?:based|located)\b|\b(?:country|location)\s+of\s+(?:this|the)\s+vacancy\b/i;
+// "The country where you are applying", "the opportunity's location", "the advertised role" and "the advertised location"
+// (#1893). "For which" and "in which" were read before; "where" was not, and "opportunity" and "vacancy" had no possessive.
+// "How did you hear about this advertised position?" names no place and still travels.
+const APPLYING_PLACES =
+  /\b(?:country|countries|location|region|place)\s+(?:where|in which)\s+(?:you are|you['’]re)\s+applying\b|\b(?:opportunity|vacancy|posting|listing)['’]s\s+(?:country|location)\b|\badvertised\s+(?:location|country)\b|\b(?:country|location)\s+(?:of|for)\s+(?:the|this)\s+advertised\s+(?:role|job|position|vacancy|opportunity)\b/i;
+const JOB_PLACE = new RegExp(
+  `${JOB_PLACE_FIRST.source}|${MORE_PLACES.source}|${JOB_SITE.source}|${RELOCATE_SITE.source}|${PLURAL_PLACES.source}|${APPLYING_PLACES.source}`,
+  "i",
+);
 // "How did you hear about this position?" is the same question as "...this job?", so it travels the same way (#1545).
 const neverKept = (question: string) =>
   JOB_PLACE.test(question) || NEVER.test(AUTH.test(question) || HEARD.test(question) ? question.replace(/\bthis (role|position|job|opportunity)\b/gi, " ") : question);
 
 export function isCommon(question: string, answer: string) {
-  return COMMON.test(question) && !neverKept(question) && !EEO.test(question) && answer.trim().length > 0 && answer.length <= 300 && !onlyThisOne(question, answer);
+  return (COMMON.test(question) || START.test(question)) && !neverKept(question) && !EEO.test(question) && answer.trim().length > 0 && answer.length <= 300 && !onlyThisOne(question, answer);
 }
 
 export function upsert(list: SavedAnswer[], question: string, answer: string): SavedAnswer[] {
   const key = answerKey(question);
-  const rest = list.filter((s) => s.key !== key);
+  // Two places in parentheses are two questions, as `match` reads them: "(Canada)" never replaces "(United States)" (#1941).
+  // Without one on either side it is the same question reworded: "Phone (mobile)" fixes "Phone" (#575).
+  const q = qualifier(question);
+  const rest = list.filter((s) => {
+    if (s.key !== key) return true;
+    const sq = qualifier(s.question);
+    return !!q && !!sq && sq !== q;
+  });
   return [...rest, { key, question: question.trim(), answer: answer.trim(), updatedAt: new Date().toISOString() }].sort((a, b) => a.question.localeCompare(b.question));
 }
 

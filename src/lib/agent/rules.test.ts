@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, legacyFingerprint, listPage, normUrl, placeId, placesDiffer, remoteFirst, suffixedFingerprint } from "./rules";
+import { applyRules, bareCompany, fingerprint, jobPageUrl, legacyFingerprint, listPage, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
 
@@ -52,7 +53,8 @@ describe("dedupe keys", () => {
     );
   });
   it("keeps the fingerprints of Latin-script postings stored before #1075", () => {
-    expect(fingerprint("Tishman Speyer", "Director of Banquets", "Rockefeller Center, NY")).toBe("17ef17fd57dd4d6761d52d8fa79b4c4684a3352d");
+    // "Director of" keys as "Director" since #1913; the key from before it still holds the old value, and baseKey looks it up.
+    expect(rankOnlyFingerprint("Tishman Speyer", "Director of Banquets", "Rockefeller Center, NY")).toBe("17ef17fd57dd4d6761d52d8fa79b4c4684a3352d");
     expect(legacyFingerprint("Café Société", "Sous-Chef (Nuit)", "Montréal, QC")).toBe("e82bc15d03229e2083e76c1f412fdc15adb57778");
     expect(legacyFingerprint("Tishman Speyer", "Director of Banquets", "Rockefeller Center, NY")).toBe("17ef17fd57dd4d6761d52d8fa79b4c4684a3352d");
   });
@@ -81,6 +83,123 @@ describe("dedupe keys", () => {
     expect(suffixedFingerprint("Acme, Inc.", "Designer", "Paris")).not.toBe(fingerprint("Acme, Inc.", "Designer", "Paris"));
     expect(suffixedFingerprint("Acme", "Designer", "Paris")).toBe(fingerprint("Acme", "Designer", "Paris"));
     expect(legacyFingerprint("Acme, Inc.", "Designer", "Paris")).toBe(suffixedFingerprint("Acme, Inc.", "Designer", "Paris"));
+  });
+  it("reads 'Sr.', 'Sr' and 'Snr' as senior and 'Jr.' as junior in the title (#1828)", () => {
+    const k = (t: string) => fingerprint("Acme", t, "New York, NY");
+    for (const t of ["Sr. Product Designer", "Sr Product Designer", "SR. PRODUCT DESIGNER", "Snr Product Designer", "Sr.Product Designer"]) expect(k(t), t).toBe(k("Senior Product Designer"));
+    expect(k("Product Designer, Sr.")).toBe(k("Product Designer, Senior"));
+    expect(k("Jr. Designer")).toBe(k("Junior Designer"));
+    // Only a whole word: "Srinivasan" and "Jrnl" stay as they are, and senior stays apart from junior.
+    expect(k("Srinivasan Designer")).not.toBe(k("Senior inivasan Designer"));
+    expect(k("Sr. Designer")).not.toBe(k("Jr. Designer"));
+    // The key from before #1828 keeps "sr", and is the same as the new one for a title without it.
+    expect(unspelledFingerprint("Acme", "Sr. Product Designer", "New York, NY")).not.toBe(k("Sr. Product Designer"));
+    expect(unspelledFingerprint("Acme, Inc.", "Product Designer", "New York, NY")).toBe(fingerprint("Acme, Inc.", "Product Designer", "New York, NY"));
+    // The older keys are frozen: they never spell the rank out.
+    expect(suffixedFingerprint("Acme", "Sr. Product Designer", "New York, NY")).toBe(unspelledFingerprint("Acme", "Sr. Product Designer", "New York, NY"));
+  });
+  it("keys a company without a legal form from outside the US too (#1831)", () => {
+    const k = (c: string) => fingerprint(c, "Senior Product Designer", "New York, NY");
+    for (const c of ["Acme Pvt Ltd", "Acme Pvt. Ltd.", "Acme Private Limited", "Acme Pte. Ltd.", "Acme & Co.", "Acme and Company", "Acme SE", "Acme N.V.", "Acme NV", "Acme AB", "Acme Oy", "Acme Oyj", "Acme A/S", "Acme SAS", "Acme S.A.S.", "Acme S.p.A.", "Acme S.r.l.", "Acme SRL", "Acme S.L.", "Acme Ltda", "Acme K.K.", "Acme Sdn Bhd", "Acme GmbH & Co. KG"]) expect(k(c), c).toBe(k("Acme"));
+    expect(bareCompany("Acme & Co.")).toBe("Acme");
+    expect(bareCompany("Procter & Gamble Co.")).toBe("Procter & Gamble");
+    // A form that is also a word stays unless it has its dots, and "Private" stays without "Limited" after it.
+    expect(bareCompany("Acme Spa")).toBe("Acme Spa");
+    expect(bareCompany("Acme Private")).toBe("Acme Private");
+    expect(bareCompany("Acme Bros")).toBe("Acme Bros");
+    expect(bareCompany("Base")).toBe("Base");
+    expect(k("Acme Labs AB")).not.toBe(k("Acme"));
+    // The key from before #1831 keeps the newer forms, and is the same as the new one for a company with none of them.
+    expect(usFormFingerprint("Acme Pvt Ltd", "Designer", "Paris")).not.toBe(fingerprint("Acme Pvt Ltd", "Designer", "Paris"));
+    expect(usFormFingerprint("Acme, Inc.", "Sr. Designer", "Paris")).toBe(fingerprint("Acme, Inc.", "Sr. Designer", "Paris"));
+    // The keys before it are frozen too.
+    expect(unspelledFingerprint("Acme Pvt Ltd", "Designer", "Paris")).toBe(usFormFingerprint("Acme Pvt Ltd", "Designer", "Paris"));
+    expect(unspelledFingerprint("Acme, Inc.", "Designer", "Paris")).toBe(fingerprint("Acme", "Designer", "Paris"));
+  });
+  it("keys one city written two common ways as one place (#1830)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const l of ["New York City, NY", "New York City", "NYC", "NYC, NY", "nyc"]) expect(k(l), l).toBe(k("New York, NY"));
+    expect(k("St. Louis, MO")).toBe(k("Saint Louis, MO"));
+    expect(k("St Paul, MN")).toBe(k("Saint Paul, MN"));
+    expect(k("Ft. Lauderdale, FL")).toBe(k("Fort Lauderdale, FL"));
+    expect(k("Mt. Vernon, NY")).toBe(k("Mount Vernon, NY"));
+    expect(k("Washington D.C.")).toBe(k("Washington, DC"));
+    expect(k("Washington DC")).toBe(k("Washington, DC"));
+    // The short forms only as the city's first word, and other cities stay apart.
+    expect(k("East St. Louis, IL")).not.toBe(k("East Saint Louis, IL"));
+    expect(k("Stamford, CT")).toBe(unspelledCityFingerprint("Acme", "Senior Product Designer", "Stamford, CT"));
+    expect(k("New York Mills, MN")).not.toBe(k("New York, NY"));
+    expect(k("Washington Crossing, PA")).not.toBe(k("Washington, DC"));
+    // The key from before #1830 keeps the city as written, and is the same as the new one for a city with no other spelling.
+    expect(unspelledCityFingerprint("Acme", "Designer", "NYC")).not.toBe(fingerprint("Acme", "Designer", "NYC"));
+    expect(unspelledCityFingerprint("Acme Pvt Ltd", "Sr. Designer", "Paris")).toBe(fingerprint("Acme Pvt Ltd", "Sr. Designer", "Paris"));
+    // The keys before it are frozen too.
+    for (const old of [usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint]) expect(old("Acme", "Designer", "NYC")).not.toBe(fingerprint("Acme", "Designer", "NYC"));
+  });
+  it("reads 'VP', 'Mgr', 'Dir', an 'of' after the role and 'II' the same as their other spellings (#1913)", () => {
+    const k = (t: string) => fingerprint("Acme", t, "New York, NY");
+    for (const t of ["VP of Design", "VP, Design", "V.P. Design", "Vice President of Design", "Vice President, Design"]) expect(k(t), t).toBe(k("VP, Design"));
+    expect(k("Head of Design")).toBe(k("Head, Design"));
+    expect(k("Director of Product Design")).toBe(k("Director, Product Design"));
+    expect(k("Dir. of Design")).toBe(k("Director of Design"));
+    expect(k("Sr. Director of Design")).toBe(k("Senior Director, Design"));
+    expect(k("Mgr, Design")).toBe(k("Manager, Design"));
+    expect(k("Design Mgr")).toBe(k("Design Manager"));
+    expect(k("SVP, Design")).toBe(k("Senior Vice President of Design"));
+    expect(k("Sr. VP, Design")).toBe(k("SVP, Design"));
+    expect(k("EVP, Product")).toBe(k("Executive Vice President, Product"));
+    expect(k("AVP, UX")).toBe(k("Assistant Vice President, UX"));
+    for (const [r, n] of [["I", "1"], ["II", "2"], ["III", "3"], ["IV", "4"]]) expect(k(`Product Designer ${r}`), r).toBe(k(`Product Designer ${n}`));
+    // Other levels and roles stay apart, and "of" stays where it isn't right after the leading role.
+    expect(k("Product Designer I")).not.toBe(k("Product Designer II"));
+    expect(k("VP, Design")).not.toBe(k("SVP, Design"));
+    expect(k("Director of Design")).not.toBe(k("Design Director"));
+    expect(k("Designer of Things")).not.toBe(k("Designer Things"));
+    expect(k("Chief of Staff")).not.toBe(k("Chief Staff"));
+    // The key from before #1913 spells out only "Sr." and "Jr.", and is the same as the new one for a title with none of the newer forms.
+    expect(rankOnlyFingerprint("Acme", "VP of Design", "NYC")).not.toBe(fingerprint("Acme", "VP of Design", "NYC"));
+    expect(rankOnlyFingerprint("Acme Pvt Ltd", "Sr. Designer", "NYC")).toBe(fingerprint("Acme Pvt Ltd", "Sr. Designer", "NYC"));
+    // The keys before it are frozen too.
+    expect(unspelledCityFingerprint("Acme", "VP of Design", "Paris")).toBe(rankOnlyFingerprint("Acme", "VP of Design", "Paris"));
+    for (const old of [usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint]) expect(old("Acme", "VP of Design", "Paris")).not.toBe(fingerprint("Acme", "VP of Design", "Paris"));
+  });
+  it("keys a company with a leading 'The' like the same name without it (#1914)", () => {
+    const k = (c: string) => fingerprint(c, "Senior Product Designer", "New York, NY");
+    expect(k("The Home Depot")).toBe(k("Home Depot"));
+    expect(k("the new york times")).toBe(k("New York Times"));
+    expect(k("THE Knot")).toBe(k("Knot"));
+    expect(k("The Walt Disney Company")).toBe(k("Walt Disney"));
+    expect(k("The Acme Co., Inc.")).toBe(k("Acme"));
+    // Only "The" as its own first word: "Theorem" and "Thermo Fisher" keep theirs, and "The" alone stays a name.
+    expect(k("Theorem")).not.toBe(k("orem"));
+    expect(k("Thermo Fisher")).not.toBe(k("rmo Fisher"));
+    expect(k("The")).not.toBe(k(""));
+    expect(k("Acme The Studio")).not.toBe(k("Acme Studio"));
+    // The key from before #1914 keeps the "The", and is the same as the new one for a company without it.
+    expect(withTheFingerprint("The Home Depot", "Designer", "NYC")).not.toBe(fingerprint("The Home Depot", "Designer", "NYC"));
+    expect(withTheFingerprint("Acme Pvt Ltd", "VP of Design", "NYC")).toBe(fingerprint("Acme Pvt Ltd", "VP of Design", "NYC"));
+    // The keys before it are frozen too.
+    for (const old of [rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint]) expect(old("The Home Depot", "Designer", "Paris")).not.toBe(fingerprint("The Home Depot", "Designer", "Paris"));
+  });
+  it("keys a title that ends in its own city or work mode like the title alone (#1915)", () => {
+    const k = (t: string, l = "New York, NY") => fingerprint("Acme", t, l);
+    const plain = k("Senior Product Designer");
+    for (const t of ["Senior Product Designer - New York", "Senior Product Designer – New York", "Senior Product Designer — New York", "Senior Product Designer | New York", "Senior Product Designer, New York", "Senior Product Designer - New York, NY", "Senior Product Designer - NYC", "Senior Product Designer - Remote", "Senior Product Designer, Hybrid", "Senior Product Designer (Payments) - New York"]) expect(k(t), t).toBe(plain);
+    expect(k("Staff Designer | London", "London, United Kingdom")).toBe(k("Staff Designer", "London, United Kingdom"));
+    expect(k("Product Designer - Remote US", "Remote, US")).toBe(k("Product Designer", "Remote, US"));
+    expect(k("Sr. Designer - St. Louis", "Saint Louis, MO")).toBe(k("Senior Designer", "Saint Louis, MO"));
+    // A rest that isn't the place stays: another team, another city, a hyphenated word, or the title being only a place.
+    expect(k("Senior Product Designer, Payments")).not.toBe(plain);
+    expect(k("Senior Product Designer - Growth")).not.toBe(plain);
+    expect(k("Senior Product Designer - Boston")).not.toBe(plain);
+    expect(k("Senior Designer, New York Times")).not.toBe(k("Senior Designer"));
+    expect(k("Front-End Designer", "End, NY")).not.toBe(k("Front", "End, NY"));
+    expect(k("- New York")).not.toBe(k(""));
+    // The key from before #1915 keeps the place in the title, and is the same as the new one for a title without it.
+    expect(placedTitleFingerprint("Acme", "Designer - New York", "New York, NY")).not.toBe(fingerprint("Acme", "Designer - New York", "New York, NY"));
+    expect(placedTitleFingerprint("The Home Depot", "VP of Design", "NYC")).toBe(fingerprint("The Home Depot", "VP of Design", "NYC"));
+    // The keys before it are frozen too.
+    for (const old of [withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint]) expect(old("Acme", "Designer - Paris", "Paris")).not.toBe(fingerprint("Acme", "Designer - Paris", "Paris"));
   });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));
@@ -414,6 +533,40 @@ describe("no em dashes in match reasons (#1531)", () => {
     expect(r.reasonsMatch).toEqual(["Pays $180k-$220k, above your floor", "Salary £90,000-£110,000"]);
     expect(r.reasonsGap).toEqual(["Hybrid, 2-3 days a week in office", "Series B, 40-60 people"]);
   });
+  it("keeps an unspaced en dash between words a range: 'Mon–Fri', 'L5–L6', 'Series A–B' (#1840)", () => {
+    expect(noDashes("On-site Mon–Fri")).toBe("On-site Mon-Fri");
+    expect(noDashes("Leveled L5–L6")).toBe("Leveled L5-L6");
+    expect(noDashes("Series A–B startup")).toBe("Series A-B startup");
+    expect(noDashes("Design systems—your core strength")).toBe("Design systems, your core strength");
+    expect(noDashes("Heavy mobile focus – check fit")).toBe("Heavy mobile focus, check fit");
+  });
+
+  it("keeps an hourly range or a time span a range (#1807)", () => {
+    const r = applyRules({ score: 4, reasonsMatch: ["Pays $90/hr – $110/hr", "$60 an hour – $75 an hour", "Core hours 10am–6pm", "Shift 9 a.m. – 5 p.m."], reasonsGap: ["Contract, $50 per hour – $65 per hour", "Team of 5 designers — 3 open roles"], locationFit: true, dealbreaker: false, compMin: 90, compMax: 110 }, null)!;
+    expect(r.reasonsMatch).toEqual(["Pays $90/hr-$110/hr", "$60 an hour-$75 an hour", "Core hours 10am-6pm", "Shift 9 a.m.-5 p.m."]);
+    expect(r.reasonsGap).toEqual(["Contract, $50 per hour-$65 per hour", "Team of 5 designers, 3 open roles"]);
+  });
+
+  it("keeps a range a range when its ends carry a currency code or a prefixed sign (#1921)", () => {
+    const cases: [string, string][] = [
+      ["Pays US$150k – US$180k", "Pays US$150k-US$180k"],
+      ["Pays CA$140,000 – CA$170,000", "Pays CA$140,000-CA$170,000"],
+      ["Pays A$150k – A$170k", "Pays A$150k-A$170k"],
+      ["Pays S$150k – S$180k", "Pays S$150k-S$180k"],
+      ["Pays R$15k – R$20k", "Pays R$15k-R$20k"],
+      ["Pays CHF 150k – CHF 170k", "Pays CHF 150k-CHF 170k"],
+      ["Pays USD 150k – USD 180k", "Pays USD 150k-USD 180k"],
+      ["Pays GBP 60,000 – GBP 70,000", "Pays GBP 60,000-GBP 70,000"],
+      ["Pays ¥8M – ¥10M", "Pays ¥8M-¥10M"],
+      ["Pays ₹25L – ₹35L", "Pays ₹25L-₹35L"],
+      ["Pays ₩60M – ₩80M", "Pays ₩60M-₩80M"],
+      ["Pays 150k USD – 180k USD", "Pays 150k USD-180k USD"],
+      ["Pays $1.2B – $1.5B in revenue", "Pays $1.2B-$1.5B in revenue"],
+    ];
+    for (const [raw, want] of cases) expect(noDashes(raw), raw).toBe(want);
+    // A dash before a word that starts with a code is not a range.
+    expect(noDashes("Pays 150k USD — USD-based team")).toBe("Pays 150k USD, USD-based team");
+  });
 });
 
 describe("listPage: search and board pages are not jobs (#1537)", () => {
@@ -479,6 +632,106 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(true);
   });
 
+  it("drops a company's job search with a query, not a job its query names (#1806)", () => {
+    for (const u of [
+      "https://acme.com/jobs?page=2",
+      "https://careers.acme.com/jobs/?location=New%20York",
+      "https://www.metacareers.com/jobs?q=designer&teams[0]=Design",
+      "https://acme.com/careers/jobs?department=design&sort=new",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://acme.com/careers/jobs?gh_jid=4001234005",
+      "https://acme.com/jobs?jobId=abc12",
+      "https://acme.com/jobs?id=r-55",
+      "https://acme.com/jobs?job=senior-product-designer",
+      "https://acme.com/jobs?req=R123",
+      "https://acme.com/jobs?ref=12345",
+      "https://acme.com/jobs?utm_source=x&opening=0c3f1a2b-4d5e-6f70-8a9b-0c1d2e3f4a5b",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops a company's careers home and search, not a job under it (#1820)", () => {
+    for (const u of [
+      "https://acme.com/careers",
+      "https://www.acme.com/careers/",
+      "https://acme.com/careers?team=design",
+      "https://acme.com/careers/search",
+      "https://acme.com/job-search?q=designer",
+      "https://acme.com/open-positions",
+      "https://acme.com/en/careers/open-roles",
+      "https://careers.acme.com/",
+      "https://jobs.acme.co.uk",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://acme.com/careers/product-designer-1234",
+      "https://acme.com/careers?gh_jid=4001234005",
+      "https://acme.com/careers/?jobId=abc12",
+      "https://acme.com/careers#/jobs/123",
+      "https://careers.acme.com/job/senior-designer",
+      "https://careers.acme.com/?id=r-55",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops a Phenom careers home and search and more list paths, not a job under them (#1857)", () => {
+    for (const u of [
+      "https://careers.acme.com/us/en",
+      "https://careers.acme.com/us/en/",
+      "https://careers.acme.com/en-gb",
+      "https://careers.acme.com/us/en/search-results",
+      "https://careers.acme.com/us/en/search-results?keywords=designer",
+      "https://acme.com/jobs/search",
+      "https://acme.com/careers/all-jobs",
+      "https://acme.com/careers/job-listings",
+      "https://acme.com/careers/positions",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://careers.acme.com/us/en/job/R12345/Product-Designer",
+      "https://careers.acme.com/us/en/job/R12345",
+      "https://careers.acme.com/design",
+      "https://acme.com/careers/positions/product-designer",
+      "https://careers.acme.com/role",
+      "https://careers.acme.com/us/en/design",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops an Oracle Recruiting Cloud or Avature board, not a posting there (#1881)", () => {
+    const oc = "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX";
+    for (const u of [oc, `${oc}/`, `${oc}/requisitions`, `${oc}/requisitions?keyword=designer&mode=location`, "https://ea.avature.net/en_US/careers/SearchJobs", "https://ea.avature.net/careers/SearchJobs/?keyword=designer"])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      `${oc}/job/12345`,
+      `${oc}/job/12345/?utm_medium=jobshare`,
+      `${oc}/requisitions/preview/12345`,
+      "https://acme.fa.us2.oraclecloud.com/fscmUI/faces/FuseWelcome",
+      "https://ea.avature.net/en_US/careers/JobDetail/Senior-UX-Designer/12345",
+      "https://ea.avature.net/careers/JobDetail?jobId=12345",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops a careers site's /search/ page with a query, not a job named in it (#1882)", () => {
+    for (const u of [
+      "https://careers.acme.com/search/?q=designer&locationsearch=",
+      "https://jobs.acme.com/search/?q=&sortColumn=referencedate&sortDirection=desc",
+      "https://acme.com/search/",
+      "https://acme.com/en/search",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://careers.acme.com/search/?jobId=12345",
+      "https://careers.acme.com/search/?q=designer&req=4012345",
+      "https://careers.acme.com/job/New-York-Product-Designer-NY-10001/1234567/",
+      "https://acme.com/careers/search-designer",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("keeps single postings, on those sites too", () => {
     for (const u of [
       "https://www.glassdoor.com/job-listing/ux-director-acme-JV_IC1132348_KO0,11_KE12,16.htm?jl=1009",
@@ -526,5 +779,110 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       "https://jobs.dayforcehcm.com/en-US/acme/CANDIDATEPORTAL/jobs/12345",
     ])
       expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops BambooHR, Recruitee, Personio, JazzHR and Jobvite board homes, not their postings (#1812)", () => {
+    for (const u of [
+      "https://acme.bamboohr.com/careers",
+      "https://acme.bamboohr.com/careers/",
+      "https://acme.recruitee.com/",
+      "https://acme.recruitee.com/?department=design",
+      "https://acme.jobs.personio.de/",
+      "https://acme.jobs.personio.com/?language=en",
+      "https://acme.applytojob.com/",
+      "https://acme.applytojob.com/apply",
+      "https://acme.applytojob.com/apply/jobs",
+      "https://jobs.jobvite.com/acme",
+      "https://jobs.jobvite.com/acme/search?q=design",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://acme.bamboohr.com/careers/123",
+      "https://acme.bamboohr.com/careers/123?source=linkedin",
+      "https://acme.bamboohr.com/jobs/view.php?id=45",
+      "https://acme.recruitee.com/o/product-designer",
+      "https://acme.recruitee.com/o/product-designer/c/new",
+      "https://acme.jobs.personio.de/job/123456",
+      "https://acme.jobs.personio.de/job/123456?language=en&display=en",
+      "https://acme.applytojob.com/apply/AbC123xYz/Product-Designer",
+      "https://jobs.jobvite.com/acme/job/oAbC123x",
+      "https://jobs.jobvite.com/acme/job/oAbC123x/apply",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops a Rippling board home, not its postings (#1902)", () => {
+    for (const u of ["https://ats.rippling.com/acme", "https://ats.rippling.com/acme/", "https://ats.rippling.com/en-GB/acme", "https://ats.rippling.com/acme/jobs"])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://ats.rippling.com/acme/jobs/1b2c3d4e-1111-2222-3333-444455556666",
+      "https://ats.rippling.com/en-GB/acme/jobs/1b2c3d4e-1111-2222-3333-444455556666",
+      "https://ats.rippling.com/acme/jobs/1b2c3d4e-1111-2222-3333-444455556666/apply?step=application",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops Gem, Breezy HR, Pinpoint, Polymer and Trakstar Hire board homes, not their postings (#1856)", () => {
+    for (const u of [
+      "https://jobs.gem.com/acme",
+      "https://jobs.gem.com/acme/",
+      "https://acme.breezy.hr/",
+      "https://acme.breezy.hr/?department=design",
+      "https://acme.pinpointhq.com/",
+      "https://acme.pinpointhq.com/en",
+      "https://acme.pinpointhq.com/postings",
+      "https://jobs.polymer.co/acme",
+      "https://acme.hire.trakstar.com/",
+      "https://acme.hire.trakstar.com/jobs",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://jobs.gem.com/acme/am9icG9zdDo0NjU3",
+      "https://acme.breezy.hr/p/1a2b3c4d5e6f-product-designer",
+      "https://acme.breezy.hr/p/1a2b3c4d5e6f-product-designer/apply",
+      "https://acme.pinpointhq.com/postings/1b2c3d4e-1111-2222-3333-444455556666",
+      "https://acme.pinpointhq.com/en/postings/1b2c3d4e-1111-2222-3333-444455556666",
+      "https://jobs.polymer.co/acme/12345",
+      "https://acme.hire.trakstar.com/jobs/fk0abc/",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+});
+
+describe("jobPageUrl: a board search link that names one job is that job (#1813)", () => {
+  it("turns LinkedIn, Indeed and Glassdoor search links into the job's own page, on the same country site", () => {
+    expect(jobPageUrl("https://www.linkedin.com/jobs/collections/recommended/?currentJobId=3912345678")).toBe("https://www.linkedin.com/jobs/view/3912345678/");
+    expect(jobPageUrl("https://uk.linkedin.com/jobs/search/?currentJobId=3912345678&keywords=designer")).toBe("https://uk.linkedin.com/jobs/view/3912345678/");
+    expect(jobPageUrl("https://www.indeed.com/jobs?q=designer&vjk=0123456789abcdef")).toBe("https://www.indeed.com/viewjob?jk=0123456789abcdef");
+    expect(jobPageUrl("https://uk.indeed.com/jobs?q=designer&l=London&vjk=0123456789ABCDEF")).toBe("https://uk.indeed.com/viewjob?jk=0123456789abcdef");
+    expect(jobPageUrl("https://www.glassdoor.com/Job/new-york-designer-jobs-SRCH_IL.0,8.htm?jl=1009123456")).toBe(
+      "https://www.glassdoor.com/partner/jobListing.htm?jobListingId=1009123456",
+    );
+  });
+
+  it("keeps the job's own page and every other link as written", () => {
+    for (const u of [
+      "https://www.linkedin.com/jobs/view/product-designer-at-acme-3912345678",
+      "https://www.indeed.com/viewjob?jk=0123456789abcdef&from=serp",
+      "https://www.glassdoor.com/partner/jobListing.htm?jobListingId=1009123456&pos=101",
+      "https://www.linkedin.com/jobs/search/?keywords=designer",
+      "https://www.indeed.com/jobs?q=designer",
+      "https://job-boards.greenhouse.io/acme/jobs/4012345",
+      "https://acme.com/careers/jobs",
+      "not a url",
+    ])
+      expect(jobPageUrl(u), u).toBe(u);
+  });
+
+  it("is read as one job, not a list page, and keys like the job's own page", () => {
+    for (const u of [
+      "https://www.linkedin.com/jobs/collections/recommended/?currentJobId=3912345678",
+      "https://www.indeed.com/jobs?q=designer&vjk=0123456789abcdef",
+      "https://www.glassdoor.com/Job/new-york-designer-jobs-SRCH_IL.0,8.htm?jl=1009123456",
+    ]) {
+      expect(listPage(u), u).toBe(true);
+      expect(listPage(jobPageUrl(u)), u).toBe(false);
+      expect(jobKey(jobPageUrl(u)), u).toBe(jobKey(u));
+    }
   });
 });

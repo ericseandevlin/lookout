@@ -348,6 +348,22 @@ describe("runFill (#385)", () => {
     expect(["5 m", "5 months", "2 Months", "3 mo"].map(numberAnswer)).toEqual(["5", "5", "2", "3"]);
   });
 
+  it("reads Mio, mil, MM, lakh and crore as units (#1863)", () => {
+    expect(["1,2 Mio", "1,2 Mio. €", "1.2 mil", "1.2 mn", "$1.2MM", "25 lakh", "30L", "18 LPA", "25-30 lakh", "1.5 crore"].map(numberAnswer)).toEqual([
+      "1200000",
+      "1200000",
+      "1200000",
+      "1200000",
+      "1200000",
+      "2500000",
+      "3000000",
+      "1800000",
+      "2500000",
+      "15000000",
+    ]);
+    expect(["5 l", "5 mm", "3 miles", "10 milestones", "2 credits"].map(numberAnswer)).toEqual(["5", "5", "3", "10", "2"]);
+  });
+
   it("dots grouped in threes are thousands (#1747)", () => {
     expect(["€90.000", "90.000 EUR", "1.250.000", "90.000,00 €", "€85.000 - €95.000"].map(numberAnswer)).toEqual(["90000", "90000", "1250000", "90000", "85000"]);
     expect(["3.5", "$95.50", "$2.3K", "7.5 years", "$2.300K", "1.25"].map(numberAnswer)).toEqual(["3.5", "95.50", "2300", "7.5", "2300", "1.25"]);
@@ -356,6 +372,8 @@ describe("runFill (#385)", () => {
   it("a space or apostrophe between groups of three is thousands (#1752)", () => {
     expect(["150 000 €", "150\u00a0000", "150\u202f000 €", "CHF 150'000", "1 250 000", "150 000,00 €", "€120 000 - €140 000"].map(numberAnswer)).toEqual(["150000", "150000", "150000", "150000", "1250000", "150000", "120000"]);
     expect(["5 years", "2 3", "12 3456", "120 - 150k", "$120 K", "10 1000"].map(numberAnswer)).toEqual(["5", "2", "12", "120000", "120000", "10"]);
+    // "And" joins a range like "to" (#1851); a count of years and months is no range.
+    expect(["Between 150 and 170k", "150 and 170k", "$150 AND $170K", "5 years and 3 months", "2 and 3"].map(numberAnswer)).toEqual(["150000", "150000", "150000", "5", "2"]);
   });
 
   it("a curly apostrophe groups thousands, and ',-' is no cents (#1773)", () => {
@@ -378,7 +396,21 @@ describe("runFill (#385)", () => {
     expect(r.log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
     expect(
       ["December 1, 2026", "Dec. 1st 2026", "1 December 2026", "2026-12-01", "Available 3/5/2027", "13/01/2026", "ASAP"].map(dateAnswer),
-    ).toEqual(["2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2027-03-05", "", ""]);
+    ).toEqual(["2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2027-03-05", "2026-01-13", ""]);
+  });
+
+  it("a day-first date, a month and year joined by a dash, and a timestamp are read (#1862)", () => {
+    expect(["15/01/2027", "31-12-2026", "15/13/2027", "1/12/2026", "Dec-2026", "December-2026", "2026-12-01T09:00:00Z", "2026-12-01 09:00", "2026-12-011"].map(dateAnswer)).toEqual([
+      "2027-01-15",
+      "2026-12-31",
+      "",
+      "2026-01-12",
+      "2026-12-01",
+      "2026-12-01",
+      "2026-12-01",
+      "2026-12-01",
+      "",
+    ]);
   });
 
   it("a date with a month name between dashes, 'of' before the month, or dots is read (#1774)", () => {
@@ -392,6 +424,46 @@ describe("runFill (#385)", () => {
       "",
       "",
     ]);
+  });
+
+  it("a month and year with no day is the first of that month (#1801)", () => {
+    expect(["January 2027", "Available from Jan. 2027", "Sept 2026", "December, 2026", "01/2027", "1/2027", "2027-01", "13/2027", "2026-2027", "market 2026", "May 2027 or later"].map(dateAnswer)).toEqual([
+      "2027-01-01",
+      "2027-01-01",
+      "2026-09-01",
+      "2026-12-01",
+      "2027-01-01",
+      "2027-01-01",
+      "2027-01-01",
+      "",
+      "",
+      "",
+      "2027-05-01",
+    ]);
+  });
+
+  it("a day and month with no year is the next time that day comes, today included (#1850)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 27, 12), toFake: ["Date"] });
+    try {
+      expect(["Dec 1", "December 1st", "1 December", "the 1st of December", "Available Jan 5", "Nov 27", "Nov 26", "15-Mar", "Feb 29", "Feb 30", "I may start in 2 weeks", "May 2 weeks after an offer", "5 years in marketing", "Augmented 3"].map(dateAnswer)).toEqual([
+        "2026-12-01",
+        "2026-12-01",
+        "2026-12-01",
+        "2026-12-01",
+        "2027-01-05",
+        "2026-11-27",
+        "2027-11-26",
+        "2027-03-15",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a date answered year first with slashes or with a two-digit year is read; an impossible day is not (#1295)", () => {
@@ -719,6 +791,20 @@ describe("runFill controls (#567)", () => {
     ]);
     const r = await runFill(id, "test");
     expect(r.log[0]).toMatchObject({ ok: false, how: "option did not show: Paris" });
+  });
+
+  it("picks the country the phone number dials from: United Kingdom for +44 (#1794)", async () => {
+    const id = await seed("approved", [{ kind: "field", prompt: "Phone", content: "+44 20 7946 0958" }]);
+    page = fakePage([
+      { kind: "control", label: "Phone", type: "tel" },
+      { kind: "control", label: "Country", role: "combobox" },
+      { kind: "option", label: "United States", role: "option" },
+      { kind: "option", label: "United Kingdom", role: "option" },
+    ]);
+    const r = await runFill(id, "test");
+    expect(r.log.at(-1)).toEqual({ prompt: "Phone country", ok: true, how: "picked United Kingdom" });
+    expect(page.did).toContain("click United Kingdom");
+    expect(page.did).not.toContain("click United States");
   });
 
   it("logs the phone country as not filled when United States isn't listed, without stopping", async () => {

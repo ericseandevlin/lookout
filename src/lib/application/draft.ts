@@ -186,8 +186,35 @@ export function keywordReport(master: string, tailored: string, d: z.infer<typeo
     });
 }
 
-const NUMBER_WORDS = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
-const NUMBER_WORD = new RegExp(`\\b(${NUMBER_WORDS.join("|")})\\b`, "g");
+const UNITS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const TEENS = ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const BELOW_100 = `(?:(?:${TENS.join("|")})(?:[-\\s](?:${UNITS.join("|")}))?|${TEENS.join("|")}|${UNITS.join("|")})`;
+// "thirty", "twenty-five", "one hundred and fifty", "a dozen" (#1798).
+const NUMBER_WORD = new RegExp(`\\b(?:(a|${UNITS.join("|")})\\s+hundred(?:\\s+(?:and\\s+)?(${BELOW_100}))?|(${BELOW_100})|(?:a\\s+)?(dozen))\\b`, "gi");
+
+/** "twenty-five" is 25: a tens word, a unit, a teen, or a unit alone. */
+const below100 = (w: string) => {
+  const [a, b] = w.toLowerCase().split(/[-\s]+/);
+  const tens = TENS.indexOf(a);
+  if (tens >= 0) return (tens + 2) * 10 + (b ? UNITS.indexOf(b) + 1 : 0);
+  return TEENS.includes(a) ? TEENS.indexOf(a) + 10 : UNITS.indexOf(a) + 1;
+};
+
+/**
+ * The master's numbers in words, in digits: "thirty engineers" is "30 engineers", so the draft's digits match (#1760,
+ * #1798). A lone "one" stays a word, since "one of the leads" is no count. "One million", "a thousand" and "half a
+ * million" are counts: "1 million" and "500 thousand" (#1920).
+ */
+const spelledToDigits = (s: string) =>
+  s
+    .replace(/\bhalf an? (million|billion)\b/gi, (_, u: string) => (u.toLowerCase() === "million" ? "500 thousand" : "500 million"))
+    .replace(/\b(?:one|a)\s+(thousand|million|billion)\b/gi, "1 $1")
+    .replace(NUMBER_WORD, (all, hundreds?: string, rest?: string, small?: string, dozen?: string) => {
+    if (dozen) return "12";
+    if (hundreds) return String((hundreds.toLowerCase() === "a" ? 1 : UNITS.indexOf(hundreds.toLowerCase()) + 1) * 100 + (rest ? below100(rest) : 0));
+    return small!.toLowerCase() === "one" ? all : String(below100(small!));
+  });
 
 /**
  * Numbers in the draft that never appear in the master resume: the most common way a draft invents facts. A unit counts
@@ -200,14 +227,17 @@ export function newNumbers(master: string, draft: string): string[] {
   const norm = (s: string) =>
     s
       .replace(/\b(?:0?[1-9]|1[0-2])\/(?:19|20)\d\d\b/g, " ")
-      .replace(/(\d)\s*(thousand|million|billion|percent)\b/gi, (_, d: string, u: string) => d + UNIT[u.toLowerCase()])
+      // British "per cent" is "percent" (#1798).
+      .replace(/(\d)\s*(thousand|million|billion|percent|per cent)\b/gi, (_, d: string, u: string) => d + UNIT[u.toLowerCase().replace(" ", "")])
       .replace(/\b(?:over|more than)\s+(\$?\d[\d,.]*(?:%|k|m|b)?)(?![\w+])/gi, "$1+");
   const nums = (raw: string) => {
     const s = norm(raw);
     // A digit inside a word is part of a name, not a number: B2B, HTML5, CSS3, S3 (#1393, as #1265).
+    // So a unit letter that starts one is no unit: "3 B2B products", "4 K-12 districts", "12 M&A deals" (#1932). A dash
+    // and digit end a spaced unit only: "5K-10K" is still 5k to 10k.
     // A "+" may follow a unit too: "50K+" is "50k+", the way "over 50,000" is "50,000+", so the two meet (#1611).
     return new Set(
-      (s.match(/(?<![a-z\d])\$?\d[\d,.]*(?:\s?(?:%|mm|k|m|b|x)(?![a-z]))?(?:\s?\+)?/gi) ?? []).map((n) =>
+      (s.match(/(?<![a-z\d])\$?\d[\d,.]*(?:\s(?:%|mm|k|m|b|x)(?![a-z\d&]|-\d)|(?:%|mm|k|m|b|x)(?![a-z\d&]))?(?:\s?\+)?/gi) ?? []).map((n) =>
         n.toLowerCase().replace(/[,\s]/g, "").replace(/\.$/, "").replace(/mm(\+?)$/, "m$1"),
       ),
     );
@@ -222,12 +252,11 @@ export function newNumbers(master: string, draft: string): string[] {
   };
   // A year is written bare, as in the text: "2,000" has a thousands comma, so it is a count, not the year 2000 (#1218).
   const years = new Set((norm(draft).match(/(?<![a-z\d])\$?\d[\d,.]*/gi) ?? []).map((n) => n.replace(/\.$/, "")).filter((n) => /^(19|20)\d\d$/.test(n)));
-  const have = new Set([...nums(master)].map(short));
-  // The master's "five designers" is the draft's "5 designers": the same fact in digits (#1760). "one" stays out, since
-  // "one of the leads" is no count.
-  for (const m of master.toLowerCase().matchAll(NUMBER_WORD)) have.add(String(NUMBER_WORDS.indexOf(m[1]) + 2));
-  // The master's "over 20" is "20+": a plain "20" in the draft says no more than that (#1148).
-  return [...nums(draft)].filter((n) => n && !years.has(n) && !have.has(short(n)) && !have.has(short(n) + "+"));
+  // The master's "five designers" is the draft's "5 designers": the same fact in digits (#1760, #1798).
+  const have = new Set([...nums(spelledToDigits(master))].map(short));
+  // The master's "over 20" is "20+": a plain "20" in the draft says no more than that (#1148). The draft's "twelve designers"
+  // is a count too, read the same way, so a made-up number spelled out is still flagged (#1931).
+  return [...nums(spelledToDigits(draft))].filter((n) => n && !years.has(n) && !have.has(short(n)) && !have.has(short(n) + "+"));
 }
 
 /** The resume's version note, as bullets: score, what was added where, each change, numbers to check. */

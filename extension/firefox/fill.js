@@ -3,7 +3,7 @@
   if (window.__lookoutFill) return;
   window.__lookoutFill = true;
 
-  const THANKS = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you) for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b|application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$)))/i;
+  const THANKS = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?<!\b(?:could(?:n['’]t| not)|can(?:['’]t|not)|(?:unable|failed) to)\s+(?:confirm|verify|tell|determine|check|ensure|guarantee)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you)(?: (?:so (?:very )?much|very much|again))? for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) is (?:now )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+(?:unsuccessfully|only|once|when|after|until|if)\b)|application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$))|\byour application is (?:now )?on its way\b|(?:^|\n)\s*applied!(?=\s*(?:\n|$)))/i;
   // Lever marks required questions with "✱", others with "*": neither is part of the question (#1150). Curly quotes
   // match straight ones: "I don't wish to answer" is "I don’t wish to answer" (#1255). An en or em dash, spaced or not, is
   // a hyphen: "Yes - I am authorized" is "Yes – I am authorized" (#ISSUE).
@@ -260,7 +260,7 @@
   }
 
   /** a starts b and ends on a word boundary there: "no" starts "no, thanks" but not "none" (#632). A blank option starts nothing (#722). */
-  const startsWord = (a, b) => !!a && b.startsWith(a) && (b.length === a.length || /\W/.test(b[a.length]) || /\W/.test(a[a.length - 1]));
+  const startsWord = (a, b) => !!a && b.startsWith(a) && (b.length === a.length || /[^\w#+]/.test(b[a.length]) || /\W/.test(a[a.length - 1]));
 
   /**
    * Same rule as pickOptions in src/lib/application/fillPlan.ts: one answer per line, exact text first, then the same
@@ -289,7 +289,7 @@
   }
 
   function checksBox(answer) {
-    return /^(yes|true|(i(( have|'ve|’ve)? read| understand) and |read and |i (hereby )?)?(agreed?|acknowledged?|confirm(ed)?|consent(ed)?|certif(y|ied)|accept(ed)?|authori[sz]e[ds]?|attest(ed)?|affirm(ed)?)|(i(( have|'ve|’ve)? read and)? |read and )?underst(and|ood))\b/.test(norm(answer));
+    return /^(yes|true|(i(( have|'ve|’ve)? (read|reviewed)(,? understood,?)?| understand) and |(read|reviewed)(,? understood,?)? and |i (hereby )?)?(agreed?|acknowledged?|confirm(ed)?|consent(ed)?|certif(y|ied)|accept(ed)?|authori[sz]e[ds]?|attest(ed)?|affirm(ed)?|declared?)|i (hereby )?give (my )?consent|(i(( have|'ve|’ve)? (read|reviewed) and)? |(read|reviewed) and )?underst(and|ood))\b/.test(norm(answer));
   }
 
   /**
@@ -310,10 +310,17 @@
     // Dots grouped in threes are thousands: "€90.000" is 90000, same as the worker (#1747).
     // A space or apostrophe between groups of three is thousands too: "150 000 €" and "CHF 150'000" (#1752).
     // A curly apostrophe counts the same, and ",-" after the number is no cents: "CHF 150’000", "€ 90.000,-" (#1773).
+    // "1,2 Mio", "1.2 mil", "$1.2MM", "25 lakh", "30L", "1.5 crore", each end of a range scaled: same as the worker (#1863).
+    const big = (u) => (/^(?:l|lakhs?|lacs?|lpa)$/i.test(u) ? 1e5 : /^(?:crores?|cr)$/i.test(u) ? 1e7 : 1e6);
     const s = String(t || "")
+      .replace(/(?<![\d.,])(?:(\d+(?:[.,]\d{1,2})?)(\s*(?:-|–|—|to|and)\s*))?(\d+(?:[.,]\d{1,2})?)\s?(mio|mil|mn|MM|lakhs?|lacs?|L|LPA|crores?|cr)\.?(?![a-z])/gi, (all, a, sep, b, u) => {
+        if ((u.toLowerCase() === "l" && u !== "L") || (u.toLowerCase() === "mm" && u !== "MM")) return all;
+        const n = (x) => String(Math.round(Number(x.replace(",", ".")) * big(u)));
+        return a ? `${n(a)}${sep}${n(b)}` : n(b);
+      })
       .replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g, (n) => n.split(",")[0].replace(/\./g, ""))
       .replace(/(?<![\d.,'\u2019])\d{1,3}(?:[ \u00a0\u202f'\u2019]\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,'\u2019])/g, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""));
-    const m = s.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?\d[\d,]*(?:\.\d+)?((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b))?/);
+    const m = s.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?\d[\d,]*(?:\.\d+)?((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b))?/);
     if (!m) return "";
     const n = m[1].replace(/,/g, "");
     const unit = m[2] || (Number(n) < 1000 ? m[3] : undefined);
@@ -333,17 +340,40 @@
     const mon = (w) => months.indexOf(w.slice(0, 3).toLowerCase()) + 1;
     // Year first with - or / ("2026/12/01"), and month first with a two-digit year ("12/15/26" is 2026) (#1295).
     // Dots too, and dots with the day first: "2026.12.01", "01.12.2026" (#1774).
-    let m = s.match(/\b(\d{4})([/.-])(\d{1,2})\2(\d{1,2})\b/);
+    let m = s.match(/\b(\d{4})([/.-])(\d{1,2})\2(\d{1,2})(?!\d)/);
     if (m) return iso(+m[1], +m[3], +m[4]);
     m = s.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/);
     if (m) return iso(+m[3], +m[2], +m[1]);
+    // Month first, unless the first number can't be a month: "15/01/2027" is January 15, as UK and EU forms ask (#1862).
     m = s.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})\b/);
-    if (m) return iso(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[1], +m[2]);
+    if (m) {
+      const dayFirst = +m[1] > 12 && +m[2] <= 12;
+      return iso(m[3].length === 2 ? 2000 + +m[3] : +m[3], dayFirst ? +m[2] : +m[1], dayFirst ? +m[1] : +m[2]);
+    }
     m = s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i);
     if (m) return iso(+m[3], mon(m[1]), +m[2]);
     // "1-Dec-2026" and "1st of December 2026" too (#1774).
     m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+|-)(\d{4})\b/i);
     if (m) return iso(+m[3], mon(m[2]), +m[1]);
+    // A month and year with no day, "January 2027", "01/2027" or "2027-01", is the first of that month (#1801).
+    m = s.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:,?\s+|-)(\d{4})\b/i);
+    if (m) return iso(+m[2], mon(m[1]), 1);
+    m = s.match(/\b(\d{1,2})\/(\d{4})\b/);
+    if (m) return iso(+m[2], +m[1], 1);
+    m = s.match(/\b(\d{4})-(\d{1,2})\b(?![-/.]?\d)/);
+    if (m) return iso(+m[1], +m[2], 1);
+    // A day and month with no year, "Dec 1" or "1 December", is the next time that day comes, today included (#1850).
+    // "May" followed by a word is the verb.
+    const month = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?!\s+[a-z])|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
+    const next = (mo, d) => {
+      const now = new Date();
+      const y = now.getFullYear();
+      return Date.UTC(y, mo - 1, d) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, mo, d) : iso(y, mo, d);
+    };
+    m = s.match(new RegExp(String.raw`\b${month}\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![:.]?\d)(?!\s*(?:days?|weeks?|wks?|months?|years?)\b)`, "i"));
+    if (m) return next(mon(m[1]), +m[2]);
+    m = s.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${month}(?![a-z])`, "i"));
+    if (m) return next(mon(m[2]), +m[1]);
     return "";
   }
 
@@ -584,14 +614,17 @@
     // With a "Country" question on the form too, only the picker beside the phone, and only if the question went elsewhere (#1498).
     const el = country.length ? pickers.find(isPhoneCountry) : pickers[0];
     if (!el || country.some((s) => controlFor(s.prompt) === el)) return null;
+    // The country the phone number dials from (#1794): "United Kingdom +44", never "United States Minor Outlying Islands".
+    const want = packet.phoneCountry || "United States";
+    const isWant = (text) => new RegExp(`^\\s*${want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\s*[\\p{L}])`, "iu").test(text);
     if (el.tagName === "SELECT") {
-      const opt = [...el.options].find((o) => /^united states(?!\s+minor)/i.test(o.textContent.trim()));
-      if (!opt) return { prompt: "Phone country", ok: false, how: "United States not in the list" };
+      const opt = [...el.options].find((o) => isWant(o.textContent));
+      if (!opt) return { prompt: "Phone country", ok: false, how: `${want} not in the list` };
       el.value = opt.value;
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return { prompt: "Phone country", ok: true, how: "selected" };
     }
-    const r = await pickFromCombobox(el, packet.phoneCountry || "United States", (text) => /^\s*united states(?!\s+minor)/i.test(text));
+    const r = await pickFromCombobox(el, want, isWant);
     return { prompt: "Phone country", ...r };
   }
 

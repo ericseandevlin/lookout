@@ -113,14 +113,18 @@ const RESUME = /^((upload|attach)( your| a)? )?(r[eé]sum[eé]|cv|curriculum vit
 // On an upload, the word anywhere names it: "Please upload your resume", "Your CV" (#935).
 const RESUME_WORD = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/iu;
 const COVER = /cover\s*letter/i;
+// Documents that aren't the resume, and wording that sets the resume apart from the upload (#1937).
+const OTHER_DOC = /portfolio|(?:work|writing) samples?|transcripts?|references?/i;
+const NOT_RESUME = /\b(?:not|in addition to|separate from|besides|beyond|other than|apart from|aside from)\s+(?:(?:a|an|the|your)\s+)?(?:r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/iu;
 // One upload for both: "Resume/Cover Letter", "CV & cover letter", "Upload your resume and cover letter", "Cover letter and resume".
 // Not "your cover letter, not your resume" (#1633).
 const BOTH = /(?<![\p{L}\p{N}])(?:r[eé]sum[eé]|cv)\s*(?:\/|&|\+|and|or)\s*(?:(?:a|your)\s+)?cover\s*letter|cover\s*letter\s*(?:\/|&|\+|and|or)\s*(?:(?:a|your)\s+)?(?:r[eé]sum[eé]|cv)(?![\p{L}\p{N}])/iu;
 // What may follow the resume words and still be just the upload: "Resume/CV *", "CV (PDF)", "Resume or CV", "Resume link" (#972).
 const RESUME_TAIL = /^\s*(?:(?:\/|or|and|&)\s*(?:r[eé]sum[eé]|cv|curriculum vitae)\s*)?(?:(?:file|upload|attachment|document|link|url)\s*)?(?:\([^)]*\)\s*)?[*:]?\s*$/iu;
 // "Mobile Phone", "Cell Phone" and "Home Phone" are the phone too; they come first so the whole name is the field (#1412).
-// "Legal First Name", "Surname" and "Zip Code" are basic fields too (#1489).
-const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:legal )?(?:first name|last name|full name|name)|preferred (first )?name|given name|family name|surname|middle name|zip(?: code)?|postal code|post code|email|e-mail|phone|phone number|mobile|linkedin( profile| url)?|website|portfolio( url| link)?|github( url)?|current company|current location|location|city|address)\b/i;
+// "Legal First Name", "Surname" and "Zip Code" are basic fields too (#1489). So are "Street Address", "State", "Province" and
+// "Country" (#1826). "Postcode", "Telephone" and "Town" too (#1892).
+const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:legal )?(?:first name|last name|full name|name)|preferred (first )?name|given name|family name|surname|middle name|zip(?: code)?|postal code|postal(?=\s*\/)|post code|postcode|email|e-mail|telephone(?: number)?|phone|phone number|mobile|linkedin( profile| url)?|website|portfolio( url| link)?|github( url)?|current company|current location|location|city|town|street address|address|state|province|country)\b/i;
 
 /**
  * A basic field is just its name ("Email address", "Current Location (City, State)"). Fields are approved
@@ -129,10 +133,14 @@ const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:lega
  */
 // What may follow the field name and still be just the name: "Email Address", "LinkedIn Profile URL", "Website or
 // portfolio link". "Current company size" or "Email me job updates" is a question (#725).
-const FIELD_TAIL = /^(?:(?:address|url|link|number|profile)\s*|(?:or|and|\/)\s*(?:website|portfolio|linkedin|github|phone|mobile|e-?mail)\s*)*$/i;
+// An address part may pair with another or carry a line number: "Zip/Postal Code", "City, State", "Address Line 1" (#1826).
+// So may a name part or a town: "Postal/Zip Code", "Town/City", "Surname/Last Name", "Last Name / Family Name" (#1892).
+const FIELD_TAIL =
+  /^(?:(?:address|url|link|number|profile)\s*|(?:line\s*)?\d\s*|(?:or|and|\/|,)\s*(?:website|portfolio|linkedin|github|telephone|phone|mobile|e-?mail|zip(?: code)?|postal code|post code|postcode|city|town|state|province|region|country|(?:last|family|first|given) name|surname)\s*)*$/i;
 function isBasicField(label: string) {
   if (!FIELD.test(label) || label.includes("?")) return false;
-  const words = label.replace(/\([^)]*\)/g, " ").replace(/[*:]/g, " ").trim().split(/\s+/);
+  // A spaced slash joins two names, so it isn't a word: "Last Name / Family Name" is two (#1892).
+  const words = label.replace(/\([^)]*\)/g, " ").replace(/[*:]/g, " ").replace(/\s*\/\s*/g, "/").trim().split(/\s+/);
   return words.length <= 4 && !words.some((w) => /^(of|for)$/i.test(w)) && FIELD_TAIL.test(words.join(" ").replace(FIELD, "").trim());
 }
 
@@ -141,7 +149,9 @@ export function kindFor(label: string, fieldType: string): ApplicationItemKind {
   const l = label.trim();
   // "Resume gaps: anything to explain?" is a question, not the upload. So is "Resume gap explanation" in a text box (#972).
   if (RESUME.test(l) && !l.includes("?") && RESUME_TAIL.test(l.replace(RESUME, ""))) return "resume";
-  if (/file/i.test(fieldType) && RESUME_WORD.test(l) && !COVER.test(l) && !l.includes("?")) return "resume";
+  // Not a label that names another document or sets the resume apart: "Writing sample (separate from your resume)" and
+  // "Portfolio (in addition to your resume)" are their own uploads (#1937).
+  if (/file/i.test(fieldType) && RESUME_WORD.test(l) && !COVER.test(l) && !l.includes("?") && !OTHER_DOC.test(l) && !NOT_RESUME.test(l)) return "resume";
   // One upload for both ("Resume/Cover Letter") is the resume's slot: as a letter, the resume Lookout adds for it
   // went into the same input first and the letter replaced it (#1633).
   if (/file/i.test(fieldType) && BOTH.test(l) && !l.includes("?")) return "resume";

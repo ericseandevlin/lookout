@@ -81,6 +81,26 @@ describe("saved answers", () => {
     for (const a of ["12/1", "12-1", "1/15/2027", "12/1, then 2 weeks of onboarding"]) expect(isCommon("Earliest start date", a), a).toBe(false);
   });
 
+  it("keeps a start day named from the day it was written with one application (#1845)", () => {
+    for (const a of ["Next Monday", "This Friday", "Tomorrow", "End of Q1", "Q2", "After the holidays", "Right after Thanksgiving", "Next month", "End of the year", "Early next year", "Summer 2027"]) {
+      expect(isCommon("When can you start?", a), a).toBe(false);
+      expect(onlyThisOne("Earliest start date", a), a).toBe(true);
+    }
+    // Spans and plain availability still travel.
+    for (const a of ["Immediately", "ASAP", "2 weeks after an offer", "1 month", "One month's notice", "4-6 weeks"]) expect(isCommon("When can you start?", a), a).toBe(true);
+    // Only start questions: a phone answer that holds "Q1" is unchanged.
+    expect(onlyThisOne("Phone", "Q1 Monday")).toBe(false);
+  });
+
+  it("keeps a notice period that names a day with one application (#1852)", () => {
+    for (const [q, a] of [["What is your notice period?", "Ends January 31"], ["Notice period", "Until 15/12"], ["What is your notice period?", "My last day is Friday"], ["How much notice do you need to give?", "Until the end of the month"]]) {
+      expect(isCommon(q, a), a).toBe(false);
+      expect(onlyThisOne(q, a), a).toBe(true);
+    }
+    // A length of notice still travels.
+    for (const a of ["2 weeks", "1 month", "One month's notice", "1-2 months", "90 days", "None"]) expect(isCommon("What is your notice period?", a), a).toBe(true);
+  });
+
   it("keeps the age check however it is worded (#1576)", () => {
     for (const q of ["Are you 18 or older?", "Are you over 18?", "Are you at least 18?", "Are you 18+?", "Are you 18 years of age or older?", "Are you 18 and over?"])
       expect(isCommon(q, "Yes"), q).toBe(true);
@@ -183,6 +203,38 @@ describe("saved answers that depend on where the job is (#1227)", () => {
     expect(isCommon("Are you authorized to work in the country you live in?", "Yes")).toBe(true);
     expect(isCommon("Are you authorized to work in the country where you live?", "Yes")).toBe(true);
   });
+  it("never keeps one asked for the location(s) of this role, the posting country or the vacancy's country (#1818)", () => {
+    for (const q of [
+      "Will you now or in the future require sponsorship to work in the location(s) of this role?",
+      "Are you legally authorized to work in the location(s) for this position?",
+      "Are you authorized to work in the country(ies) of this job?",
+      "Are you legally authorized to work in the posting country?",
+      "Do you have the right to work in the country where the vacancy is based?",
+      "Are you legally authorised to work in the country of the vacancy?",
+    ]) {
+      expect(isCommon(q, "No"), q).toBe(false);
+      expect(match(upsert([], q, "No"), q), q).toBeNull();
+    }
+    expect(isCommon("Are you authorized to work in the United States for this position?", "Yes")).toBe(true);
+    expect(isCommon("Will you require sponsorship to work in the United States?", "No")).toBe(true);
+  });
+  it("never keeps one asked for the country where you are applying, the opportunity's location or the advertised role (#1893)", () => {
+    for (const q of [
+      "Are you legally authorized to work in the country where you are applying?",
+      "Will you require visa sponsorship in the country where you're applying?",
+      "Do you need sponsorship to work in the country in which you are applying?",
+      "Are you authorized to work in the opportunity's location?",
+      "Are you authorised to work in the vacancy’s country?",
+      "Do you have the right to work in the country of the advertised role?",
+      "Do you require sponsorship for the advertised location?",
+    ]) {
+      expect(isCommon(q, "No"), q).toBe(false);
+      expect(match(upsert([], q, "No"), q), q).toBeNull();
+    }
+    expect(isCommon("What country do you currently live in?", "United States")).toBe(true);
+    expect(isCommon("Are you legally authorized to work in the country where you live?", "Yes")).toBe(true);
+    expect(isCommon("How did you hear about this advertised position?", "LinkedIn")).toBe(true);
+  });
   it("never reuses one saved before the fix", () => {
     const q = "Will you require sponsorship to work in the country where this role is based?";
     expect(match(upsert([], q, "No"), q)).toBeNull();
@@ -241,6 +293,34 @@ describe("available to start (#1596)", () => {
   });
 });
 
+describe("other ways to ask when you can start (#1874)", () => {
+  const asks = [
+    "When are you able to start?",
+    "When could you start?",
+    "How soon can you start?",
+    "How soon could you start?",
+    "When would you be able to start?",
+    "What date can you start?",
+    "When can you begin?",
+    "Earliest date you could join?",
+  ];
+  it("keeps a start span", () => {
+    for (const q of asks) expect(isCommon(q, "Two weeks after an offer"), q).toBe(true);
+  });
+  it("keeps a calendar date with one application", () => {
+    for (const q of asks) expect(isCommon(q, "January 5, 2027"), q).toBe(false);
+    expect(onlyThisOne("How soon can you start?", "Next Monday")).toBe(true);
+  });
+  it("leaves a call or interview alone", () => {
+    expect(isCommon("When can you join a call with the team?", "Tomorrow at 2")).toBe(false);
+    expect(isCommon("How soon could you start the interview process?", "Any time")).toBe(false);
+  });
+  it("matches a saved answer asked the same way", () => {
+    const list = upsert([], "How soon can you start?", "Two weeks after an offer");
+    expect(match(list, "How soon can you start?")).toBe("Two weeks after an offer");
+  });
+});
+
 describe("other ways to ask work authorization (#1597)", () => {
   it("keeps legally able, eligible and right to work", () => {
     expect(isCommon("Are you legally able to work in the US?", "Yes")).toBe(true);
@@ -264,5 +344,49 @@ describe("work permit questions are work authorization (#1619)", () => {
   it("still never keeps one tied to where the job is", () => {
     expect(isCommon("Do you require a work permit for the country where this role is based?", "Yes")).toBe(false);
     expect(isCommon("Do you hold a work permit for the country of employment?", "Yes")).toBe(false);
+  });
+});
+
+describe("moving to the employer's site or for this one job (#1814)", () => {
+  it("is never kept or reused", () => {
+    for (const q of [
+      "Are you open to relocation to our headquarters?",
+      "Are you willing to relocate to our New York office?",
+      "Would you be willing to relocate to one of our offices?",
+      "Are you able to relocate near our campus?",
+      "Are you willing to relocate to Austin for this job?",
+      "Would you relocate for the opportunity?",
+      "Are you willing to relocate to the company's HQ?",
+    ]) {
+      expect(isCommon(q, "Yes"), q).toBe(false);
+      expect(match(upsert([], q, "Yes"), q, ["Yes", "No"]), q).toBeNull();
+    }
+  });
+  it("never reaches the drafting model when saved before the fix", () => {
+    const q = "Are you open to relocation to our headquarters?";
+    expect(savedBlock([{ key: answerKey(q), question: q, answer: "Yes", updatedAt: "2026-11-01T00:00:00.000Z" }])).toBe("");
+  });
+  it("still keeps whether the person will relocate at all", () => {
+    for (const q of ["Are you willing to relocate?", "Open to relocation?", "Would you consider relocating to another state?"]) expect(isCommon(q, "Yes"), q).toBe(true);
+  });
+});
+
+describe("one question asked for two places (#1941)", () => {
+  it("keeps each place's answer when the other is saved", () => {
+    let list = upsert([], "Are you authorized to work? (United States)", "Yes");
+    list = upsert(list, "Are you authorized to work? (Canada)", "No");
+    expect(list).toHaveLength(2);
+    expect(match(list, "Are you authorized to work? (United States)")).toBe("Yes");
+    expect(match(list, "Are you authorized to work? (Canada)")).toBe("No");
+  });
+
+  it("still replaces the same question's earlier answer", () => {
+    let list = upsert([], "Are you authorized to work? (Canada)", "No");
+    list = upsert(list, "Are you authorized to work? (Canada)", "Yes");
+    expect(list).toHaveLength(1);
+    expect(match(list, "Are you authorized to work? (Canada)")).toBe("Yes");
+    list = upsert(list, "Are you authorized to work in the US?", "yes");
+    list = upsert(list, "Are you authorized to work in the US? (Required)", "no");
+    expect(list).toHaveLength(2);
   });
 });

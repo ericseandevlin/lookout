@@ -164,6 +164,19 @@ Design Systems Lead
     expect(f.some((x) => x.what.includes('"Accessibility Concepts"'))).toBe(true);
   });
 
+  it.each(["Familiar with Kubernetes, Terraform", "Exposure to Python and SQL", "Working knowledge of SQL", "Basic knowledge of Swift"])(
+    "flags %j at the start of a skills line (#1836)",
+    (skill) => {
+      const r = `# Maya Ortiz\nSenior Product Designer\n\n## Experience\n### Senior Product Designer, Acme\n- Grew the design system to 40 teams\n\n## Skills\n- ${skill}`;
+      expect(recruiterChecks("resume", r).filter((x) => x.what.endsWith("reads as vague."))).toHaveLength(1);
+    },
+  );
+
+  it("does not read lowercase 'design principles' as vague (#1836)", () => {
+    const r = "# Maya Ortiz\n\n## Skills\n- Strong design principles, Figma";
+    expect(recruiterChecks("resume", r).some((x) => x.what.endsWith("reads as vague."))).toBe(false);
+  });
+
   it("every finding says what, why and how", () => {
     for (const x of f) expect(x.what && x.why && x.fix).toBeTruthy();
   });
@@ -200,6 +213,17 @@ describe("recruiterChecks: cover letter", () => {
     expect(recruiterChecks("cover_letter", `Dear Team,\n\n${body} One more line of detail here.\n\n${contact}`).find((x) => x.dim === "length")!.what).toBe("About 224 words.");
   });
 
+  it("leaves the contact block out after 'Yours sincerely', 'Respectfully' and the other sign-offs (#1846)", () => {
+    const body = `I grew Acme's design system to 40 teams. ${"More detail here. ".repeat(70)}`.trim();
+    for (const so of ["Yours sincerely,", "Yours truly,", "Yours faithfully,", "Sincerely yours,", "Respectfully,", "Many thanks,", "With gratitude,", "With appreciation,", "Gratefully,", "Thank you for your consideration,", "Thank you for your time and consideration,"]) {
+      const contact = `${so}\nMaya Ortiz\nmaya@example.com\n555 123 4567\nlinkedin.com/in/mayaortiz\nmayaortiz.design`;
+      expect(recruiterChecks("cover_letter", `Dear Team,\n\n${body}\n\n${contact}`), so).toEqual([]);
+    }
+    // A closing sentence is still letter: "Thank you for your time." ends with a full stop.
+    const long = `Dear Team,\n\n${body}\n\nThank you for your time and consideration of my application today.\n\nBest,\nMaya`;
+    expect(recruiterChecks("cover_letter", long).find((x) => x.dim === "length")!.what).toBe("About 229 words.");
+  });
+
   it("flags the person moving into a field, not a team or product changing (#768)", () => {
     const framed = (s: string) => recruiterChecks("cover_letter", `Dear Team,\n\n${s}\n\nBest,\nMaya`).some((x) => x.dim === "relevance");
     for (const s of [
@@ -225,6 +249,42 @@ describe("recruiterChecks: cover letter", () => {
     for (const s of ["I’m writing to apply for the role.", "I’d like to apply for the role.", "I am reaching out about the role.", "I would love to join your team."]) expect(stock(s)).toBe(true);
     expect(stock("I’ve grown Acme's design system to 40 teams.")).toBe(false);
   });
+
+  it.each(["I am very excited to apply for the Product Designer role at Acme.", "I am so excited to apply for the role.", "I’m really excited to apply for the role.", "I was so excited to see this role."])(
+    "flags the stock opening %j with an adverb in it (#1837)",
+    (s) => {
+      expect(recruiterChecks("cover_letter", `Dear Hiring Manager,\n\n${s}\n\nBest,\nMaya`).some((x) => x.what === "The opening line is the stock one.")).toBe(true);
+    },
+  );
+
+  it("does not flag an opening that only starts with 'I am so' (#1837)", () => {
+    expect(recruiterChecks("cover_letter", "Dear Team,\n\nI am so used to shipping weekly that Acme's pace fits me.\n\nBest,\nMaya").some((x) => x.what === "The opening line is the stock one.")).toBe(false);
+  });
+
+  it.each([
+    "I am eager to apply for the Senior Designer role at Acme.",
+    "I’m keen to apply for this role.",
+    "I am delighted to apply for the Senior Designer role.",
+    "I am happy to apply for this role.",
+    "I was delighted to see the Senior Designer opening.",
+    "I am submitting my application for the Senior Designer role.",
+    "Please consider my application for the Senior Designer role.",
+    "I came across your posting for a Senior Designer and knew I had to apply.",
+    "I recently came across the Senior Designer role.",
+    "It is with great enthusiasm that I apply for the Senior Designer role.",
+    "I would be thrilled to join Acme.",
+    "I’d be delighted to join the team.",
+    "Allow me to introduce myself.",
+  ])("flags the stock opening %j (#1888)", (s) => {
+    expect(recruiterChecks("cover_letter", `Dear Hiring Team,\n\n${s} I led the checkout redesign, which lifted conversion 12%.\n\nBest regards,\nMaya`).some((x) => x.what === "The opening line is the stock one.")).toBe(true);
+  });
+
+  it.each(["I am confident Acme's checkout can convert 12% better; I did it at Shopco.", "I am happy shipping weekly, and I grew Acme's design system to 40 teams.", "I came to design from journalism and grew Acme's newsroom tools to 40 teams."])(
+    "does not flag %j (#1888)",
+    (s) => {
+      expect(recruiterChecks("cover_letter", `Dear Team,\n\n${s}\n\nBest,\nMaya`).some((x) => x.what === "The opening line is the stock one.")).toBe(false);
+    },
+  );
 
   it("passes a strong short letter", () => {
     expect(recruiterChecks("cover_letter", "Dear Team,\n\nI grew Acme's design system to 40 teams in two years.\n\nBest,\nMaya")).toEqual([]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BONUS_KEY, answeredCount, job, kindOf, kinds, parseMoney, payProblem, rfp } from ".";
+import { BONUS_KEY, answeredCount, job, kindOf, kinds, parseMoney, payProblem, rfp, tidyPay } from ".";
 
 describe("job brief", () => {
   it("adds bonus context when given", () => {
@@ -94,6 +94,12 @@ describe("answeredCount", () => {
     expect(answeredCount(job, { modes: ["Remote"] })).toBe(1);
     expect(answeredCount(job, { area: "Brooklyn" })).toBe(1);
     expect(answeredCount(job, { modes: [], area: " " })).toBe(0);
+  });
+
+  it("doesn't count an answer with no letter or number, like \"?????\" (#1662)", () => {
+    expect(answeredCount(job, { q1: "?????", q5: "..." })).toBe(0);
+    expect(answeredCount(job, { area: "--" })).toBe(0);
+    expect(answeredCount(job, { q1: "VP", q4: "Cut close 40%", q5: "Ne pas déménager" })).toBe(3);
   });
 
   it("ignores blank text answers", () => {
@@ -206,6 +212,28 @@ describe("parseMoney", () => {
   });
 });
 
+describe("parseMoney: rupees in words (#1894)", () => {
+  it.each([["25 lakh"], ["1.5 lakh"], ["25 lakhs"], ["25 lacs"], ["30 LPA"], ["30 lpa"], ["1 crore"], ["2 crores"], ["Rs 25,00,000"], ["25 lakh rupees"]])("leaves %j unread", (v) => {
+    expect(parseMoney(v)).toBeNull();
+  });
+  it("still reads dollars", () => {
+    expect(parseMoney("150k")).toBe(150000);
+    expect(parseMoney("USD 150,000")).toBe(150000);
+  });
+  it("asks for an amount instead of using it as the floor", () => {
+    expect(payProblem("25 lakh", "")).toBe("Enter the floor as an amount, like 120,000.");
+  });
+});
+
+describe("parseMoney: other currencies (#1908)", () => {
+  it.each([["CHF 150k"], ["150k CAD"], ["AUD 180k"], ["SGD 120k"], ["MXN 900k"], ["SEK 600 000"], ["600 000 kr"], ["zł 20000"], ["R$ 15000"], ["₩80,000,000"], ["₪30,000/month"], ["150,000 Swiss francs"], ["C$150k"], ["NZ$140k"]])("leaves %j unread", (v) => {
+    expect(parseMoney(v)).toBeNull();
+  });
+  it.each([["150k USD", 150000], ["US$150k", 150000], ["$150k", 150000], ["~$150k", 150000], ["about $150k", 150000], ["150k$", 150000], ["$85/hr", 176800]])("still reads %j as dollars", (v, n) => {
+    expect(parseMoney(v)).toBe(n);
+  });
+});
+
 describe("parseMoney: 'p/h' is per hour (#1386)", () => {
   it("annualizes p/h like /h", () => {
     expect(parseMoney("$85/h")).toBe(176800);
@@ -231,5 +259,16 @@ describe("payProblem (#1662)", () => {
   });
   it("flags a floor above the jump number", () => {
     expect(payProblem("200000", "120000")).toBe("The floor is above the pay that would make you jump.");
+  });
+});
+
+describe("tidyPay (#1662)", () => {
+  it("writes a plain amount the way the welcome screen does", () => {
+    expect(tidyPay("115000")).toBe("$115,000");
+    expect(tidyPay("$150000")).toBe("$150,000");
+    expect(tidyPay("120,000")).toBe("$120,000");
+  });
+  it("leaves anything else as typed", () => {
+    for (const v of ["", "120k", "about 120k", "abc", "-5", "150 CAD", "500"]) expect(tidyPay(v)).toBe(v);
   });
 });

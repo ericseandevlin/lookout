@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyPage, closedNote, ownNotes, repostedNote } from "./linkState";
+import { classifyPage, closedNote, ownNotes, repostedNote, sentToBoardHome } from "./linkState";
 
 describe("ownNotes (#792)", () => {
   it("drops Lookout's closed line and keeps what the person wrote", () => {
@@ -27,6 +27,22 @@ describe("classifyPage", () => {
   it("treats Workable's ?not_found=true redirect as gone (#1099)", () => {
     expect(classifyPage(200, "Workable", "https://apply.workable.com/acme/?not_found=true")).toEqual({ state: "gone", reason: "the job board says it's closed" });
     expect(classifyPage(200, "Workable", "https://apply.workable.com/acme/j/ABC123/").state).toBe("open");
+  });
+
+  // job-boards.greenhouse.io/airbnb/jobs/1 -> /airbnb?error=true -> careers.airbnb.com/positions/ (#1925).
+  it("treats a ?error=true hop on the way to a company careers page as gone (#1925)", () => {
+    const via = ["https://job-boards.greenhouse.io/airbnb?error=true", "https://careers.airbnb.com/positions/"];
+    expect(classifyPage(200, "Open positions. Engineering, Design, Product", "https://careers.airbnb.com/positions/", via)).toEqual({ state: "gone", reason: "the job board says it's closed" });
+    expect(classifyPage(200, "Open positions. Engineering, Design, Product", "https://careers.airbnb.com/positions/", ["https://careers.airbnb.com/positions/"]).state).toBe("open");
+  });
+
+  // jobs.jobvite.com/nutanix/job/<id> -> /careers/nutanix/jobs?error=404 (#1927).
+  it.each(["https://jobs.jobvite.com/careers/nutanix/jobs?error=404", "https://jobs.jobvite.com/careers/acme/jobs?c=Design&error=410"])("treats Jobvite's ?error=404 redirect as gone: %s (#1927)", (u) => {
+    expect(classifyPage(200, "Open jobs at Nutanix. Engineering, Design", u)).toEqual({ state: "gone", reason: "the job board says it's closed" });
+  });
+
+  it.each(["https://jobs.example.com/careers?error=4040", "https://jobs.example.com/careers?error=404x", "https://jobs.example.com/careers?error=500", "https://jobs.example.com/careers?myerror=404"])("leaves other error values alone: %s (#1927)", (u) => {
+    expect(classifyPage(200, "Product Designer. Apply now.", u).state).toBe("open");
   });
 
   it("treats Greenhouse's ?error=true redirect as gone", () => {
@@ -245,6 +261,19 @@ describe("\"filled\" wording (#957)", () => {
 });
 
 
+describe("how long a job has been open is not closed wording (#1935)", () => {
+  it("keeps 'has been available' and 'no longer filled by' open", () => {
+    expect(classifyPage(200, "Senior Product Designer\nNew York, NY\nThis position has been available since October 1. Apply today.").state).toBe("open");
+    expect(classifyPage(200, "Designer\nThis role has been available for 30 days. We review applications weekly.").state).toBe("open");
+    expect(classifyPage(200, "Designer\nThis position is no longer filled by a contractor; it is now a full-time role.").state).toBe("open");
+  });
+
+  it("still reads 'no longer available' and 'has been filled' as closed", () => {
+    expect(classifyPage(200, "Designer\nThis position is no longer available.").state).toBe("gone");
+    expect(classifyPage(200, "Designer\nThis position has been filled.").state).toBe("gone");
+  });
+});
+
 describe("live wording that reads like closed, and closed wording that was missed (#980)", () => {
   it.each([
     "Applications will be accepted until such time as this position has been filled.",
@@ -327,6 +356,9 @@ describe("more closed wordings (#1251)", () => {
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
+  });
 });
 
 describe("a job that was removed (#1271)", () => {
@@ -344,6 +376,9 @@ describe("a job that was removed (#1271)", () => {
     "We will review applications until the position was filled. Apply now.",
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
   });
 });
 
@@ -364,6 +399,9 @@ describe("a job post or advert that expired, closed or was archived (#1279)", ()
     "We archived our old design system and this role will build the new one. Apply now.",
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
   });
 });
 
@@ -391,6 +429,9 @@ describe("stock closed-job pages (#1427)", () => {
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
+  });
 });
 
 describe("a deadline that has passed (#1714)", () => {
@@ -409,6 +450,9 @@ describe("a deadline that has passed (#1714)", () => {
     "You will manage projects and track when the deadline for each deliverable has passed.",
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
   });
 });
 
@@ -429,6 +473,9 @@ describe("apply-to and soft 404 wordings (#1441)", () => {
     "We built a page that cannot be found anywhere else: our design system docs. Apply now.",
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
   });
 });
 
@@ -454,6 +501,9 @@ describe("no longer live, deleted, withdrawn and cancelled (#1451)", () => {
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
+  });
 });
 
 describe("no longer hiring and stopped accepting applications (#1458)", () => {
@@ -475,6 +525,9 @@ describe("no longer hiring and stopped accepting applications (#1458)", () => {
     "You will lead hiring for this role's team as it grows. Apply now.",
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
   });
 });
 
@@ -690,6 +743,9 @@ describe("closed to new applicants, and a requested page that does not exist (#1
   ])("keeps a live posting that says %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
+  });
 });
 
 describe("classifyPage: a closed line with no full stop, then a new sentence (#1765)", () => {
@@ -702,5 +758,119 @@ describe("classifyPage: a closed line with no full stop, then a new sentence (#1
   });
   it("keeps a duty whose condition wraps onto the next line", () => {
     expect(classifyPage(200, "Product Designer, Jobs\nMake sure a listing is no longer live\nonce the role is filled, and tell candidates.").state).toBe("open");
+  });
+});
+
+describe("classifyPage: unavailable, not accepting new applications, and one-line banners (#1800)", () => {
+  it.each([
+    "This job is unavailable",
+    "This position is currently unavailable.",
+    "Sorry, the job posting is unavailable!",
+    "This job is not accepting new applications",
+    "This position is currently not accepting applications.",
+    "Position filled",
+    "Job filled.",
+    "This role has been filled",
+    "Not accepting applications",
+    "Not currently accepting applications.",
+  ])("reads %j as closed", (text) => {
+    expect(classifyPage(200, `Acme Careers\n${text}\nSee all jobs`).state).toBe("gone");
+  });
+  it.each([
+    "This role is unavailable for visa sponsorship.",
+    "The job is not accepting applications from agencies.",
+    "This role is not accepting new applications via email; apply below.",
+    "Once the position is filled, we close the posting.",
+    "You will make sure a position filled in Workday shows on the board.",
+    "We are not accepting applications from recruiters for this job.",
+  ])("keeps %j open", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  it("leaves a temporarily unavailable page unknown, not closed", () => {
+    expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
+  });
+});
+
+describe("classifyPage: not available anymore, hiring paused, recruiting ended (#1864)", () => {
+  it.each([
+    "Oops! This job isn't available anymore",
+    "This job isn’t available anymore.",
+    "This position is not open any longer.",
+    "Hiring for this role has paused",
+    "Hiring for this position is currently on hold.",
+    "Hiring is paused for this role.",
+    "Recruiting for this position has ended",
+    "Recruitment for this vacancy has now closed.",
+    "The search for this role has concluded.",
+    "This role is on hold.",
+  ])("reads %j as closed", (text) => {
+    expect(classifyPage(200, `Acme Careers\n${text}\nSee all jobs`).state).toBe("gone");
+  });
+  it.each([
+    "Visa sponsorship for this role isn't available anymore.",
+    "Relocation support for this position is not available any longer.",
+    "Hiring is paused for our Berlin office, but this team is growing.",
+    "We paused hiring last year and are back.",
+    "Recruiting for this role is open to agencies we work with.",
+    "Recruitment for this position closed to contractors last month; employees only.",
+    "You will put a role on hold in Greenhouse when a budget slips.",
+    "If hiring for this role is paused, we will email you.",
+  ])("keeps %j open", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+});
+
+describe("classifyPage: application window closed, closed to applications, no longer open (#1887)", () => {
+  it.each([
+    "The application window has closed.",
+    "The window to apply has closed.",
+    "The application period has ended.",
+    "The application period for this job is over.",
+    "This job is closed to applications.",
+    "This role is now closed for applications.",
+    "Closed for applications",
+    "Applications are no longer open.",
+    "Applications for this role are no longer open",
+  ])("reads %j as closed", (text) => {
+    expect(classifyPage(200, `Acme Careers\n${text}\nSee all jobs`).state).toBe("gone");
+  });
+  it.each([
+    "Applications close on December 15.",
+    "The application window closes Friday.",
+    "The application period is open until March 1.",
+    "This role is closed to applicants outside the EU, and open to everyone inside it.",
+    "Applications are no longer open to agencies.",
+    "Once the application window has closed, we review every application.",
+    "You will tell candidates when the application window has closed.",
+  ])("keeps %j open", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+});
+
+describe("sentToBoardHome (#1928)", () => {
+  it.each([
+    ["https://breezy-hr.breezy.hr/p/0123456789ab-product-designer", "https://breezy-hr.breezy.hr/"],
+    ["https://acme.bamboohr.com/careers/99", "https://acme.bamboohr.com/careers"],
+    ["https://job-boards.greenhouse.io/acme/jobs/123", "https://www.job-boards.greenhouse.io/acme/"],
+    ["https://acme.wd1.myworkdayjobs.com/External/job/NY/Designer_R1", "https://acme.wd1.myworkdayjobs.com/External"],
+  ])("a job sent up to its board's list is gone: %s -> %s", (job, landed) => {
+    expect(sentToBoardHome(job, landed)).toBe(true);
+  });
+
+  it.each([
+    // a locale, an apply step or the same page
+    ["https://acme.wd1.myworkdayjobs.com/External/job/NY/Designer_R1", "https://acme.wd1.myworkdayjobs.com/en-US/External/job/NY/Designer_R1"],
+    ["https://acme.com/careers/jobs/123-designer", "https://acme.com/careers/jobs/123-designer/apply"],
+    ["https://acme.breezy.hr/p/0123456789ab-designer", "https://acme.breezy.hr/p/0123456789ab-designer/"],
+    // another host: a login page or the company's careers site
+    ["https://acme.breezy.hr/p/0123456789ab-designer", "https://login.acme.com/"],
+    ["https://acme.breezy.hr/p/0123456789ab-designer", "https://acme.com/"],
+    // a list page sent to a shorter list proves nothing
+    ["https://job-boards.greenhouse.io/acme/departments", "https://job-boards.greenhouse.io/acme"],
+    // a parent path that isn't a list of jobs
+    ["https://acme.com/careers/jobs/123-designer", "https://acme.com/careers/jobs/123"],
+    ["not a url", "https://acme.breezy.hr/"],
+  ])("anything else proves nothing: %s -> %s", (job, landed) => {
+    expect(sentToBoardHome(job, landed)).toBe(false);
   });
 });

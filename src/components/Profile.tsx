@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { fillTemplate, parseTemplate, type Chunk } from "@/lib/blanks";
-import { BONUS_KEY, kindOf, payProblem } from "@/lib/kinds";
+import { BONUS_KEY, kindOf, payProblem, tidyPay } from "@/lib/kinds";
 import { WORK_MODE_LABEL } from "@/lib/onboarding";
 import { searchBlocker } from "@/lib/ready";
-import { togglePhrase } from "@/lib/phrases";
+import { toggleItem, togglePhrase } from "@/lib/phrases";
 import { CurrentCompField } from "./CurrentComp";
 import { useCounts } from "./Shell";
 import { useStore } from "./store";
@@ -191,7 +191,7 @@ function Starters({ mode, options, value, onChange }: { mode: "insert" | "toggle
   const pick = (t: string) => {
     if (mode === "insert") return setDraft({ chunks: parseTemplate(t), base: value, fills: [] });
     if (mode === "append") return onChange(togglePhrase(value, t));
-    onChange((has(t) ? items.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...items, t]).join(", "));
+    onChange(toggleItem(items, t, options.map((o) => o.text)));
   };
   return (
     <>
@@ -244,8 +244,9 @@ export function Profile() {
   const arr = (k: string) => (Array.isArray(a[k]) ? (a[k] as string[]) : []);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => editAnswers({ [k]: e.target.value }, [k]);
 
+  // A refused save (a pay floor above the jump number) says why and never says "Saved" (#1662).
   const onSave = async () => {
-    await saveProfile();
+    if (!(await saveProfile())) return;
     setSavedAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
   };
   const closeNote = () => {
@@ -268,7 +269,7 @@ export function Profile() {
   const onNext = async () => {
     setBusy(true);
     try {
-      await saveProfile();
+      if (!(await saveProfile())) return;
       await next.run();
     } catch (e) {
       fail(e);
@@ -330,7 +331,7 @@ export function Profile() {
                   {([[q.floorKey, "Floor", "$120,000"], [q.targetKey, "Would jump for", "$160,000"]] as const).map(([k, label, ph], j) => (
                     <label key={k} style={{ flex: "1 1 180px", display: "flex", flexDirection: "column", gap: 6, fontSize: font.base, fontWeight: 600, letterSpacing: ".06em", textTransform: "uppercase", color: color.t2 }}>
                       {label}
-                      <input id={j === 0 ? `q-${q.key}` : undefined} className="f-brick" inputMode="numeric" value={str(k)} onChange={set(k)} placeholder={ph} maxLength={40} style={{ ...inputBase, height: 42, padding: "0 13px", fontSize: font.md, textTransform: "none", letterSpacing: 0, fontWeight: 500 }} />
+                      <input id={j === 0 ? `q-${q.key}` : undefined} className="f-brick" inputMode="numeric" value={str(k)} onChange={set(k)} onBlur={() => tidyPay(str(k)) !== str(k) && editAnswers({ [k]: tidyPay(str(k)) }, [k])} placeholder={ph} maxLength={40} style={{ ...inputBase, height: 42, padding: "0 13px", fontSize: font.md, textTransform: "none", letterSpacing: 0, fontWeight: 500 }} />
                     </label>
                   ))}
                   {payProblem(str(q.floorKey), str(q.targetKey)) && (
@@ -382,7 +383,7 @@ export function Profile() {
           <button onClick={onNext} disabled={!saved || busy} title={saved ? undefined : "Save your profile first"} style={{ height: 46, padding: "0 22px", borderRadius: 12, border: "1.5px solid #1D1A0F", background: "#fff", color: color.ink, fontSize: font.base, fontWeight: 600, cursor: saved && !busy ? "pointer" : "default", opacity: saved && !busy ? 1 : 0.45 }}>
             {busy ? "One moment…" : `${next.label} →`}
           </button>
-          {savedAt && <div aria-live="polite" style={{ flexBasis: "100%", fontSize: font.base, color: color.t2 }}>Saved at {savedAt}. The next discovery run will use it.</div>}
+          {savedAt && <div aria-live="polite" style={{ flexBasis: "100%", fontSize: font.base, color: color.t2 }}>Saved at {savedAt}. The next search will use it.</div>}
         </div>
 
         {/* Current pay only means something next to posted pay ranges (#109). */}

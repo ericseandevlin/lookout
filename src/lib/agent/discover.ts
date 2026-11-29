@@ -15,7 +15,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, fingerprint, fullTitle, legacyFingerprint, listPage, normUrl, placeId, placesDiffer, suffixedFingerprint } from "./rules";
+import { applyRules, fingerprint, fullTitle, jobPageUrl, legacyFingerprint, listPage, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -149,7 +149,7 @@ Use the candidate's target titles, close variants, and their city. Keep each und
 type Report = (pct: number, step: string) => Promise<void>;
 
 /**
- * One key per job on Greenhouse, Lever, Ashby, Workday, iCIMS, Paylocity (#1435), SmartRecruiters (#1520), Workable and Teamtailor (#1522), Dayforce (#1671), Oracle Recruiting Cloud (#1708), whatever host or path the link uses. A posting is saved
+ * One key per job on Greenhouse, Lever, Ashby, Workday, iCIMS, Paylocity (#1435), SmartRecruiters (#1520), Workable and Teamtailor (#1522), Dayforce (#1671), Oracle Recruiting Cloud (#1708), Rippling (#1901), BambooHR (#1903), whatever host or path the link uses. A posting is saved
  * under the URL it redirected to, and search often returns the old one (boards.greenhouse.io for job-boards.greenhouse.io),
  * so text alone missed it and the run read and scored it again (#670). Other sites keep the exact URL match.
  */
@@ -173,7 +173,9 @@ async function gatherHits(ctx: Context, queries: string[], usage: Usage, report:
   }
   for (const r of results) {
     if (r.status !== "fulfilled") continue;
-    for (const h of r.value) {
+    for (const hit of r.value) {
+      // A board search link that names one job is that job (#1813).
+      const h = { ...hit, url: jobPageUrl(hit.url) };
       const keys = [normUrl(h.url), atsKey(h.url)].filter((k): k is string => !!k);
       if (listPage(h.url) || keys.some((k) => seen.has(k))) continue;
       if (keys.some((k) => known.has(k))) {
@@ -275,7 +277,7 @@ export type ScoredT = z.infer<typeof Scored> & { url: string; currency?: string 
 
 // Built per call: the server runs for days between deploys, and the date decides what still looks open (#608).
 const scorerSystem = () => `You score job postings for one candidate. Today is ${today()}.
-Only use facts on the page. Never invent pay or dates; use null when the page doesn't state them. Annualize hourly pay only if it is clearly full time.
+Only use facts on the page. Never invent pay or dates; use null when the page doesn't state them. A pay range the job site marks as its own estimate is not posted pay: use null. Annualize hourly pay only if it is clearly full time.
 Reasons are read on a phone: short, concrete, no filler. No em dashes.
 Read the resume before you write a reason it may not fit. Never claim a gap the resume contradicts: if it lists an iOS app, the person is not "web only".`;
 
@@ -379,13 +381,29 @@ const reposted = sql`(${schema.opportunities.attributes} -> 'linkCheck' ->> 'sta
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #1645
- * ("Acme, Inc." keyed with its legal form), then the one from before #1269 ("Montréal" saved with the é as a space). So a
- * posting saved last week is matched, not saved again.
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #1915
+ * ("Designer - New York" keyed with its place), then the one from before #1914
+ * ("The Home Depot" keyed with its "The"), then the one from before #1913
+ * ("VP of Design" keyed as written), then the one from before #1830
+ * ("New York City" keyed as written), then the one from before #1831 ("Acme Pvt Ltd" keyed as "acme pvt"), then the one from before #1828
+ * ("Sr. Designer" keyed with "sr"), then the one from before #1645 ("Acme, Inc." keyed with its legal form), then the one
+ * from before #1269 ("Montréal" saved with the é as a space). So a posting saved last week is matched, not saved again.
  */
 async function baseKey(f: { company: string; title: string; location: string }) {
   const fp = fingerprint(f.company, f.title, f.location);
-  const keys = [...new Set([fp, suffixedFingerprint(f.company, f.title, f.location), legacyFingerprint(f.company, f.title, f.location)])];
+  const keys = [
+    ...new Set([
+      fp,
+      placedTitleFingerprint(f.company, f.title, f.location),
+      withTheFingerprint(f.company, f.title, f.location),
+      rankOnlyFingerprint(f.company, f.title, f.location),
+      unspelledCityFingerprint(f.company, f.title, f.location),
+      usFormFingerprint(f.company, f.title, f.location),
+      unspelledFingerprint(f.company, f.title, f.location),
+      suffixedFingerprint(f.company, f.title, f.location),
+      legacyFingerprint(f.company, f.title, f.location),
+    ]),
+  ];
   if (keys.length === 1) return fp;
   const rows = await db
     .select({ fp: schema.opportunities.fingerprint })
@@ -501,7 +519,8 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
   for (const raw of finds) {
     // A reply with the ends the wrong way round ($200,000 low, $150,000 high) is one range: the top judges the floor (#1526).
     const [lo, hi] = [annualPay(raw.comp_min), annualPay(raw.comp_max)];
-    const f = { ...raw, ...(lo != null && hi != null && lo > hi ? { comp_min: hi, comp_max: lo } : { comp_min: lo, comp_max: hi }) };
+    // In agent mode the model may send back a board search link that names one job: save that job's own page (#1813).
+    const f = { ...raw, ...(via === "agent" ? { url: jobPageUrl(raw.url) } : {}), ...(lo != null && hi != null && lo > hi ? { comp_min: hi, comp_max: lo } : { comp_min: lo, comp_max: hi }) };
     // In agent mode this is the only list-page check gatherHits would have made; a link the person added is theirs (#1631).
     if (!f.is_open_job_posting || !f.company || !f.title || (via === "agent" && listPage(f.url))) {
       t.notPostings++;

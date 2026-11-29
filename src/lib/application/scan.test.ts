@@ -75,6 +75,19 @@ describe("detectAts", () => {
 });
 
 describe("kindFor", () => {
+  it("keeps an upload that sets itself apart from the resume out of the resume slot (#1937)", () => {
+    expect(kindFor("Portfolio (in addition to your resume)", "file")).toBe("portfolio");
+    expect(kindFor("Work samples (separate from your resume)", "file")).toBe("portfolio");
+    expect(kindFor("Writing sample (separate from your resume)", "file")).toBe("answer");
+    expect(kindFor("Transcript (not your resume)", "file")).toBe("answer");
+    expect(kindFor("Writing sample, not a resume", "file")).toBe("answer");
+    expect(kindFor("Additional documents beyond your CV", "file")).toBe("answer");
+    // Still the resume.
+    expect(kindFor("Please upload your resume", "file")).toBe("resume");
+    expect(kindFor("Upload your resume (references optional)", "file")).toBe("resume");
+    expect(kindFor("Attach CV", "file")).toBe("resume");
+  });
+
   it("sorts fields, uploads and questions", () => {
     expect(kindFor("Resume/CV", "file")).toBe("resume");
     // A leading word before the resume on an upload (#935).
@@ -276,6 +289,31 @@ describe("kindFor: phone labels (#1412)", () => {
   it("keeps a question that starts with a phone word an answer", () => {
     expect(kindFor("Mobile phone of your reference", "text")).toBe("answer");
     expect(kindFor("Home phone: may we call you there?", "text")).toBe("answer");
+  });
+});
+
+describe("kindFor: address labels (#1826)", () => {
+  it("reads paired and numbered address labels as basic fields", () => {
+    for (const l of ["Zip/Postal Code", "Zip / Postal Code *", "City, State", "City/State", "Address Line 1", "Address Line 2", "Address 2", "Street Address", "State", "State/Province", "Province", "Country", "Country *"])
+      expect(kindFor(l, "text"), l).toBe("field");
+    expect(kindFor("Country", "select")).toBe("field");
+  });
+
+  it("keeps a question that starts with one of those words an answer", () => {
+    for (const l of ["Country of citizenship", "State your salary expectations", "Country code", "City you would like to work in", "Address any gaps in your employment history", "Which state do you live in?", "Address Line 1: is this your mailing address?"])
+      expect(kindFor(l, "text"), l).toBe("answer");
+  });
+});
+
+describe("kindFor: postcode, telephone, town and paired name labels (#1892)", () => {
+  it("reads them as basic fields, like their twins", () => {
+    for (const l of ["Postal/Zip Code", "Postal / Zip Code *", "Postcode", "Town/City", "City/Town", "Town", "Telephone", "Telephone Number", "Telephone number *", "Surname/Last Name", "Last Name / Family Name", "First Name / Given Name"])
+      expect(kindFor(l, "text"), l).toBe("field");
+  });
+
+  it("keeps a question that starts with one of those words an answer", () => {
+    for (const l of ["Telephone interview availability", "Telephone interview: which times work?", "Town you would like to work in", "Postal address of your referrer", "Country code", "Surname at birth, if different"])
+      expect(kindFor(l, "text"), l).toBe("answer");
   });
 });
 

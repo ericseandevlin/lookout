@@ -46,6 +46,17 @@ describe("planFill", () => {
 });
 
 describe("pickOptions (#165)", () => {
+  it("keeps C, C# and C++ apart (#1939)", () => {
+    expect(pickOptions("C", ["C++", "Java", "Python"])).toEqual([]);
+    expect(pickOptions("C#", ["C", "Java"])).toEqual([]);
+    expect(pickOptions("C++\nPython", ["C", "Java", "Python"])).toEqual(["Python"]);
+    expect(pickOptions("C++", ["C", "C++", "C#"])).toEqual(["C++"]);
+    expect(pickOne("C#", ["C", "Go"])).toBe(-1);
+    expect(pickOne("C", ["C++", "C#"])).toBe(-1);
+    // Still a word break: "No" starts "No, thanks" and "Yes - I am".
+    expect(pickOne("No", ["Yes, I am", "No, thanks"])).toBe(1);
+  });
+
   const work = [
     "Yes, and I will not require employer support for employment visa status now or in the future for continued employment.",
     "Yes, but I will require employer support for employment visa status in the future for continued employment (if you are currently on H-1B, TN, E-3, or O-1 you will select this answer.)",
@@ -98,6 +109,11 @@ describe("checksBox (#669)", () => {
   it("ticks on authorize, attest and affirm (#911)", () => {
     for (const a of ["I authorize", "I authorise", "I attest", "I affirm", "Authorized", "I authorize Acme to conduct a background check", "I hereby attest that the above is true", "I affirm the information is accurate"]) expect(checksBox(a), a).toBe(true);
     for (const a of ["I do not authorize", "Authorization pending", "Affirmative action statement"]) expect(checksBox(a), a).toBe(false);
+  });
+
+  it("ticks for a read-and-understood list, a review, a declaration and a given consent (#1824)", () => {
+    for (const a of ["I have read, understood and agree", "I have read, understood, and agree to the terms", "I've read, understood and accept", "Read, understood and agreed", "I have reviewed and agree", "Reviewed and understood", "I declare", "I hereby declare that the above is true", "Declared", "I give my consent", "I give consent", "I hereby give my consent"]) expect(checksBox(a), a).toBe(true);
+    for (const a of ["I have read the privacy notice", "I have read, understood and do not agree", "I have reviewed the terms", "I give up", "Declaration pending"]) expect(checksBox(a), a).toBe(false);
   });
   it("leaves the box on no, empty or anything else", () => {
     for (const a of ["", "No", "false", "No, I do not agree", "I do not agree", "I don't consent", "Yesterday", "Agreement pending", "N/A", "Maybe", "I have read the terms", "I do not understand", "Disagreed", "Acceptance pending"]) expect(checksBox(a), a).toBe(false);
@@ -221,11 +237,33 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Thankyou for applying",
       "Thanks! Your resume has been submitted.",
       "Your CV was submitted",
+      // #1802: a "could not" elsewhere on the page, or in an earlier sentence, does not undo the confirmation
+      "We could not be happier to hear from you. Your application has been received.",
+      "Thank you, your application has been received. If we cannot verify your details, we will email you.",
       // #1777
       "Success! You've applied.",
       "You have applied to Acme.",
       "You’ve applied for Product Designer!",
       "You have now applied",
+      // #1858
+      "Thanks, Jane! Your application is on its way.",
+      "Your application is now on its way to the hiring team.",
+      "Application completed successfully",
+      "Your application was completed successfully.",
+      "Applied!",
+      "Product Designer\nApplied!\nWe will be in touch.",
+      // #1875
+      "Thank you so much for applying!",
+      "Thank you very much for your application.",
+      "Thank you so very much for applying to Acme.",
+      "Thanks again for applying to Acme.",
+      "Thanks so much for your submission",
+      // #1886
+      "Your application is submitted",
+      "Thanks! Your application is now submitted.",
+      "Your application is received.",
+      "Your submission is received",
+      "Your application is successfully submitted.",
     ])
       expect(CONFIRMATION.test(t), t).toBe(true);
   });
@@ -297,6 +335,30 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "If you have applied, check your email.",
       "Once you have applied, we will email you.",
       "You have not applied yet.",
+      // #1802
+      "We could not confirm your application has been received.",
+      "We couldn't verify that your application was submitted. Please try again.",
+      "We were unable to confirm that your application was received",
+      "The site failed to confirm your submission was received.",
+      "We can't tell if your application was sent.",
+      // #1858
+      "Your application has been submitted unsuccessfully.",
+      "Application was sent unsuccessfully",
+      "Applied! 3 days ago",
+      "Jobs you applied! to",
+      "Is your application on its way? Check your email.",
+      // #1875
+      "Thank you so much for your interest. Please complete the form below.",
+      "Thanks again for considering Acme.",
+      "Once you apply, thank you so much for applying will show here.",
+      // #1886
+      "Your application is not submitted.",
+      "Your application is not yet submitted.",
+      "Once your application is submitted, we will review it.",
+      "Until your application is submitted, you can edit it.",
+      "Make sure your application is submitted by Friday.",
+      "Please check that your application is received.",
+      "Your application is submitted only after the last step.",
     ])
       expect(CONFIRMATION.test(t), t).toBe(false);
   });

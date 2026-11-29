@@ -16,11 +16,21 @@ const PAY_GAP = /\b(comp|compensation|pay|salary|salaries|wages?)\b/i;
 
 /**
  * Em and en dashes become a comma: reasons are read as plain copy, and Lookout never writes one (#1531). A dash between
- * two numbers is a range, so it becomes a hyphen: "$180k–$220k" is "$180k-$220k", not "$180k, $220k" (#1766).
+ * two numbers is a range, so it becomes a hyphen: "$180k–$220k" is "$180k-$220k", not "$180k, $220k" (#1766). A pay unit or
+ * a time of day after the first number keeps it a range too: "$90/hr–$110/hr", "$60 an hour – $75", "10am–6pm" (#1807).
+ * An en dash with no space between two letters or digits is a range in words: "Mon–Fri", "L5–L6", "Series A–B" (#1840).
+ * Either end may carry a currency the pay reader knows: "US$150k – US$180k", "CHF 150k – CHF 170k", "¥8M – ¥10M",
+ * "150k USD – 180k USD" (#1921).
  */
+const CURRENCY_CODE = "USD|CAD|AUD|SGD|NZD|HKD|MXN|TWD|GBP|EUR|CHF|JPY|INR|PLN|SEK|NOK|DKK|BRL|KRW|ZAR|CNY";
+const RANGE_START = new RegExp(
+  String.raw`(\d[\d,.]*(?:[kKmMbBL%]|\s?[ap]\.?m\.?|\s?(?:\/\s?|an? |per )(?:hr|hour|yr|year|mo|month|wk|week)\b)?(?:\s?(?:${CURRENCY_CODE})\b)?)\s*[\u2014\u2013]\s*(?=(?:[A-Z]{1,2}\$|[$€£¥₹₩]|(?:${CURRENCY_CODE})\s?)?\d)`,
+  "g",
+);
 export const noDashes = (s: string) =>
   s
-    .replace(/(\d[\d,.]*[kKmM%]?)\s*[\u2014\u2013]\s*(?=[$€£]?\d)/g, "$1-")
+    .replace(RANGE_START, "$1-")
+    .replace(/(?<=[\p{L}\p{N}])\u2013(?=[\p{L}\p{N}])/gu, "-")
     .replace(/\s*[\u2014\u2013]\s*/g, ", ")
     .replace(/,\s*,/g, ",")
     .trim();
@@ -86,23 +96,140 @@ export const fullTitle = (t: string) => withOtherScript(t);
 
 // A legal form after the name: "Acme, Inc." on the ATS page is "Acme" on LinkedIn (#1645). Only at the end, so "Co-op" and
 // "Limited Brands" keep theirs; "Pty Ltd" goes as a pair.
-const LEGAL_FORM = /(?:[\s,]+(?:inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|gmbh|plc|ag|s\.a|sa|b\.v|bv|pty|llp|l\.p|lp)\.?)+\s*$/i;
+const US_FORM = /(?:[\s,]+(?:inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|gmbh|plc|ag|s\.a|sa|b\.v|bv|pty|llp|l\.p|lp)\.?)+\s*$/i;
+// Forms from other countries too (#1831): "Acme Pvt Ltd" and "Acme Private Limited" (India), "Acme Pte Ltd" (Singapore),
+// "Acme SE", "N.V.", "AB", "Oy", "A/S", "SAS", "S.p.A.", "S.r.l.", "S.L.", "Ltda", "K.K.", "Sdn Bhd", "GmbH & Co. KG", and
+// "& Co." as a pair, so "Acme & Co." is not "Acme &". Forms that are also words ("spa", "as") only with their dots.
+const LEGAL_FORM =
+  /(?:[\s,]+(?:inc|incorporated|llc|l\.l\.c|ltd|ltda|limited|private(?=\s+limited\b)|pvt|pte|corp|corporation|(?:(?:&|and)\s+)?co|(?:(?:&|and)\s+)?company|gmbh|kg|plc|ag|se|s\.a|sa|s\.a\.s|sas|s\.p\.a|s\.r\.l|srl|s\.l|n\.v|nv|b\.v|bv|ab|oyj?|a\/s|k\.k|sdn|bhd|pty|llp|l\.p|lp)\.?)+\s*$/i;
 export const bareCompany = (c: string) => c.replace(LEGAL_FORM, "").trim() || c;
+// "The Home Depot" on one site is "Home Depot" on another (#1914): a leading "The" goes from the key's company too, unless
+// nothing would be left.
+const plainCompany = (c: string) => {
+  const b = bareCompany(c);
+  return b.replace(/^the\s+(?=\S)/i, "").trim() || b;
+};
+/** The company as keyed from #1645 until #1831, with only the forms then known dropped. */
+const usBareCompany = (c: string) => c.replace(US_FORM, "").trim() || c;
 
-const key = (company: string, title: string, location: string, fold: boolean, bare = fold) =>
-  // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
-  createHash("sha1")
-    // The legacy key (fold false) keeps the location as written, so postings stored before #1514 are still matched.
-    .update([bare ? bareCompany(company) : company, title, (fold ? remoteFirst(location) : location).split(",")[0]].map(normPart(fold)).join("|"))
-    .digest("hex");
+// "Sr. Product Designer" on LinkedIn is "Senior Product Designer" on the ATS (#1828). Whole words of the folded title only.
+const spellRank = (t: string) => t.replace(/\b(?:sr|snr)\b/g, "senior").replace(/\bjr\b/g, "junior");
+
+// More of one title written two common ways (#1913): "VP", "V.P.", "SVP", "EVP" and "AVP" are vice presidents, "Mgr" a manager and
+// "Dir" a director. "VP of Design" is "VP, Design": an "of" right after the leading role goes, so "Head of Design" is
+// "Head, Design" too. "Designer II" is "Designer 2", and I, III and IV likewise; "Designer I" stays apart from "Designer II".
+const ROMAN: Record<string, string> = { i: "1", ii: "2", iii: "3", iv: "4" };
+const spellTitle = (t: string) =>
+  spellRank(t)
+    .replace(/\bsvp\b/g, "senior vice president")
+    .replace(/\bevp\b/g, "executive vice president")
+    .replace(/\bavp\b/g, "assistant vice president")
+    .replace(/\b(?:vp|v p)\b/g, "vice president")
+    .replace(/\bmgr\b/g, "manager")
+    .replace(/\bdir\b/g, "director")
+    .replace(/^((?:(?:senior|executive|assistant|associate|group) )*(?:vice president|director|head|manager)) of (?=\S)/, "$1 ")
+    .replace(/\b(?:i{1,3}|iv)\b/g, (r) => ROMAN[r]);
+
+type Bare = (c: string) => string;
+const asWritten: Bare = (c) => c;
+type Spell = (t: string) => string;
+const unspelled: Spell = (t) => t;
+
+// One city written two common ways (#1830): "New York City" and "NYC" are "New York", "St. Louis" is "Saint Louis", "Ft.
+// Lauderdale" is "Fort Lauderdale", "Mt. Vernon" is "Mount Vernon", and "Washington D.C." is "Washington" as in
+// "Washington, DC". The whole folded city only, and the short forms only as its first word.
+const spellCity = (l: string) =>
+  l
+    .replace(/^(?:nyc|new york city)$/, "new york")
+    .replace(/^st (?=\S)/, "saint ")
+    .replace(/^ft (?=\S)/, "fort ")
+    .replace(/^mt (?=\S)/, "mount ")
+    .replace(/^washington d ?c$/, "washington");
+
+// A title that ends in its own place (#1915): "Senior Product Designer - New York" on the ATS is "Senior Product Designer" in
+// New York on a job board. After a spaced dash, an en or em dash, a bar or a comma, a rest that is the posting's own city
+// (its first part, so "- New York, NY" counts) or a work mode ("Remote", "Hybrid", "Remote US") goes from the title. Any
+// other rest stays: "Designer, Payments" and "Designer - Growth" are other jobs. "Front-End Designer" has no spaced dash.
+const WORK_MODE = /^(?:(?:fully|100) )?(?:remote|hybrid|onsite|on site|in office)(?: [a-z]{2,})?$|^[a-z]{2,} (?:remote|hybrid)$/;
+const TITLE_SPLIT = /\s+-\s+|\s*[–—|]\s*|\s*,\s*/g;
+const placelessTitle = (title: string, city: string) => {
+  for (const m of title.matchAll(TITLE_SPLIT)) {
+    const head = title.slice(0, m.index).trim();
+    const rest = title.slice(m.index + m[0].length);
+    if (!normPart(true)(head)) continue;
+    const place = spellCity(normPart(true)(rest.split(",")[0]));
+    if ((city && place === city) || WORK_MODE.test(normPart(true)(rest))) return head;
+  }
+  return title;
+};
+
+const key = (
+  company: string,
+  title: string,
+  location: string,
+  fold: boolean,
+  bare: Bare = fold ? plainCompany : asWritten,
+  spell: Spell = fold ? spellTitle : unspelled,
+  city = fold,
+  titlePlace = fold,
+) => {
+  const [c, l0] = [bare(company), (fold ? remoteFirst(location) : location).split(",")[0]].map(normPart(fold));
+  const l = city ? spellCity(l0) : l0;
+  const t = normPart(fold)(titlePlace ? placelessTitle(title, l) : title);
+  return (
+    // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
+    createHash("sha1")
+      // The legacy key (fold false) keeps the location as written, so postings stored before #1514 are still matched.
+      .update([c, spell(t), l].join("|"))
+      .digest("hex")
+  );
+};
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored from #1645 until #1828, with "Sr." and "Jr." in the title as written. The same as fingerprint for a title
+ * with neither. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const unspelledFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, usBareCompany, unspelled, false, false);
+
+/**
+ * The key stored from #1914 until #1915, with a place at the end of the title kept ("senior product designer new york").
+ * The same as fingerprint for a title without one. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const placedTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, true, false);
+
+/**
+ * The key stored from #1913 until #1914, with a leading "The" kept in the company ("the home depot"). The same as
+ * fingerprint for a company without it. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const withTheFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompany, spellTitle, true, false);
+
+/**
+ * The key stored from #1830 until #1913, with only "Sr." and "Jr." spelled out in the title ("vp of design" as written). The
+ * same as fingerprint for a title with none of the newer forms. baseKey looks it up so a posting saved under it is matched,
+ * not saved again.
+ */
+export const rankOnlyFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompany, spellRank, true, false);
+
+/**
+ * The key stored from #1831 until #1830, with the city as written ("new york city", "st louis"). The same as
+ * fingerprint for a city with no other spelling. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const unspelledCityFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompany, spellRank, false, false);
+
+/**
+ * The key stored from #1828 until #1831, with only US and a few other legal forms dropped ("acme pvt" for "Acme Pvt Ltd").
+ * The same as fingerprint for a company with none of the newer forms. baseKey looks it up so a posting saved under it is
+ * matched, not saved again.
+ */
+export const usFormFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, usBareCompany, spellRank, false, false);
 
 /**
  * The key stored from #1269 until #1645, with the company's legal form kept ("acme inc"). The same as fingerprint for a
  * company with none. postingKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const suffixedFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, false);
+export const suffixedFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, asWritten, unspelled, false, false);
 
 /**
  * The key stored before #1269, when an accented letter became a space ("montr al"). The same as fingerprint for text with
@@ -375,6 +502,76 @@ const ATS_MORE = /(^|\.)(smartrecruiters\.com|workable\.com|teamtailor\.com|icim
 const NAMES_ID = /\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 // Paylocity's board for one company is /Recruiting/Jobs/All/<company id>.
 const PAYLOCITY_BOARD = /(^|\.)paylocity\.com\/recruiting\/jobs\/all(\/|$)/i;
+// ATS hosts whose postings sit under one path part (#1812, #1856): BambooHR /careers/<id>, Recruitee /o/<slug>, Personio
+// /job/<id>, JazzHR /apply/<code>/<slug>, Jobvite /<company>/job/<id>. Any other address there is the company's board.
+const ATS_POSTING: [RegExp, RegExp][] = [
+  [/(^|\.)bamboohr\.com$/i, /^\/careers\/\d+(?:\/|$)|^\/jobs\/view\.php$/i],
+  [/(^|\.)recruitee\.com$/i, /^\/(?:[a-z]{2}\/)?o\/[^/]+/i],
+  [/(^|\.)jobs\.personio\.(?:de|com)$/i, /^\/job\/\d+(?:\/|$)/i],
+  [/(^|\.)applytojob\.com$/i, /^\/apply\/(?!jobs\/?$)[0-9a-z]{6,}(?:\/|$)/i],
+  [/^jobs\.jobvite\.com$/i, /^\/[^/]+\/job\/[0-9a-z]+(?:\/|$)/i],
+  // Gem /<company>/<id>, Breezy HR /p/<id>-<slug>, Pinpoint /postings/<uuid> (a locale may come first), Polymer
+  // /<company>/<id>, Trakstar Hire /jobs/<code> (#1856).
+  [/^jobs\.gem\.com$/i, /^\/[^/]+\/[^/]+/i],
+  [/(^|\.)breezy\.hr$/i, /^\/p\/[^/]+/i],
+  [/(^|\.)pinpointhq\.com$/i, /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?postings\/[^/]+/i],
+  [/^jobs\.polymer\.co$/i, /^\/[^/]+\/\d+(?:\/|$)/i],
+  [/(^|\.)hire\.trakstar\.com$/i, /^\/jobs\/[^/]+/i],
+  // Rippling /[<locale>/]<company>/jobs/<uuid> (#1902): "ats.rippling.com/acme" and "/en-GB/acme" are the board.
+  [/^ats\.rippling\.com$/i, /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/[^/]+\/jobs\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i],
+  // Oracle Recruiting Cloud's board, ".../CandidateExperience/en/sites/CX" and its "/requisitions" search, beside postings at
+  // /job/<id> and /requisitions/preview/<id> (#1708). Other Oracle Cloud apps are left alone. Avature's board is
+  // /careers/SearchJobs; its postings are /careers/JobDetail and the form /careers/ApplicationMethods (#1881).
+  [/(^|\.)oraclecloud\.com$/i, /^(?!\/hcmui\/candidateexperience\/)|\/(?:job|requisitions\/(?:preview|job))\/\d+(?:\/|$)/i],
+  [/(^|\.)avature\.net$/i, /^(?:\/[a-z]{2}(?:[-_][a-z]{2})?)?\/careers\/(?:jobdetail|applicationmethods)(?:\/|$)/i],
+];
+// A query pair that names one job: "?jobId=", "?id=", "?gh_jid=", "?req=", "?posting=" (#1806).
+const JOB_PARAM = /^(?:.*id|job|req|requisition|posting|position)$/i;
+
+/**
+ * A company's own job search with a query: "acme.com/jobs?location=NYC", "metacareers.com/jobs?q=designer", "/jobs/?page=2"
+ * (#1806). The bare "/jobs" was already a list; its query only filters it. A query with a job ID or a long number names one job.
+ */
+// A company's careers home and its search too, with or without a query (#1820): "acme.com/careers", "/careers/search",
+// "/job-search?q=designer", "/open-positions", "/en/careers/open-roles", and the root of careers.acme.com or jobs.acme.com.
+// "/careers?gh_jid=4001234005" is one job (Greenhouse's embed), and a hash route ("#/jobs/123") is left alone.
+// Phenom's search ("/us/en/search-results"), "/jobs/search", "/careers/all-jobs", "/job-listings" and "/positions" too, and
+// a careers host's locale root ("careers.acme.com/us/en", "/en-gb"), Phenom's home (#1857). A bare "/search/" with a
+// query too: SuccessFactors career sites search at "careers.acme.com/search/?q=designer" (#1882).
+const LIST_PATH =
+  /\/(?:jobs|careers|search|careers\/search|jobs\/search|job-?search|search-jobs|search-results|all-jobs|job-listings|positions|open-positions|open-roles|openings|job-openings|current-openings)\/?$/i;
+const CAREERS_HOST = /^(?:careers|jobs)\.[^.]+\.[a-z.]+$/i;
+const LOCALE_ROOT = /^(?:\/[a-z]{2}(?:[-_][a-z]{2})?){0,2}\/?$/i;
+const jobsSearch = (url: URL) =>
+  (LIST_PATH.test(url.pathname) || (CAREERS_HOST.test(url.hostname) && LOCALE_ROOT.test(url.pathname))) &&
+  !url.hash.includes("/") &&
+  !NAMES_ID.test(url.search) &&
+  !url.search
+    .slice(1)
+    .split("&")
+    .some((p) => JOB_PARAM.test(pairName(p)));
+
+/**
+ * A job board search link that names one job, as that job's own page on the same country site (#1813): LinkedIn's
+ * ?currentJobId= beside a search or collection, Indeed's ?vjk= on a search page, Glassdoor's ?jl= on a listing page. These
+ * are read and deduped like any other copy of the job; listPage would drop them as searches. Any other link is unchanged.
+ */
+export function jobPageUrl(u: string): string {
+  const key = jobKey(u);
+  const m = key?.match(/^(linkedin|indeed|glassdoor):(.+)$/);
+  if (!m) return u;
+  const url = new URL(u);
+  const id = encodeURIComponent(m[2]);
+  const page =
+    m[1] === "linkedin"
+      ? `/jobs/view/${id}/`
+      : m[1] === "indeed"
+        ? `/viewjob?jk=${id}`
+        : `/partner/jobListing.htm?jobListingId=${id}`;
+  // Already the job's own page ("/jobs/view/<title>-<id>", "viewjob?jk=", "jobListing.htm"): keep the link as written.
+  if (m[1] === "linkedin" ? /\/jobs\/view\//i.test(url.pathname) : m[1] === "indeed" ? /^\/viewjob\/?$/i.test(url.pathname) : /joblisting\.htm$/i.test(url.pathname)) return u;
+  return `${url.protocol}//${url.host}${page}`;
+}
 
 /**
  * A search result that lists jobs rather than being one: a job board search page, or an ATS board home such as
@@ -392,7 +589,11 @@ export function listPage(u: string): boolean {
   }
   if (!jobKey(u)?.startsWith("url:")) return false;
   if (ATS_HOST.test(host)) return true;
-  const { pathname, search } = new URL(u);
+  const url = new URL(u);
+  if (jobsSearch(url)) return true;
+  const { pathname, search } = url;
   if (PAYLOCITY_BOARD.test(host + pathname)) return true;
+  const ats = ATS_POSTING.find(([h]) => h.test(host));
+  if (ats) return !ats[1].test(pathname);
   return ATS_MORE.test(host) && !/^jobs\.workable\.com$/i.test(host) && !NAMES_ID.test(pathname + search);
 }

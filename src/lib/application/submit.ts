@@ -14,6 +14,7 @@ import { loadEeo } from "./eeoStore";
 import { autoSubmitOn, CAPTCHA_STOP } from "./submitMode";
 import { patchReport } from "./reportStore";
 import { statusAfterFill } from "./flowRules";
+import { countryOption, phoneCountryOf } from "./phoneCountry";
 
 /**
  * Auto-apply step 5, browser half (#42): fill the real form with the approved versions in headless
@@ -106,7 +107,7 @@ export async function runFill(appId: string, mode: "test" | "submit"): Promise<F
     }
     const phone = steps.find((s) => /^phone\b/i.test(s.prompt));
     if (phone) {
-      const r = await phoneCountry(page, steps.filter((s) => /^country\b/i.test(s.prompt)));
+      const r = await phoneCountry(page, steps.filter((s) => /^country\b/i.test(s.prompt)), phoneCountryOf(steps));
       if (r) report.log.push({ prompt: "Phone country", ok: r.ok, how: r.how });
     }
     const dir = shotDir(appId);
@@ -182,10 +183,10 @@ async function exactControl(page: Page, prompt: string) {
 
 /**
  * Greenhouse's phone input carries its own required "Country" picker that isn't one of the API questions (#167).
- * Pick United States. Returns null when the page has no such picker. With a "Country" question on the form too, only
+ * Pick the country the phone number dials from, United States without a code (#1794). Returns null when the page has no such picker. With a "Country" question on the form too, only
  * the picker beside the phone, and only if the question went to another control (#1505).
  */
-async function phoneCountry(page: Page, country: FillStep[]): Promise<{ ok: boolean; how: string } | null> {
+async function phoneCountry(page: Page, country: FillStep[], want: string): Promise<{ ok: boolean; how: string } | null> {
   const boxes = page.getByRole("combobox", { name: /^country\*?$/i });
   let box = boxes.first();
   if (country.length) {
@@ -203,11 +204,11 @@ async function phoneCountry(page: Page, country: FillStep[]): Promise<{ ok: bool
   if (!(await box.count())) return null;
   try {
     await box.click();
-    await box.fill("United States").catch(() => {});
-    const opt = page.getByRole("option", { name: /^United States(?!\s+Minor)/ }).first();
-    if (!(await opt.isVisible().catch(() => false))) return { ok: false, how: "United States not in the list" };
+    await box.fill(want).catch(() => {});
+    const opt = page.getByRole("option", { name: countryOption(want) }).first();
+    if (!(await opt.isVisible().catch(() => false))) return { ok: false, how: `${want} not in the list` };
     await opt.click();
-    return { ok: true, how: "picked United States" };
+    return { ok: true, how: `picked ${want}` };
   } catch (e) {
     return { ok: false, how: e instanceof Error ? e.message.split("\n")[0].slice(0, 120) : "error" };
   }
@@ -452,6 +453,8 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
  * range the second end's k or M covers a bare first end below 1,000: "$120-150k" is 120000 (#1254). So do "$120 K",
  * "165 thousand" and "1.2 million"; a lone lowercase m after a space ("5 m") is left alone, as months or minutes (#1585).
  * The second end may start with any currency mark or code: "£60 - £70k" is 60000, as "$60 - $70k" is (#1771).
+ * "And" joins the ends like "to": "Between 150 and 170k" is 150000 (#1851). "1,2 Mio", "1.2 mil" and "25 lakh" are
+ * 1200000, 1200000 and 2500000 (#1863).
  */
 const DOT_THOUSANDS = /(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g;
 // A space, no-break space, narrow no-break space or apostrophe between groups of three is thousands too: "150 000 €" and
@@ -459,12 +462,27 @@ const DOT_THOUSANDS = /(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d
 // and ",-" after the number is no cents, as German and Swiss prices write it ("€ 90.000,-") (#1773).
 const SPACE_THOUSANDS = /(?<![\d.,'\u2019])\d{1,3}(?:[ \u00a0\u202f'\u2019]\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,'\u2019])/g;
 
+// Millions written "1,2 Mio", "1.2 mil", "1.2 mn" or "$1.2MM", and India's lakh (100,000) and crore (10 million): "25 lakh",
+// "30L", "18 LPA", "1.5 crore". Each end of a range is scaled: "25-30 lakh" is 2500000 (#1863). A comma before one or two
+// digits is the decimal mark there, as "1,2 Mio" is written in German.
+const BIG_UNIT = /(?<![\d.,])(?:(\d+(?:[.,]\d{1,2})?)(\s*(?:-|–|—|to|and)\s*))?(\d+(?:[.,]\d{1,2})?)\s?(mio|mil|mn|MM|lakhs?|lacs?|L|LPA|crores?|cr)\.?(?![a-z])/gi;
+const BIG_SCALE = (u: string) => (/^(?:l|lakhs?|lacs?|lpa)$/i.test(u) ? 1e5 : /^(?:crores?|cr)$/i.test(u) ? 1e7 : 1e6);
+const bigUnits = (t: string) =>
+  t.replace(BIG_UNIT, (all, a: string | undefined, sep: string | undefined, b: string, u: string) => {
+    // "L" and "MM" only as written, so "5 l" and "5 mm" stay as they are.
+    if ((u.toLowerCase() === "l" && u !== "L") || (u.toLowerCase() === "mm" && u !== "MM")) return all;
+    const k = BIG_SCALE(u);
+    const n = (x: string) => String(Math.round(Number(x.replace(",", ".")) * k));
+    return a ? `${n(a)}${sep}${n(b)}` : n(b);
+  });
+
 export const numberAnswer = (t: string) => {
+  t = bigUnits(t);
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
   t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
   t = t.replace(SPACE_THOUSANDS, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""));
-  const m = t.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?\d[\d,]*(?:\.\d+)?((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b))?/);
+  const m = t.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?\d[\d,]*(?:\.\d+)?((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b))?/);
   if (!m) return "";
   const n = m[1].replace(/,/g, "");
   const unit = m[2] ?? (Number(n) < 1000 ? m[3] : undefined);
@@ -473,6 +491,7 @@ export const numberAnswer = (t: string) => {
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MON = String.raw`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?`;
+const MONTH_WORD = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
 
 /**
  * The answer as yyyy-mm-dd for a date field: "12/01/2026" (month first, as US forms ask), "December 1, 2026" and
@@ -486,18 +505,47 @@ export const dateAnswer = (t: string) => {
   const mon = (w: string) => MONTHS.indexOf(w.slice(0, 3).toLowerCase()) + 1;
   // Year first with - or / ("2026/12/01"), and month first with a two-digit year ("12/15/26" is 2026) (#1295).
   // Dots too, and dots with the day first, the way dotted dates are written ("2026.12.01", "01.12.2026") (#1774).
-  let m = t.match(/\b(\d{4})([/.-])(\d{1,2})\2(\d{1,2})\b/);
+  // A time may follow: "2026-12-01T09:00:00Z" is 2026-12-01 (#1862).
+  let m = t.match(/\b(\d{4})([/.-])(\d{1,2})\2(\d{1,2})(?!\d)/);
   if (m) return iso(+m[1], +m[3], +m[4]);
   m = t.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/);
   if (m) return iso(+m[3], +m[2], +m[1]);
+  // Month first, unless the first number can't be a month: "15/01/2027" is January 15, as UK and EU forms ask (#1862).
   m = t.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})\b/);
-  if (m) return iso(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[1], +m[2]);
+  if (m) {
+    const dayFirst = +m[1] > 12 && +m[2] <= 12;
+    return iso(m[3].length === 2 ? 2000 + +m[3] : +m[3], dayFirst ? +m[2] : +m[1], dayFirst ? +m[1] : +m[2]);
+  }
   m = t.match(new RegExp(String.raw`\b${MON}\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b`, "i"));
   if (m) return iso(+m[3], mon(m[1]), +m[2]);
   // "1-Dec-2026" and "1st of December 2026" too (#1774).
   m = t.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${MON}(?:,?\s+|-)(\d{4})\b`, "i"));
   if (m) return iso(+m[3], mon(m[2]), +m[1]);
+  // A month and year with no day, "January 2027", "Jan. 2027", "01/2027" or "2027-01", is the first of that month (#1801).
+  // Whole month names only, so "market 2026" is no date. A dash may join them: "Dec-2026" (#1862).
+  m = t.match(new RegExp(String.raw`\b${MONTH_WORD}(?:,?\s+|-)(\d{4})\b`, "i"));
+  if (m) return iso(+m[2], mon(m[1]), 1);
+  m = t.match(/\b(\d{1,2})\/(\d{4})\b/);
+  if (m) return iso(+m[2], +m[1], 1);
+  m = t.match(/\b(\d{4})-(\d{1,2})\b(?![-/.]?\d)/);
+  if (m) return iso(+m[1], +m[2], 1);
+  // A day and month with no year, "Dec 1", "December 1st", "1 December" or "the 1st of December", is the next time that day
+  // comes, today included (#1850). "May" followed by a word is the verb: "I may 2 weeks" is no date.
+  m = t.match(new RegExp(String.raw`\b${NO_YEAR_MONTH}\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![:.]?\d)(?!\s*(?:days?|weeks?|wks?|months?|years?)\b)`, "i"));
+  if (m) return nextDay(iso, mon(m[1]), +m[2]);
+  m = t.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${NO_YEAR_MONTH}(?![a-z])`, "i"));
+  if (m) return nextDay(iso, mon(m[2]), +m[1]);
   return "";
+};
+
+// Whole month names and their short forms; "may" only when no word follows it.
+const NO_YEAR_MONTH = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?!\s+[a-z])|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
+
+/** This year's day, or next year's when it has passed (#1850). */
+const nextDay = (iso: (y: number, m: number, d: number) => string, m: number, d: number) => {
+  const now = new Date();
+  const y = now.getFullYear();
+  return Date.UTC(y, m - 1, d) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, m, d) : iso(y, m, d);
 };
 
 /**
