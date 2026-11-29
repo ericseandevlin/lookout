@@ -74,13 +74,15 @@ describe("/api/profile/master-resume gate (#555)", () => {
     expect((await Promise.all(all())).map((r) => r.status)).toEqual([401, 401, 401, 401]);
   });
 
-  it("is 404 on every method while auto-apply is off or outside the beta", async () => {
+  it("is 404 on every method while auto-apply is off", async () => {
     process.env.FEATURE_AUTO_APPLY = "off";
     expect((await Promise.all(all())).map((r) => r.status)).toEqual([404, 404, 404, 404]);
-    process.env.FEATURE_AUTO_APPLY = "on";
-    [me] = await db.insert(schema.users).values({ email: "carol@example.com" }).returning();
-    expect((await Promise.all(all())).map((r) => r.status)).toEqual([404, 404, 404, 404]);
     expect(completeJSON).not.toHaveBeenCalled();
+  });
+
+  it("is open to someone who is not an admin (#1953)", async () => {
+    [me] = await db.insert(schema.users).values({ email: "carol@example.com" }).returning();
+    expect((await Promise.all(all())).map((r) => r.status)).not.toContain(404);
   });
 });
 

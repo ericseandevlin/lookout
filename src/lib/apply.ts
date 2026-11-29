@@ -3,14 +3,13 @@ import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { ApplicationStatus, AutoApplySettings } from "@/lib/db/schema";
 import type { SessionUser } from "@/lib/auth/session";
-import { isAdmin } from "@/lib/users";
 import { kick } from "@/lib/application/run";
 import { track } from "@/lib/eventStore";
 import { autoSubmitOn, submitMode, type SubmitMode } from "@/lib/application/submitMode";
 
-/** Auto-apply is a beta. For now only admins see it, so Eric can build it on his own account first. */
-// Staging-only until Eric releases it: off unless FEATURE_AUTO_APPLY=on in the server's .env.
-export const canUseAutoApply = (user: SessionUser) => process.env.FEATURE_AUTO_APPLY === "on" && isAdmin(user);
+/** Auto-apply is a beta, open to every signed-in account (#1953). Each person turns it on for themselves. */
+// Off unless FEATURE_AUTO_APPLY=on in the server's .env.
+export const canUseAutoApply = (user: SessionUser) => Boolean(user) && process.env.FEATURE_AUTO_APPLY === "on";
 
 const DEFAULT_AUTO_APPLY: AutoApplySettings = { enabled: false, threshold: 5, dailyCap: 3 };
 
