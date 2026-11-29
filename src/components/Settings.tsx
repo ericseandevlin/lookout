@@ -89,7 +89,7 @@ export function Settings() {
   };
 
   const resetBoard = async () => {
-    if (!(await ask({ eyebrow: "Reset board", title: "Reset your board?", body: "Pins, archives, stages, notes and new-role dots are cleared. Your finds, profile and materials stay.", confirmLabel: "Reset board", danger: true }))) return;
+    if (!(await ask({ eyebrow: "Reset board", title: "Reset your board?", body: "Pins, archives, stages, notes and new-find dots are cleared. Your finds, profile and materials stay.", confirmLabel: "Reset board", danger: true }))) return;
     await api("/api/board/reset", { method: "POST" }).catch(fail);
     await refresh().catch(() => {});
   };
@@ -165,13 +165,13 @@ export function Settings() {
       </Row>
 
       <Section>Board</Section>
-      <Row title="Density" help="Row spacing in the roles table.">
+      <Row title="Density" help="Row spacing in the Finds table.">
         <Seg opts={[["Comfortable", "Comfortable"], ["Compact", "Compact"]]} cur={st.density} pick={(v) => put({ density: v })} />
       </Row>
       <Row title="Getting started guide" help="The setup steps above the board.">
         <Seg opts={[["Until complete", "Until complete"], ["Always", "Always"], ["Never", "Never"]]} cur={st.setup} pick={(v) => put({ setup: v })} />
       </Row>
-      <Row title="Mark as new for" help="How long an untouched role keeps its green dot.">
+      <Row title="Mark as new for" help="How long an untouched find keeps its green dot.">
         <Seg opts={[["3 days", 3], ["7 days", 7], ["14 days", 14]]} cur={st.newDays} pick={(v) => put({ newDays: v })} />
       </Row>
 
@@ -191,10 +191,10 @@ export function Settings() {
       <Row title="Privacy" help="What Lookout keeps, who sees it, and the services it uses.">
         <a href="/privacy" target="_blank" rel="noopener" style={{ ...btn("outline"), display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Read the privacy page</a>
       </Row>
-      <Row title="Export" help="Download your roles, stages, notes and profile as a file.">
+      <Row title="Export" help="Download your finds, stages, notes and profile as a file.">
         <a href="/api/export" download style={{ ...btn("outline"), display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Export data</a>
       </Row>
-      <Row title="Reset board" help="Clears pins, archives, stages, notes and new-role dots. Your profile and materials stay.">
+      <Row title="Reset board" help="Clears pins, archives, stages, notes and new-find dots. Your finds, profile and materials stay.">
         <button onClick={resetBoard} className="h-danger" style={btn("danger")}>Reset board</button>
       </Row>
       <Row title="Delete everything" danger help="Permanently removes your account, profile answers, resume, links, board activity and settings. This can’t be undone.">
