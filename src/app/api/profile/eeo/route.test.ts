@@ -62,11 +62,9 @@ describe("/api/profile/eeo gate (#463)", () => {
     expect((await del()).status).toBe(404);
   });
 
-  it("is 404 for someone outside the beta", async () => {
+  it("is open to someone who is not an admin (#1953)", async () => {
     me = await user("carol@example.com", false);
-    expect((await get()).status).toBe(404);
-    expect((await put({ answers: { veteran: "Not a veteran" } })).status).toBe(404);
-    expect((await stored(me)).eeo).toBeNull();
+    expect((await get()).status).toBe(200);
   });
 });
 

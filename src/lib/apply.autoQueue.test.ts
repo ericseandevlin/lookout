@@ -141,11 +141,12 @@ describe("autoQueue", () => {
     expect(await queued(u.id)).toEqual([]);
   });
 
-  it("does nothing for someone who is not an admin", async () => {
+  it("works for someone who is not an admin (#1953)", async () => {
     const u = await user(false);
     await on(u);
-    expect(await autoQueue(u.id, [await find(u, 5)])).toBe(0);
-    expect(await queued(u.id)).toEqual([]);
+    const f = await find(u, 5);
+    expect(await autoQueue(u.id, [f])).toBe(1);
+    expect(await queued(u.id)).toHaveLength(1);
   });
 
   it("does nothing with no new finds or an unknown user", async () => {

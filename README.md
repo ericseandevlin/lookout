@@ -123,7 +123,7 @@ AI and search settings can live in env or be set in Admin > AI settings (the dat
 | `APP_TZ` | Timezone for run days (default `America/New_York`) |
 | `SCHEDULER` | `off` disables scheduled runs |
 | `SCHEDULER_CONCURRENCY` | How many due searches run at once in a scheduler pass (default 3, #988) |
-| `FEATURE_AUTO_APPLY` | `on` shows auto-apply to admins (staging only until released) |
+| `FEATURE_AUTO_APPLY` | `on` shows auto-apply to every signed-in account |
 | `FEATURE_AUTO_SUBMIT` | `on` lets auto-apply press Submit itself; otherwise it fills the form and stops for review |
 | `FEATURE_EVENTS` | `on` shows the Events page and adds event searches to scheduled runs (staging only until released) |
 | `FEATURE_PREVIEW` | `on` shows the `/next` page of features still being built, for demos. Turn it off after |
