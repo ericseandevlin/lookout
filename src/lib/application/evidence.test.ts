@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationReport } from "@/lib/db/schema";
-import { approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
+import { namesKeyword, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
 import { upsertNote } from "./skills";
 
 const posting = `Role: Design Engineer
@@ -233,5 +233,18 @@ describe("keywords come from the posting's own text (#1531)", () => {
   it("lets a fact the interview saved back a keyword", () => {
     expect(supportFor("design systems", undefined, "Resume without it", [], ["Built the design systems library for 3 apps"])).toEqual({ line: "Built the design systems library for 3 apps", from: "notes" });
     expect(supportFor("Kubernetes", undefined, "Resume", [], ["Built the design systems library"])).toBeNull();
+  });
+});
+
+describe("a keyword with a second name in brackets (#1662)", () => {
+  it("is backed by a line that names both, in any order", () => {
+    const fact = "Capitalized sales commissions on new contracts under ASC 340-40, amortized over 4 years";
+    expect(namesKeyword(fact, "capitalized sales commissions (ASC 340-40)")).toBe(true);
+    expect(supportFor("capitalized sales commissions (ASC 340-40)", undefined, "Senior Accountant\n- Own the month-end close", [], [fact])).toEqual({ line: fact, from: "notes" });
+    expect(supportFor("revenue recognition (ASC 606)", undefined, "- Lead revenue recognition for hardware contracts under ASC 606", [])).toMatchObject({ from: "resume" });
+  });
+  it("is not backed by one name alone", () => {
+    expect(namesKeyword("Wrote SQL reports", "SQL (advanced)")).toBe(false);
+    expect(namesKeyword("Booked the ASC 340-40 entry", "capitalized sales commissions (ASC 340-40)")).toBe(false);
   });
 });

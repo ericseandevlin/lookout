@@ -65,8 +65,11 @@ export const factsBlock = (list: BlockFact[]) => {
 export const isQuestionBack = (answer: string | null | undefined) => {
   const a = (answer ?? "").trim();
   // The last sentence asks it, so a lead-in counts: "Quick question first: does CFS say if it's hybrid?" (#1662).
-  const last = a.split(/[.:;!]\s+/).pop() ?? "";
-  return a.length > 0 && a.length <= 160 && /\?$/.test(a) && /^(why|what|how|who|which|where|when|do you|does|do they|did|is|are|can|could|sorry|huh|meaning)\b/i.test(last);
+  // So does a lead-in clause, and a second question after the first: "Before I answer, why does that matter? Will this go on my resume?"
+  // An answer with a question at its end ("I managed 4 people, is that enough?") is still an answer, so only a lead-in that says nothing is cut.
+  const last = (a.split(/[.:;!?]\s+/).pop() ?? "").replace(/^(?:before|first|wait|hang on|hold on|sorry|quick question|one question|ok|okay|well)\b[^,?]{0,40},\s*/i, "");
+  if (asksToStop(a)) return false;
+  return a.length > 0 && a.length <= 160 && /\?$/.test(a) && /^(why|what|how|who|which|where|when|do you|does|do they|did|is|are|can|could|will|would|should|sorry|huh|meaning)\b/i.test(last);
 };
 
 /** "Can we stop for today?": the person wants to end, so Lookout asks nothing more and says so (#1662). Short answers only. */
@@ -93,3 +96,25 @@ export const isBareYes = (answer: string) => /^(yes|yeah|yep|yup|sure|definitely
 
 /** "No": they haven't done it, so the keyword is not relevant to them (#1485). */
 export const isBareNo = (answer: string) => /^(no|nope|nah|not really|never|i haven'?t|i have not|i didn'?t|not yet)\b[\s.!,]*$/i.test(answer.trim());
+
+const PLACE = /^At ([^,]{2,60}),\s+/;
+const WORK_KINDS: FactKind[] = ["result", "skill", "project"];
+
+/**
+ * Every work fact from one answer names where it happened (#1662). The model is told to start each fact with the
+ * employer the answer named, and often does so for the first fact only; the rest then land under the wrong job in a
+ * draft. When the facts of one answer name exactly one place, the work facts with no place get it too. Two places in
+ * one answer, or none, change nothing: code never guesses a place.
+ */
+export function withPlace<T extends { text: string; kind: FactKind }>(facts: T[]): T[] {
+  const places = new Set(facts.map((f) => PLACE.exec(f.text.trim())?.[1].trim()).filter((p): p is string => !!p));
+  if (places.size !== 1) return facts;
+  const [place] = [...places];
+  return facts.map((f) => {
+    const t = f.text.trim();
+    if (!WORK_KINDS.includes(f.kind) || /^At\s/.test(t) || t.toLowerCase().includes(place.toLowerCase())) return f;
+    // "Built the schedule" becomes "built the schedule"; "ASC 606 lead" and "I" keep their capital.
+    const lower = /^[A-Z][a-z]/.test(t) && !/^I\b/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+    return { ...f, text: `At ${place}, ${lower}` };
+  });
+}

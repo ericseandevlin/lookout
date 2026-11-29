@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneStep, dropLine, noNewBody, whyNoneAdded } from "./runOutcome";
+import { doneStep, dropLine, noNewBody, whyNoneAdded, addedCopy } from "./runOutcome";
 
 const tally = (t: Partial<{ postings: number; known: number; dealbreaker: number; belowFloor: number; added: number; unscored: number }>) => ({ postings: 0, known: 0, dealbreaker: 0, belowFloor: 0, added: 0, ...t });
 
@@ -93,5 +93,13 @@ describe("dropLine (#1662)", () => {
     expect(dropLine({ ...none, dealbreaker: 2, belowFloor: 2 }, tips)).toBe("");
     expect(dropLine({ ...none, known: 1, dealbreaker: 2, belowFloor: 2 }, [tips[1]])).toBe("Of the job posts: 1 already on your board · 2 hit a dealbreaker.");
     expect(dropLine({ ...none, offLocation: 3 }, [{ href: "/profile#q-where" }])).toBe("");
+  });
+});
+
+describe("the card after an add (#1662)", () => {
+  it("says Search complete only for a search", () => {
+    expect(addedCopy(5, false)).toMatchObject({ eyebrow: "Search complete", title: "5 new finds on your board" });
+    expect(addedCopy(1, false).title).toBe("1 new find on your board");
+    expect(addedCopy(1, true)).toEqual({ eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." });
   });
 });

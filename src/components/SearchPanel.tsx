@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import type { RunReport } from "@/lib/db/schema";
 import type { RunInfo } from "@/lib/types";
-import { dropLine, noNewBody } from "@/lib/agent/runOutcome";
+import { addedCopy, dropLine, noNewBody } from "@/lib/agent/runOutcome";
 import { USER_CAP_MESSAGE } from "@/lib/spend";
 import { CheckIcon, XIcon } from "./icons";
 import { useStore } from "./store";
@@ -130,12 +130,12 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
   const title = failed
     ? capped ? "Searches paused for today" : run.trigger === "url" ? "Couldn't add that link" : "The search didn't finish"
     : run.added
-      ? `${run.added} new ${run.added === 1 ? "find" : "finds"} on your board`
+      ? addedCopy(run.added, run.trigger === "url").title
       : run.trigger === "url" ? "That posting is already on your board" : "No new finds this time";
   const body = failed
     ? run.error || "Something went wrong."
     : run.added
-      ? "They're marked with a green dot. Open one to see why it matched."
+      ? addedCopy(run.added, run.trigger === "url").body
       : run.found || run.report?.tally?.known || run.report?.tally?.unscored
         ? noNewBody(run.found, run.report?.tally)
         : "Nothing new matched your profile. It'll look again on your schedule.";
@@ -145,7 +145,7 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {failed ? <XIcon stroke={color.orange} /> : <CheckIcon size={15} stroke={color.orange} />}
-            <Eyebrow>{failed ? "Didn't finish" : "Search complete"}</Eyebrow>
+            <Eyebrow>{failed ? "Didn't finish" : addedCopy(run.added, run.trigger === "url" && run.added > 0).eyebrow}</Eyebrow>
           </div>
           <Title>{title}</Title>
           <Body>{body}</Body>

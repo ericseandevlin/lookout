@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answersPrompt, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -319,5 +319,14 @@ describe("newNumbers: a digit inside a word is not a number (#1393)", () => {
 
   it("still flags a real new number next to one", () => {
     expect(newNumbers("Grew B2B revenue.", "Grew B2B revenue 40%.")).toEqual(["40%"]);
+  });
+});
+
+describe("todayLine (#1662)", () => {
+  it("gives the drafting prompts the month, so a role that runs to present is counted to today", () => {
+    expect(todayLine(new Date("2026-11-29T15:00:00Z"))).toContain("Today is November 2026.");
+    const inp = { name: "Dana", email: "d@example.com", brief: "", resume: "Senior Accountant, March 2021 to present", links: [], posting: { title: "Accounting Manager", company: "Acme", text: "Own the close." } } as unknown as DraftInputs;
+    expect(resumePrompt(inp).startsWith("Today is ")).toBe(true);
+    expect(answersPrompt(inp, [{ index: 0, kind: "cover_letter", prompt: "Cover letter", required: false }]).startsWith("Today is ")).toBe(true);
   });
 });

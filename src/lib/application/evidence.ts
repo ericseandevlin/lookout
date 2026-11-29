@@ -107,14 +107,25 @@ export type Support = { line: string; from: "notes" | "resume" };
  * exactly this), then a resume line that names the term, then the line the model cited, but only if
  * that line really is in their resume or notes today.
  */
+/**
+ * Does the line name the keyword? As whole words, or, for a keyword with a second name in brackets
+ * ("capitalized sales commissions (ASC 340-40)"), both names anywhere in the line: "Capitalized sales commissions
+ * on new contracts under ASC 340-40" backs it (#1662). One name alone is not enough ("SQL (advanced)").
+ */
+export function namesKeyword(line: string, term: string) {
+  if (hasKeyword(line, term)) return true;
+  const m = /^(.{2,}?)\s*\(([^()]{2,})\)\s*$/.exec(term.trim());
+  return !!m && hasKeyword(line, m[1]) && hasKeyword(line, m[2]);
+}
+
 export function supportFor(term: string, cite: string | undefined, resume: string, notes: SkillNote[], facts: string[] = []): Support | null {
   const note = notes.find((n) => n.skill.toLowerCase() === term.toLowerCase() && n.story.trim());
   if (note) return { line: note.story.trim(), from: "notes" };
   const lines = resumeLines(resume);
-  const named = lines.find((l) => hasKeyword(l, term));
+  const named = lines.find((l) => namesKeyword(l, term));
   if (named) return { line: named, from: "resume" };
   // A fact the interview saved backs it too, so the review page doesn't ask again what the interview learned (#1531).
-  const fact = facts.find((f) => hasKeyword(f, term));
+  const fact = facts.find((f) => namesKeyword(f, term));
   if (fact) return { line: fact, from: "notes" };
   const c = cite ? flat(cite) : "";
   if (c.length >= 12) {
