@@ -61,3 +61,12 @@ export function dropLine(t: Pick<RunTally, "known" | "dealbreaker" | "belowFloor
   ].filter(Boolean) as string[];
   return outs.length ? `Of the job posts: ${outs.join(" · ")}.` : "";
 }
+
+/**
+ * The card after something was added. A posting added by its link is not a search, so the card does not say
+ * "Search complete" next to the real search report (#1662).
+ */
+export function addedCopy(added: number, byLink: boolean): { eyebrow: string; title: string; body: string } {
+  if (byLink) return { eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." };
+  return { eyebrow: "Search complete", title: `${added} new ${added === 1 ? "find" : "finds"} on your board`, body: "They're marked with a green dot. Open one to see why it matched." };
+}

@@ -128,8 +128,8 @@ export function asksWhatIsKnown(question: string, closest: string, known: string
 // The prompt's own examples and field names, when a model runs on past the reason into them.
 const LEAK = /\s*(?:\b(?:Bad|Good):\s*["\u201c]|\s-\s(?:topic|question|why|facts|backs):)/;
 
-/** One sentence. A point inside a number ("1.9", "0.6") does not end it (#1662). */
-const SENTENCE = /(?:[^.!?]|\.(?=\d))+[.!?]*/g;
+/** One sentence. A point inside a number ("1.9", "0.6") or a name ("Customer.io", "Node.js") does not end it (#1662). */
+const SENTENCE = /(?:[^.!?]|\.(?=[A-Za-z0-9]))+[.!?]*/g;
 
 /** "Top find 1 lists X" means nothing to the person: the list number becomes the find's title and company (#1662). */
 /**

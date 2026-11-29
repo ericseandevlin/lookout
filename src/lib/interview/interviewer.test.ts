@@ -30,6 +30,12 @@ describe("shortWhy (#1449)", () => {
     expect(shortWhy("2 of your top 5 finds ask for it - topic: event sales")).toBe("2 of your top 5 finds ask for it");
   });
 
+  it("keeps a name with a dot in one piece (#1662)", () => {
+    expect(shortWhy("4 of your top 5 finds ask for a first-level reviewer, such as Customer.io and Hatch.")).toBe("4 of your top 5 finds ask for a first-level reviewer, such as Customer.io and Hatch.");
+    expect(shortWhy("Customer.io Americas and Customer.io both ask for a close owner. Node.js is named too.")).toBe("Customer.io Americas and Customer.io both ask for a close owner. Node.js is named too.");
+    expect(plainQuestion("Tell me about the close at Customer.io. What did you own?")).toBe("Tell me about the close at Customer.io. What did you own?");
+  });
+
   it("never returns an empty reason", () => {
     expect(shortWhy("Nothing in your resume shows it.")).toBe("Nothing in your resume shows it.");
     expect(shortWhy("")).toBe("");
@@ -83,6 +89,9 @@ describe("the question only (#1449)", () => {
     // A lead-in before the question (#1662).
     for (const a of ["Quick question first: does CFS say if the role is hybrid?", "Hang on. Is this for the CFS role?"]) expect(isQuestionBack(a), a).toBe(true);
     expect(isQuestionBack("ok I think that is enough for today, can we stop here?")).toBe(false);
+    // A lead-in clause and a second question (walkthrough 11-29, #1662).
+    expect(isQuestionBack("Before I answer, why does that matter for an Accounting Manager role? Will this go on my resume?")).toBe(true);
+    expect(isQuestionBack("I managed 4 people, is that enough?")).toBe(false);
     for (const a of ["Yes, I ran F&B for 3 venues.", "I led it. Why? Because nobody else would.", "", "No"]) expect(isQuestionBack(a)).toBe(false);
   });
 });
