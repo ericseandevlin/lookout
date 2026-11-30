@@ -24,3 +24,10 @@ export function applicationLabel(status: ApplicationStatus, queuedBy: "user" | "
   const [label, bg, ink] = S[status];
   return { label, bg, ink };
 }
+
+/**
+ * Where "View application" on a find goes (#1662): straight to the application once there is something to open,
+ * as the Auto-apply list does; while it is queued, being drafted, failed or canceled, its row in the list.
+ */
+export const applicationHref = (a: { id: string; status: ApplicationStatus }) =>
+  a.status === "needs_review" || a.status === "manual" || a.status === "approved" || a.status === "submitted" ? `/apply/${a.id}` : `/apply#app-${a.id}`;

@@ -20,6 +20,8 @@ export type DraftInputs = {
   brief: string;
   /** Instructions planted in the posting, already cut from posting.text (#116). */
   traps?: import("./posting").Trap[];
+  /** The find's "Not a match" reasons (#1662): the keyword step treats a term for one of them as not backed. */
+  gaps?: string[];
   /** Experience notes the person added for skills (#121), rendered for prompts; facts like the resume. */
   notes?: string;
   /** Comp floor and "would jump for" target from the profile, for salary asks (#139). */
@@ -104,6 +106,7 @@ Rules:
 - Use only facts in the master resume and the person's experience notes. Never add employers, titles, dates, degrees, certifications, tools or numbers that are in neither.
 - You may reorder, cut, merge and reword bullets, and reword the summary, to carry the posting's own terms where the experience truly supports them.
 - Keep every employer, title and date exactly as written.
+- Keep the field and specialty each line states (#1662). "10 years in water and stormwater design" never becomes "10 years in wastewater treatment design" because the posting asks for that; a keyword is never a reason to say the person worked on something else. This holds for the headline and the summary too.
 - Keep the person's level of ownership exactly. "Helped build", "worked on", "contributed to" or "part of" never become "built", "led", "owned" or "designed"; team work stays team work. Recruiters check this in interviews.
 - A recruiter decides in about 10 seconds from the top third of page one. Write for that scan:
   - Line 2 is a headline of 12 words or fewer that positions the person for this role: their real title or function, plus the strengths this role wants. Never present the posting's title (or any title they haven't held) as theirs; a recruiter reads that as overclaiming. No year counts unless the master resume states that exact figure.

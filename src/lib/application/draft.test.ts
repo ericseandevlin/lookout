@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -328,5 +328,12 @@ describe("todayLine (#1662)", () => {
     const inp = { name: "Dana", email: "d@example.com", brief: "", resume: "Senior Accountant, March 2021 to present", links: [], posting: { title: "Accounting Manager", company: "Acme", text: "Own the close." } } as unknown as DraftInputs;
     expect(resumePrompt(inp).startsWith("Today is ")).toBe(true);
     expect(answersPrompt(inp, [{ index: 0, kind: "cover_letter", prompt: "Cover letter", required: false }]).startsWith("Today is ")).toBe(true);
+  });
+});
+
+describe("the resume keeps the field the person worked in (#1662)", () => {
+  it("says so in the system prompt, for the headline and the summary too", () => {
+    expect(RESUME_SYSTEM).toContain("Keep the field and specialty each line states");
+    expect(RESUME_SYSTEM).toContain("This holds for the headline and the summary too.");
   });
 });

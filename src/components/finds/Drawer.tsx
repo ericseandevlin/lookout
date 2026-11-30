@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cellQuiet, cellText, slugOf, stageChoices, stageStyle } from "@/lib/board";
 import { kindOf } from "@/lib/kinds";
 import type { Find } from "@/lib/types";
-import { applicationLabel } from "@/lib/applyLabels";
+import { applicationHref, applicationLabel } from "@/lib/applyLabels";
 import { CompCompare } from "../CurrentComp";
 import { ArrowUpRight, CheckIcon, LinkIcon, PinIcon, XIcon } from "../icons";
 import { api, useStore } from "../store";
@@ -229,7 +229,7 @@ export function Drawer({ f, currentComp, close, toggle, setStage, enter, nav }: 
                 return (
                   <>
                     <span style={{ padding: "5px 11px", borderRadius: 999, fontSize: font.base, fontWeight: 600, background: st.bg, color: st.ink }}>{st.label}</span>
-                    <Link href={`/apply#app-${f.application.id}`} style={{ fontSize: font.base, fontWeight: 600 }}>View application →</Link>
+                    <Link href={applicationHref(f.application)} style={{ fontSize: font.base, fontWeight: 600 }}>View application →</Link>
                     {f.application.status !== "submitted" && f.application.status !== "canceled" && <SubmitModeNote submit={f.submit} compact />}
                   </>
                 );
