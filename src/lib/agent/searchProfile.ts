@@ -31,6 +31,11 @@ export type RawInputs = {
   hash: string;
 };
 
+/** The stored profile is fresh while this hash of its inputs matches (loadRawInputs returns the same one). */
+// nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only detects changed inputs, not security
+export const hashProfileInputs = (raw: Omit<RawInputs, "hash" | "sources" | "answers">) =>
+  createHash("sha1").update(JSON.stringify([VERSION, raw.brief, raw.resume, raw.linkedin, raw.links, raw.notes])).digest("hex");
+
 /** Their notes on finds, for the profile build only. Most notes are private jottings; the model keeps only feedback about Lookout. */
 const notesBlock = (notes: string[]) =>
   notes.length
@@ -85,8 +90,7 @@ export async function loadRawInputs(searchId: string): Promise<RawInputs & { sto
         `Find: "${n.title}" at ${n.company}\nLookout said: ${[...n.ok.map((r) => "+ " + r), ...n.gap.map((r) => "- " + r)].join(" | ") || "(no bullets)"}\nTheir note: ${n.own.slice(0, 400)}`,
     );
   const brief = kind.brief(answers);
-  // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only detects changed inputs, not security
-  const hash = createHash("sha1").update(JSON.stringify([VERSION, brief, resumeText, linkedin, links, notes])).digest("hex");
+  const hash = hashProfileInputs({ brief, resume: resumeText, linkedin, links, notes });
   const answered = Object.values(answers).filter((v) => (Array.isArray(v) ? v.length : String(v ?? "").trim())).length;
   return {
     answers,
