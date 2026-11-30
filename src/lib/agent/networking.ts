@@ -69,7 +69,7 @@ export async function findEvents(ctx: Context, usage: Usage, step: (s: string) =
     usage,
   });
   const known = await db.select({ fp: schema.networkingEvents.fingerprint }).from(schema.networkingEvents).where(eq(schema.networkingEvents.userId, ctx.userId));
-  const rows = cleanEvents(out.events, { today: today(), readUrls: pages.map((p) => p.url), known: new Set(known.map((k) => k.fp)), reach: prefs.reach });
+  const rows = cleanEvents(out.events, { today: today(), readUrls: pages.map((p) => p.url), known: new Set(known.map((k) => k.fp)), reach: prefs.reach, miles: prefs.miles });
   if (!rows.length) return 0;
   const added = await db
     .insert(schema.networkingEvents)

@@ -66,7 +66,7 @@ const completeJSON = vi.fn(async (c: Call) => {
 });
 vi.mock("@/lib/ai/llm", async (orig) => ({ ...(await orig<typeof import("@/lib/ai/llm")>()), completeJSON }));
 
-const { discover, addByUrl, isRunning } = await import("./discover");
+const { discover, addByUrl, isRunning, replacements } = await import("./discover");
 const { FetchError } = await import("@/lib/ai/fetchPage");
 
 /** Per URL, what the scorer says about the page; unlisted pages score as a good open posting. */
@@ -136,6 +136,30 @@ beforeEach(async () => {
 });
 
 describe("discover (#379)", () => {
+  it("reads other results in place of picks that would not open, and says how many did not (#1662)", async () => {
+    // 3 picks on one site that answers "gone" for all of them; 14 results nobody picked on a site that opens.
+    const dead = [1, 2, 3].map((n) => hit(`https://gone.example.com/job/${n}`));
+    const open = Array.from({ length: 14 }, (_, n) => hit(`https://jobs.example.com/p${n}`));
+    results.set("design systems lead", [...dead, ...open]);
+    results.set("design systems lead site:greenhouse.io", []);
+    for (const h of open) pages.set(h.url, posting());
+    replies.picks = () => ({ picks: [0, 1, 2] });
+
+    const r = await discover(searchId, "manual");
+
+    // The 3 dead picks, then the first 3 unpicked results in search order: as many as failed, no more.
+    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([...dead.map((h) => h.url), "https://jobs.example.com/p0", "https://jobs.example.com/p1", "https://jobs.example.com/p2"]);
+    expect(r).toMatchObject({ found: 3, added: 3 });
+    expect((await runRow()).report).toMatchObject({ picked: 3, read: 3, unopened: 3 });
+  });
+
+  it("does not read a second result from a site where every pick failed (#1662)", () => {
+    const hits = ["https://gone.example.com/1", "https://ok.example.com/1", "https://gone.example.com/2", "https://gone.example.com/3", "https://ok.example.com/2", "https://other.example.com/9"].map((url) => ({ url }));
+    // gone.example.com failed its only pick: /2 and /3 are skipped. ok.example.com opened one pick and failed another: it may be tried again.
+    expect(replacements(hits, ["https://gone.example.com/1", "https://ok.example.com/1", "https://ok.example.com/3"], ["https://gone.example.com/1", "https://ok.example.com/3"])).toEqual(["https://ok.example.com/2", "https://other.example.com/9"]);
+    expect(replacements(hits, ["https://ok.example.com/1"], [])).toEqual([]);
+  });
+
   it("searches, dedupes, reads, scores and saves, then closes the run with a report", async () => {
     // Already on the board: found again, skipped before reading.
     const [old] = await db.insert(schema.opportunities).values({ company: "Old Co", title: "Lead", fingerprint: "old", sourceUrl: "https://jobs.example.com/old" }).returning();

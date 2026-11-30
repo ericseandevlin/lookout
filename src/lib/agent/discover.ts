@@ -226,7 +226,21 @@ const host = (u: string) => {
   }
 };
 
-async function fetchAll(urls: string[], report?: Report): Promise<Page[]> {
+/**
+ * Results to read in place of picks that would not open (#1662). One site answered "gone" for 6 of 7 picks, and a
+ * first search ended with 1 find while 53 results went unread. As many as failed, in search order, from results that
+ * were not picked, and none from a site where every pick failed: it will not open the next one either.
+ */
+export function replacements(hits: { url: string }[], picked: string[], failed: string[]): string[] {
+  if (!failed.length) return [];
+  const bad = new Set(failed);
+  const dead = new Set(failed.map(host).filter((h) => picked.every((u) => host(u) !== h || bad.has(u))));
+  const taken = new Set(picked);
+  return hits.map((h) => h.url).filter((u) => !taken.has(u) && !dead.has(host(u))).slice(0, failed.length);
+}
+
+/** failed: collects the URLs that gave no readable page, so the run can read others in their place (#1662). */
+async function fetchAll(urls: string[], report?: Report, failed?: string[]): Promise<Page[]> {
   const out: Page[] = [];
   const queue = [...urls];
   let done = 0;
@@ -239,8 +253,12 @@ async function fetchAll(urls: string[], report?: Report): Promise<Page[]> {
         const text = pageToText(html, 7000);
         if (text.length > 300) out.push({ url, text, pay: findPay(html) });
         // Usually a page that needs JavaScript. Logged so a host the reader can't read shows up (#724).
-        else console.warn(`[fetch] ${host(u)}: too little text (${text.length} chars), skipped`);
+        else {
+          failed?.push(u);
+          console.warn(`[fetch] ${host(u)}: too little text (${text.length} chars), skipped`);
+        }
       } catch (e) {
+        failed?.push(u);
         // Dead, blocked or non-HTML pages are skipped, but logged so a broken reader shows up.
         console.warn(`[fetch] ${host(u)}: ${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : e}`);
       }
@@ -711,9 +729,14 @@ export async function discover(searchId: string, trigger: "scheduled" | "manual"
     const { hits, onBoard, fallbacks } = await gatherHits(ctx, queries, usage, report);
     await report(37, `Found ${hits.length} new results. Picking the most promising`);
     const picks = await pickHits(ctx, hits, usage);
-    const landed = uniquePages(await fetchAll(picks.map((h) => h.url), report), ctx.knownUrls);
+    const failed: string[] = [];
+    const opened = await fetchAll(picks.map((h) => h.url), report, failed);
+    // Picks that would not open are replaced once from the results nobody picked (#1662).
+    const more = replacements(hits, picks.map((h) => h.url), failed);
+    if (more.length) opened.push(...(await fetchAll(more, report)));
+    const landed = uniquePages(opened, ctx.knownUrls);
     const pages = landed.pages;
-    await report(75, `Read ${pages.length} postings`);
+    await report(75, `Read ${pages.length} ${pages.length === 1 ? "posting" : "postings"}`);
     const scored = await scorePages(ctx, pages, usage, report);
     await report(97, "Saving new finds");
     const { newFinds, ...tally } = await save(ctx, scored, "agent");
@@ -731,7 +754,7 @@ export async function discover(searchId: string, trigger: "scheduled" | "manual"
     await progress(run.id, 100, doneStep(tally) + eventsNote);
     // A page that opened onto a find already on the board was still read: without it, a run whose every pick redirects
     // to the board reported read 0, told the person no page could be opened, and counted as failed in Metrics (#1649).
-    const summary = makeReport(ctx, { queries, results: hits.length + onBoard, picked: picks.length, read: pages.length + landed.onBoard, tally, ...(fallbacks ? { fallbacks } : {}) });
+    const summary = makeReport(ctx, { queries, results: hits.length + onBoard, picked: picks.length, read: pages.length + landed.onBoard, tally, ...(fallbacks ? { fallbacks } : {}), ...(failed.length ? { unopened: failed.length } : {}) });
     await finishRun(run.id, usage, { found, added, report: summary });
     return { found, added, runId: run.id };
   } catch (e) {

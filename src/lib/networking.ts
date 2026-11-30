@@ -62,6 +62,8 @@ export const EventsDraft = z.object({
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 const fitOf = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(5, Math.max(1, Math.round(n))) : null);
+/** How far past the "How far" limit a rough distance may be before the event is left off (#1662). */
+const FAR = 1.5;
 const milesOf = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 && n < 5000 ? Math.round(n) : null);
 
 /** Same event listed twice (two sites, same title and day) is one event. */
@@ -142,7 +144,7 @@ export function shortCost(raw: string) {
  * Keep what the model found only if it's well formed: a real date on or after today, a link to a
  * page that was actually read, online-ness that matches the person's reach, and not a duplicate.
  */
-export function cleanEvents(drafts: z.infer<typeof EventsDraft>["events"], opts: { today: string; readUrls: string[]; known: Set<string>; reach: EventReach }) {
+export function cleanEvents(drafts: z.infer<typeof EventsDraft>["events"], opts: { today: string; readUrls: string[]; known: Set<string>; reach: EventReach; /** "How far" in miles, for in-person events (#1662). */ miles?: number }) {
   const read = new Set(opts.readUrls);
   const seen = new Set(opts.known);
   const out: (Omit<NetworkingEvent, "id"> & { fingerprint: string })[] = [];
@@ -152,6 +154,10 @@ export function cleanEvents(drafts: z.infer<typeof EventsDraft>["events"], opts:
     const endsOn = ISO.test(d.endsOn) && d.endsOn >= d.startsOn ? d.endsOn : null;
     if (isPast({ startsOn: d.startsOn, endsOn }, opts.today)) continue;
     if ((opts.reach === "online" && !d.online) || (opts.reach === "nearby" && d.online)) continue;
+    // An in-person event well past "How far" is left off: a 25-mile limit showed one 95 miles away (#1662). The model's
+    // miles are rough, so the cut is at one and a half times the limit; an event with no distance stays.
+    const far = milesOf(d.miles);
+    if (!d.online && opts.miles && far != null && far > opts.miles * FAR) continue;
     const fingerprint = eventFingerprint(title, d.startsOn);
     if (seen.has(fingerprint)) continue;
     seen.add(fingerprint);

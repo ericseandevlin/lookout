@@ -186,11 +186,13 @@ function Report({ r }: { r: RunReport }) {
   const steps: [number, string][] = [
     [r.queries.length, r.queries.length === 1 ? "search" : "searches"],
     [r.results, r.results === 1 ? "result" : "results"],
-    [r.read, "pages read"],
+    [r.read, r.read === 1 ? "page read" : "pages read"],
     [t.postings, t.postings === 1 ? "job post" : "job posts"],
     [t.added, "added"],
   ];
   const drops = dropLine(t, r.tips);
+  // Pages the search picked and could not open (#1662): without this line a thin search looks like a thin market.
+  const unopenedNote = r.unopened ? `${r.unopened} ${r.unopened === 1 ? "page" : "pages"} would not open.` : "";
   const closedNote = t.closed ? `${t.closed} ${t.closed === 1 ? "posting on your board was" : "postings on your board were"} taken down, so ${t.closed === 1 ? "it's" : "they're"} now Closed and archived.` : "";
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 8 }}>
@@ -204,6 +206,7 @@ function Report({ r }: { r: RunReport }) {
         ))}
       </ol>
       {drops && <div style={{ fontSize: font.base, color: "#A89F92" }}>{drops}</div>}
+      {unopenedNote && <div style={{ fontSize: font.base, color: "#A89F92" }}>{unopenedNote}</div>}
       {closedNote && <div style={{ fontSize: font.base, color: "#A89F92" }}>{closedNote}</div>}
       {r.tips.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>

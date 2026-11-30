@@ -10,6 +10,12 @@ export type BlankKind = "n" | "s" | "t";
 export type Part = { text: string } | { blank: number; kind: BlankKind; placeholder: string };
 export type Chunk = { optional: boolean; parts: Part[] };
 
+/**
+ * The most characters a blank takes. A short text blank stopped at 60 and cut "…2.3 miles of 36-inch sewer" to
+ * "…2.3 miles of 36-" in the middle of a word, with no sign (#1662); a project name with its size needs more.
+ */
+export const BLANK_MAX: Record<BlankKind, number> = { n: 60, s: 200, t: 200 };
+
 const TOKEN = /\{([nst]):([^}]*)\}/g;
 
 function parseParts(src: string, next: () => number): Part[] {

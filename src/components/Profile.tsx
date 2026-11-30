@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { fillTemplate, parseTemplate, type Chunk } from "@/lib/blanks";
+import { BLANK_MAX, fillTemplate, parseTemplate, type Chunk } from "@/lib/blanks";
 import { BONUS_KEY, kindOf, payProblem, tidyPay } from "@/lib/kinds";
 import { WORK_MODE_LABEL } from "@/lib/onboarding";
 import { searchBlocker } from "@/lib/ready";
@@ -159,7 +159,7 @@ function BlankSentence({ chunks, fills, onFill, onDone }: { chunks: Chunk[]; fil
                 inputMode={p.kind === "n" ? "decimal" : undefined}
                 placeholder={p.placeholder}
                 aria-label={`Blank ${p.blank + 1}${ch.optional ? " (optional)" : ""}, for example ${p.placeholder}`}
-                maxLength={p.kind === "t" ? 200 : 60}
+                maxLength={BLANK_MAX[p.kind]}
                 style={{ ...inputBase, width: blankWidth[p.kind], maxWidth: "100%", height: 30, padding: "0 8px", margin: "0 4px" }}
               />
             ) : (

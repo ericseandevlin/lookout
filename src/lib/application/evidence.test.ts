@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationReport } from "@/lib/db/schema";
-import { namesKeyword, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
+import { KEYWORD_PLAN_SYSTEM, namesKeyword, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
 import { upsertNote } from "./skills";
 
 const posting = `Role: Design Engineer
@@ -246,5 +246,27 @@ describe("a keyword with a second name in brackets (#1662)", () => {
   it("is not backed by one name alone", () => {
     expect(namesKeyword("Wrote SQL reports", "SQL (advanced)")).toBe(false);
     expect(namesKeyword("Booked the ASC 340-40 entry", "capitalized sales commissions (ASC 340-40)")).toBe(false);
+  });
+});
+
+describe("a keyword is not backed by work that is only near it (#1662)", () => {
+  it("tells the model a wider field does not back a narrower one, and to list the tools the posting names", () => {
+    expect(KEYWORD_PLAN_SYSTEM).toContain("A wider or neighboring kind of work does not back a narrower one");
+    expect(KEYWORD_PLAN_SYSTEM).toContain('"Water and sewer projects" does not back "wastewater treatment design"');
+    expect(KEYWORD_PLAN_SYSTEM).toContain("A tool or software the posting names in its requirements");
+  });
+
+  it("gives the model the find's own Not a match reasons, and no block when there are none", () => {
+    const posting = "Role: Project Manager\n\nLead water and wastewater treatment projects. BioWin preferred.";
+    const p = keywordPlanPrompt(posting, "resume", "", ["Emphasis on treatment plant design and BioWin,\n while your strength is conveyance", " ", "Requires VA PE"]);
+    expect(p).toContain("<gaps what the match scoring found this person lacks for this job>\n- Emphasis on treatment plant design and BioWin, while your strength is conveyance\n- Requires VA PE\n</gaps>");
+    expect(KEYWORD_PLAN_SYSTEM).toContain("When <gaps> is given");
+    expect(keywordPlanPrompt(posting, "resume", "")).not.toContain("<gaps");
+    expect(keywordPlanPrompt(posting, "resume", "", [])).not.toContain("<gaps");
+  });
+
+  it("tells the resume step a keyword never changes what a line says the person worked on", () => {
+    const rows = [{ term: "wastewater treatment", used: true, support: { line: "Project manager for 14 water and sewer projects", from: "resume" } }] as unknown as KeywordRow[];
+    expect(approvedBlock(rows)).toContain("A keyword never changes what a line says the person worked on");
   });
 });

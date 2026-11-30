@@ -68,5 +68,5 @@ export function dropLine(t: Pick<RunTally, "known" | "dealbreaker" | "belowFloor
  */
 export function addedCopy(added: number, byLink: boolean): { eyebrow: string; title: string; body: string } {
   if (byLink) return { eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." };
-  return { eyebrow: "Search complete", title: `${added} new ${added === 1 ? "find" : "finds"} on your board`, body: "They're marked with a green dot. Open one to see why it matched." };
+  return { eyebrow: "Search complete", title: `${added} new ${added === 1 ? "find" : "finds"} on your board`, body: added === 1 ? "It's marked with a green dot. Open it to see why it matched." : "They're marked with a green dot. Open one to see why it matched." };
 }

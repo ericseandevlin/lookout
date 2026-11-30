@@ -100,6 +100,9 @@ describe("the card after an add (#1662)", () => {
   it("says Search complete only for a search", () => {
     expect(addedCopy(5, false)).toMatchObject({ eyebrow: "Search complete", title: "5 new finds on your board" });
     expect(addedCopy(1, false).title).toBe("1 new find on your board");
+    // One find is "It", not "They" (#1662).
+    expect(addedCopy(1, false).body).toBe("It's marked with a green dot. Open it to see why it matched.");
+    expect(addedCopy(5, false).body).toBe("They're marked with a green dot. Open one to see why it matched.");
     expect(addedCopy(1, true)).toEqual({ eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." });
   });
 });

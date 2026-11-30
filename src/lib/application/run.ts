@@ -281,7 +281,13 @@ async function loadInputs(userId: string, opp: typeof schema.opportunities.$infe
   text = `${facts}\n\n${text}`;
   // What the interview learned (#1449): shareable facts only; private ones are never read here.
   const interviewFacts = await draftFactsBlock(userId);
+  // What the match scoring called a gap on this find (#1662): the keyword step must not call that work backed.
+  const [mine] = await db
+    .select({ gaps: schema.userOpportunities.reasonsGap })
+    .from(schema.userOpportunities)
+    .where(and(eq(schema.userOpportunities.userId, userId), eq(schema.userOpportunities.opportunityId, opp.id)));
   return {
+    gaps: mine?.gaps ?? [],
     name: user?.name ?? "",
     email: user?.email ?? "",
     linkedinUrl: li?.url ? linkedinUrl(li.url) : null,
@@ -299,7 +305,7 @@ async function loadInputs(userId: string, opp: typeof schema.opportunities.$infe
 
 /** Keywords for the person to check before any draft uses them (#121): posting terms, each with the line of theirs the model says backs it. */
 async function proposeKeywords(inp: DraftInputs, usage: Usage) {
-  const d = await completeJSON({ name: "apply-keywords", schema: KeywordPlanDraft, system: KEYWORD_PLAN_SYSTEM, user: keywordPlanPrompt(inp.posting.text, inp.resume, inp.notes ?? ""), maxTokens: 3000, usage });
+  const d = await completeJSON({ name: "apply-keywords", schema: KeywordPlanDraft, system: KEYWORD_PLAN_SYSTEM, user: keywordPlanPrompt(inp.posting.text, inp.resume, inp.notes ?? "", inp.gaps), maxTokens: 3000, usage });
   return planFrom(d, inp.posting.text);
 }
 
