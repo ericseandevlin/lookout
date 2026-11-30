@@ -112,6 +112,21 @@ const resumeLines = (resume: string) => {
 export type Support = { line: string; from: "notes" | "resume" };
 
 /**
+ * The keyword with its last word in the other number: "cost estimates" for "cost estimate" and back (#1662). Only a
+ * keyword of two words or more, so a tool's name stays exact ("Spring" is not "Colorado Springs", "React" is not
+ * "reacts"), and only a plain last word of 5 letters or more, so "analysis" and "business" are left as they are.
+ */
+export function otherNumber(term: string): string | null {
+  const m = /^(.*\s)([A-Za-z]{5,})$/.exec(term.trim());
+  if (!m || /[A-Z]/.test(m[2].slice(1)) || /(ss|is|us)$/i.test(m[2])) return null;
+  const [, head, w] = m;
+  if (/ies$/i.test(w)) return `${head}${w.slice(0, -3)}y`;
+  if (/s$/i.test(w)) return `${head}${w.slice(0, -1)}`;
+  if (/[^aeiou]y$/i.test(w)) return `${head}${w.slice(0, -1)}ies`;
+  return `${head}${w}s`;
+}
+
+/**
  * The person's own line that backs a term, or null. Their note for that skill first (their words for
  * exactly this), then a resume line that names the term, then the line the model cited, but only if
  * that line really is in their resume or notes today.
@@ -123,6 +138,9 @@ export type Support = { line: string; from: "notes" | "resume" };
  */
 export function namesKeyword(line: string, term: string) {
   if (hasKeyword(line, term)) return true;
+  // One or many of the same thing: "built the construction cost estimate" backs "construction cost estimates" (#1662).
+  const other = otherNumber(term);
+  if (other && hasKeyword(line, other)) return true;
   const m = /^(.{2,}?)\s*\(([^()]{2,})\)\s*$/.exec(term.trim());
   return !!m && hasKeyword(line, m[1]) && hasKeyword(line, m[2]);
 }

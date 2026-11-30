@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationReport } from "@/lib/db/schema";
-import { KEYWORD_PLAN_SYSTEM, namesKeyword, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
+import { KEYWORD_PLAN_SYSTEM, namesKeyword, otherNumber, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
 import { upsertNote } from "./skills";
 
 const posting = `Role: Design Engineer
@@ -268,5 +268,29 @@ describe("a keyword is not backed by work that is only near it (#1662)", () => {
   it("tells the resume step a keyword never changes what a line says the person worked on", () => {
     const rows = [{ term: "wastewater treatment", used: true, support: { line: "Project manager for 14 water and sewer projects", from: "resume" } }] as unknown as KeywordRow[];
     expect(approvedBlock(rows)).toContain("A keyword never changes what a line says the person worked on");
+  });
+});
+
+describe("one or many of the same thing backs a keyword (#1662)", () => {
+  it("lets a saved fact about one estimate back the keyword for estimates, and the other way round", () => {
+    const fact = "At Piedmont Civil Group, built the construction cost estimate for a $4.2M pump station upgrade, within 3% of the low bid";
+    expect(namesKeyword(fact, "construction cost estimates")).toBe(true);
+    expect(namesKeyword("Wrote technical specifications for pumps and valves", "technical specification")).toBe(true);
+    expect(namesKeyword("Managed 3 media agencies", "media agency")).toBe(true);
+    expect(supportFor("construction cost estimates", undefined, "Resume without it", [], [fact])).toEqual({ line: fact, from: "notes" });
+  });
+
+  it("does not turn one word into another", () => {
+    // Short words, names with capitals inside, and words that only look plural stay exact.
+    for (const t of ["C#", "iOS", "AWS", "SaaS", "cloud DevOps", "data analysis", "small business", "Kubernetes status", "customer focus"]) expect(otherNumber(t)).toBeNull();
+    // A one-word keyword is often a tool's name: it stays exact.
+    for (const t of ["Spring", "React", "Kubernetes", "estimates"]) expect(otherNumber(t)).toBeNull();
+    expect(namesKeyword("Opened the office in Colorado Springs", "Spring")).toBe(false);
+    expect(otherNumber("cost estimates")).toBe("cost estimate");
+    expect(otherNumber("cost estimate")).toBe("cost estimates");
+    expect(otherNumber("media agency")).toBe("media agencies");
+    // "process model" does not back "processing models", and a different last word never matches.
+    expect(namesKeyword("Built a process model", "processing models")).toBe(false);
+    expect(namesKeyword("Ran construction administration on a pump station", "construction cost estimates")).toBe(false);
   });
 });
