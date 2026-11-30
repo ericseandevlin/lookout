@@ -91,6 +91,7 @@ Production switches today: `FEATURE_PREVIEW` on, `FEATURE_AUTO_APPLY` on (admins
 | Surveys | One question at a time, shown at most every few days. Only runs when an admin switches a question on. | `src/lib/survey.ts`, `src/lib/surveyStore.ts`, `src/components/SurveyDialog.tsx` | #5, #37, #836 |
 | Errors | Server errors kept 30 days in Admin > Errors. | `src/lib/errorLog.ts` | #12 |
 | Coming-next page | `/next` lists features being built, for demos. | `src/app/next/page.tsx` | #602 |
+| What's new dialog | After a minor release, each returning person sees one short dialog with up to 3 lines, once. Closing it is saved on the account, so no other device shows it. It does not open over the interview, an Auto-apply review, or unsaved input, and never in a first session. `/updates` lists every release. Notes live in `releases/<version>.md`. | `src/components/ReleaseModal.tsx`, `src/lib/releaseRules.ts`, `src/lib/releases.ts`, `src/app/updates/page.tsx` | #1950 |
 | Safety and upkeep | Daily cleanup and retention, rate limits in Postgres, CSP with nonces, uptime check, health check with low-disk warning, nightly encrypted backups. | `src/lib/retention.ts`, `src/lib/ratelimit.ts`, `src/lib/csp.ts`, `src/app/api/health/`, `deploy/backup.sh` | #12, #14, #15, #995 |
 | Self-hosting | Anyone can run their own copy with one compose file. | `compose.yaml`, [self-host.md](self-host.md) | #294 |
 

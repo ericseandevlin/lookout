@@ -6,6 +6,9 @@ Every production release of Lookout, newest first. The format follows [Keep a Ch
 
 Work merged to `main` (staging) and waiting for the weekly release.
 
+### Added
+- "What's new": after a minor release, each returning person sees one short dialog, once, with up to three lines and a link to `/updates`, which lists every release. The notes live in `releases/<version>.md`. Database change: migration 0039 (#1950).
+
 ### Changed
 - Auto-apply (beta) is open to every account, not only admins. It stays off until each person turns it on, and the person still presses Submit (#1953).
 

@@ -120,6 +120,8 @@ export const settings = pgTable("settings", {
   railClosed: boolean("rail_closed").notNull().default(false),
   /** The person closed the interview banner on the Auto-apply page (#1449). */
   interviewBannerClosed: boolean("interview_banner_closed").notNull().default(false),
+  /** The newest release whose "What's new" modal this person closed (#1950). Null: never closed one. */
+  lastSeenRelease: text("last_seen_release"),
   /** Auto-apply beta: off by default. Threshold = lowest match score queued automatically; cap = per day. */
   autoApply: jsonb("auto_apply").$type<AutoApplySettings>().notNull().default({ enabled: false, threshold: 5, dailyCap: 3 }),
 });

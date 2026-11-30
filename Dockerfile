@@ -20,6 +20,8 @@ COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
 COPY --from=build --chown=app:app /app/public ./public
 COPY --from=build --chown=app:app /app/drizzle ./drizzle
+# Release notes are read at run time by the What's new modal and /updates (#1950).
+COPY --from=build --chown=app:app /app/releases ./releases
 COPY --from=build --chown=app:app /app/scripts/login-link.mjs ./scripts/login-link.mjs
 COPY --from=build --chown=app:app /app/scripts/reencrypt.mjs ./scripts/reencrypt.mjs
 COPY --from=build --chown=app:app /app/scripts/group-invite.mjs ./scripts/group-invite.mjs
