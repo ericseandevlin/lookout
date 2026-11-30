@@ -108,7 +108,7 @@ export function Events() {
           <Row title="Interests" help="Your first three go into each search.">
             <InterestPicker chosen={chosen} suggestions={suggestions} onToggle={toggle} onAdd={(add) => setInterests([...chosen, ...add])} />
           </Row>
-          <Row title="Where" help="Nearby means near where you live, from your profile.">
+          <Row title="Where" help="Nearby means near the areas in your profile.">
             <Seg opts={[["Nearby", "nearby"], ["Online", "online"], ["Both", "both"]]} cur={prefs.reach} pick={(v) => save({ ...prefs, reach: v as EventReach }, "Saved.")} />
           </Row>
           <Row title="How often" help="Event searches run with your job search, at most this often.">

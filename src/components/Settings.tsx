@@ -120,12 +120,12 @@ export function Settings() {
       <Row title="Name" help="Shown in the sidebar and used when Lookout drafts applications.">
         <input value={name} onChange={(e) => setNameDraft(e.target.value)} placeholder="Your full name" aria-label="Name" maxLength={120} className="f-brick" style={{ width: "100%", maxWidth: 360, height: 42, border: `1.5px solid ${color.border}`, background: "#fff", borderRadius: 10, padding: "0 13px", fontSize: font.base, outline: "none", color: color.ink }} />
       </Row>
-      <Row title="Email" help="You sign in with this address. Search summaries are sent here too.">
+      <Row title="Email" help="You sign in with this address. The finds email goes here too.">
         <EmailChange current={state.user.email} />
       </Row>
-      <Row title="Email summary" help="A short list of new matches after each search.">
+      <Row title="Finds email" help="A short list of new finds after each search.">
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Switch on={st.digest} onClick={() => put({ digest: !st.digest })} tip="Email summary" />
+          <Switch on={st.digest} onClick={() => put({ digest: !st.digest })} tip="Finds email" />
           <span style={{ fontSize: font.base, color: color.t2 }}>{st.digest ? `On · sent to ${state.user.email}` : "Off"}</span>
         </div>
       </Row>
