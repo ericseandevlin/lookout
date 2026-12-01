@@ -11,6 +11,8 @@ import { pickBoardRun } from "@/lib/runState";
 import { listSearches, pickActiveSearch } from "@/lib/searches";
 import { searchOn } from "@/lib/sources";
 import { hasOpenQuestion } from "@/lib/interview/session";
+import { parseMoney } from "@/lib/kinds";
+import { hiddenByFloor } from "@/lib/agent/rules";
 
 function toFind(
   o: typeof schema.opportunities.$inferSelect,
@@ -53,7 +55,8 @@ function toFind(
   };
 }
 
-export async function getFinds(userId: string, searchId: string) {
+/** With a floor, finds under it are left off (#1963); the data export passes none and gets every find. */
+export async function getFinds(userId: string, searchId: string, floor: number | null = null) {
   const rows = await db
     .select()
     .from(schema.userOpportunities)
@@ -73,9 +76,23 @@ export async function getFinds(userId: string, searchId: string) {
     )
     .where(eq(schema.userOpportunities.searchId, searchId))
     .orderBy(desc(schema.userOpportunities.addedAt));
-  return rows.map((r) =>
-    toFind(r.opportunities, r.user_opportunities, r.applications),
-  );
+  return rows
+    .filter(
+      (r) =>
+        !hiddenByFloor(
+          {
+            compMin: r.opportunities.compMin,
+            compMax: r.opportunities.compMax,
+            currency: r.opportunities.currency,
+            addedVia: r.user_opportunities.addedVia,
+            pinned: r.user_opportunities.pinned,
+            stage: r.user_opportunities.stage,
+            applied: !!r.applications,
+          },
+          floor,
+        ),
+    )
+    .map((r) => toFind(r.opportunities, r.user_opportunities, r.applications));
 }
 
 export function toResume(
@@ -183,7 +200,7 @@ export async function getState(user: SessionUser): Promise<AppState> {
       savedAt: active?.savedAt?.toISOString() ?? null,
     },
     materials: await getMaterials(user.id),
-    finds: active ? await getFinds(user.id, active.id) : [],
+    finds: active ? await getFinds(user.id, active.id, parseMoney(active.answers?.floor)) : [],
     lastRunAt: lastRun?.finishedAt?.toISOString() ?? null,
     lastReport:
       lastRun?.report && lastRun.finishedAt
