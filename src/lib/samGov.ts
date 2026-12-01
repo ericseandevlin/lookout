@@ -33,6 +33,57 @@ export function naicsCodes(answer: string | string[] | undefined) {
   return [...new Set(str(answer).match(/\b\d{6}\b/g) ?? [])].slice(0, MAX_NAICS);
 }
 
+/** Geo answers that mean "anywhere": no state filter, and the model still judges place fit. */
+const ANYWHERE = /\b(nation\s*wide|nationwide|national|anywhere|all states|all 50 states|any state|remote)\b/i;
+/** Two-letter place codes that are also common words: "OR" in caps is Oregon, "or" isn't. */
+const WORDY_CODES = new Set(["or", "in", "me", "ok", "hi", "as", "id", "oh"]);
+const STATE_NAMES: Record<string, string> = {
+  alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE",
+  "district of columbia": "DC", florida: "FL", georgia: "GA", guam: "GU", hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN",
+  iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI",
+  minnesota: "MN", mississippi: "MS", missouri: "MO", montana: "MT", nebraska: "NE", nevada: "NV", "new hampshire": "NH",
+  "new jersey": "NJ", "new mexico": "NM", "new york": "NY", "north carolina": "NC", "north dakota": "ND", ohio: "OH", oklahoma: "OK",
+  oregon: "OR", pennsylvania: "PA", "puerto rico": "PR", "rhode island": "RI", "south carolina": "SC", "south dakota": "SD",
+  tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", "virgin islands": "VI", virginia: "VA", washington: "WA",
+  "west virginia": "WV", wisconsin: "WI", wyoming: "WY", "american samoa": "AS", "northern mariana islands": "MP",
+};
+/** Census regions, for starter answers like "Northeast". Longest names match first, so "South Carolina" never reads as the South. */
+const REGIONS: Record<string, string[]> = {
+  northeast: ["CT", "ME", "MA", "NH", "RI", "VT", "NJ", "NY", "PA"],
+  midwest: ["IL", "IN", "MI", "OH", "WI", "IA", "KS", "MN", "MO", "NE", "ND", "SD"],
+  south: ["DE", "FL", "GA", "MD", "NC", "SC", "VA", "DC", "WV", "AL", "KY", "MS", "TN", "AR", "LA", "OK", "TX"],
+  west: ["AZ", "CO", "ID", "MT", "NV", "NM", "UT", "WY", "AK", "CA", "HI", "OR", "WA"],
+};
+const CODE_SET = new Set(Object.values(STATE_NAMES));
+const NAMES_RE = new RegExp(`\\b(${Object.keys(STATE_NAMES).sort((a, b) => b.length - a.length).join("|")})\\b`, "gi");
+const REGIONS_RE = /\b(northeast|midwest|south|west)\b/gi;
+const CODE_RE = /\b[a-z]{2}\b/gi;
+
+/**
+ * States the business can serve, from the geo answer (#272). Full names and Census regions always
+ * count; a two-letter code that is also a word (OR, IN, ME, OK, HI, AS, ID, OH) counts only in caps,
+ * so "WA, OR and ID" is three states and "ny or pa" is two. An answer that says the work can happen
+ * anywhere (nationwide, remote) filters nothing and leaves place fit to the model.
+ */
+export function statesIn(answer: string | string[] | undefined) {
+  const s = str(answer);
+  if (!s || ANYWHERE.test(s)) return new Set<string>();
+  const out = new Set<string>();
+  let rest = s.replace(NAMES_RE, (m) => {
+    out.add(STATE_NAMES[m.toLowerCase()]);
+    return " ";
+  });
+  rest = rest.replace(REGIONS_RE, (m) => {
+    for (const c of REGIONS[m.toLowerCase()]) out.add(c);
+    return " ";
+  });
+  for (const m of rest.matchAll(CODE_RE)) {
+    const code = m[0].toUpperCase();
+    if (CODE_SET.has(code) && (m[0] === m[0].toUpperCase() || !WORDY_CODES.has(m[0].toLowerCase()))) out.add(code);
+  }
+  return out;
+}
+
 /** Set-aside codes the business qualifies for, from the certifications answer. */
 export function setAsideCodes(answer: string | string[] | undefined) {
   const s = str(answer);
@@ -79,6 +130,7 @@ export type RfpItem = {
   setAsideCode: string;
   naics: string;
   place: string;
+  stateCode: string;
   value: number | null;
   type: string;
 };
@@ -114,16 +166,18 @@ export function toRfpItem(raw: unknown): RfpItem | null {
     setAsideCode: o.typeOfSetAside?.trim() ?? "",
     naics: o.naicsCode?.trim() ?? "",
     place: [city, state].filter(Boolean).join(", "),
+    stateCode: o.placeOfPerformance?.state?.code?.trim().toUpperCase() ?? "",
     value: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null,
     type: o.type?.trim() ?? "",
   };
 }
 
 /**
- * Notices still worth a look: active, not past due, not seen before, and either open to everyone or
- * set aside for something the business holds.
+ * Notices still worth a look: active, not past due, not seen before, either open to everyone or
+ * set aside for something the business holds, and in a state the geo answer names (notices without
+ * a place of performance stay; the model judges those).
  */
-export function keepRfps(raw: unknown[], opts: { today: string; known: Set<string>; setAsides: string[] }) {
+export function keepRfps(raw: unknown[], opts: { today: string; known: Set<string>; setAsides: string[]; states?: Set<string> }) {
   const out: RfpItem[] = [];
   const seen = new Set(opts.known);
   for (const r of raw) {
@@ -133,6 +187,7 @@ export function keepRfps(raw: unknown[], opts: { today: string; known: Set<strin
     if (active && active.toLowerCase() === "no") continue;
     if (it.due && it.due < opts.today) continue;
     if (it.setAsideCode && it.setAsideCode !== "NONE" && !opts.setAsides.some((c) => it.setAsideCode.startsWith(c))) continue;
+    if (it.stateCode && opts.states?.size && !opts.states.has(it.stateCode)) continue;
     seen.add(it.noticeId);
     out.push(it);
   }

@@ -9,7 +9,7 @@ import { emptyTally } from "./report";
 import { applyRules } from "./rules";
 import { kindOf } from "@/lib/kinds";
 import { samConfigured } from "@/lib/sources";
-import { keepRfps, rfpText, SAM_URL, samQueries, SamResponse, setAsideCodes, type RfpItem } from "@/lib/samGov";
+import { keepRfps, rfpText, SAM_URL, samQueries, SamResponse, setAsideCodes, statesIn, type RfpItem } from "@/lib/samGov";
 import { loadContext, makeReport, profileBlock, type Context } from "./discover";
 import { ensureSearchProfile } from "./searchProfile";
 
@@ -152,7 +152,8 @@ export async function discoverRfp(searchId: string, userId: string, trigger: "sc
     for (const r of results) if (r.status === "rejected") console.error("[rfp] SAM.gov", r.reason instanceof Error ? r.reason.message : r.reason);
     if (results.length && results.every((r) => r.status === "rejected")) throw new Error("Lookout couldn't reach SAM.gov just now. It will try again later.");
     const raw = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-    const items = keepRfps(raw, { today: today(), known: await knownNotices(searchId), setAsides: setAsideCodes(ctx.answers.certs) }).slice(0, MAX_SCORED);
+    // Notices outside the geographies the geo answer names are dropped before scoring (#272); "nationwide" or "remote" filters nothing.
+    const items = keepRfps(raw, { today: today(), known: await knownNotices(searchId), setAsides: setAsideCodes(ctx.answers.certs), states: statesIn(ctx.answers.geo) }).slice(0, MAX_SCORED);
     await progress(run.id, 40, `Found ${items.length} open ${items.length === 1 ? "notice" : "notices"} you can bid on. Scoring them`);
     const scored = await scoreRfps(ctx, items, usage);
     await progress(run.id, 95, "Saving new finds");

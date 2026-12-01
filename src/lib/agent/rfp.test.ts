@@ -129,6 +129,20 @@ describe("discoverRfp (#272)", () => {
     expect(user).not.toContain("Event Production n1");
   });
 
+  it("drops notices outside the states the geo answer names (#272)", async () => {
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "New York and New Jersey only" } }).where(eq(schema.searches.id, searchId));
+    sam = () =>
+      Response.json({ opportunitiesData: [notice("n1"), notice("n2", { placeOfPerformance: { city: { name: "San Diego" }, state: { code: "CA" } } }), notice("n3", { placeOfPerformance: null })] });
+    const out = await discoverRfp(searchId, userId, "manual");
+    expect(out).toMatchObject({ found: 2, added: 2 });
+    // The out-of-state notice is never scored; the one with no place of performance still is.
+    const user = completeJSON.mock.calls[0][0].user;
+    expect(user).toContain("Event Production n1");
+    expect(user).toContain("Event Production n3");
+    expect(user).not.toContain("Event Production n2");
+    expect((await board()).map((r) => r.opportunities.fingerprint).sort()).toEqual(["sam:n1", "sam:n3"]);
+  });
+
   it("leaves out dealbreakers", async () => {
     completeJSON.mockImplementationOnce(async () => ({ finds: [fit(0), fit(1, { dealbreaker: true, score: 1 })] }));
     const out = await discoverRfp(searchId, userId, "manual");
