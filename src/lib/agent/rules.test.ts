@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, legacyFingerprint, listPage, normUrl, placeId, placesDiffer, remoteFirst, suffixedFingerprint } from "./rules";
+import { applyRules, bareCompany, hiddenByFloor, fingerprint, legacyFingerprint, listPage, normUrl, placeId, placesDiffer, remoteFirst, suffixedFingerprint } from "./rules";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
 
@@ -449,5 +449,30 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       "https://recruiting.paylocity.com/Recruiting/Jobs/Details/123456",
     ])
       expect(listPage(u), u).toBe(false);
+  });
+});
+
+describe("hiddenByFloor (#1963)", () => {
+  const find = { compMin: 102000, compMax: 115000, currency: "USD", addedVia: "agent", pinned: false, stage: "Not applied", applied: false };
+  it("hides a range that tops out under the floor", () => {
+    expect(hiddenByFloor(find, 220000)).toBe(true);
+  });
+  it("shows a range that straddles or meets the floor", () => {
+    expect(hiddenByFloor({ ...find, compMin: 200000, compMax: 240000 }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, compMin: 200000, compMax: 220000 }, 220000)).toBe(false);
+  });
+  it("shows a find with no pay posted, and every find when there is no floor", () => {
+    expect(hiddenByFloor({ ...find, compMin: null, compMax: null }, 220000)).toBe(false);
+    expect(hiddenByFloor(find, null)).toBe(false);
+  });
+  it("counts one number as the top", () => {
+    expect(hiddenByFloor({ ...find, compMin: 150000, compMax: null }, 220000)).toBe(true);
+  });
+  it("leaves pay in another currency, a link the person added, and a find they acted on", () => {
+    expect(hiddenByFloor({ ...find, currency: "GBP" }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, addedVia: "manual" }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, pinned: true }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, stage: "Applied" }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, applied: true }, 220000)).toBe(false);
   });
 });
