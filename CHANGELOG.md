@@ -8,6 +8,7 @@ Work merged to `main` (staging) and waiting for the weekly release.
 
 ### Changed
 - Auto-apply (beta) is open to every account, not only admins. It stays off until each person turns it on, and the person still presses Submit (#1953).
+- RFP search: a solicitation whose place of performance is in a state the geo answer doesn't name is left off the board before scoring. Nationwide or remote answers keep every place, and notices without a place of performance still get scored (#272).
 
 ## [0.7.0] - 2026-11-22
 
