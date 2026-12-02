@@ -71,7 +71,9 @@ describe("postings that couldn't be scored (#1456)", () => {
       "Lookout read 2 matching postings and added none: 2 already on your board, 1 couldn't be scored this time. It'll look again on your schedule.",
     );
     expect(noNewBody(0, tally({ unscored: 5 }))).toBe("Lookout couldn't score 5 postings this time. It'll read them again on your schedule.");
-    expect(noNewBody(0, tally({ known: 1, unscored: 1 }))).toBe("Lookout couldn't score 1 posting this time, and 1 is already on your board. It'll read them again on your schedule.");
+    expect(noNewBody(0, tally({ known: 1, unscored: 1 }))).toBe("Lookout couldn't score 1 posting this time, and 1 is already on your board. It'll read it again on your schedule.");
+    // One posting is "it", not "them" (#1982).
+    expect(noNewBody(0, tally({ unscored: 1 }))).toBe("Lookout couldn't score 1 posting this time. It'll read it again on your schedule.");
   });
   it("a tally from before #1456 reads as before", () => {
     expect(doneStep(tally({ postings: 2, known: 2 }))).toBe("No new finds this time. Everything matching is already on your board");

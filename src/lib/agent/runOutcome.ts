@@ -35,7 +35,7 @@ export function doneStep(t: Pick<RunTally, "postings" | "known" | "dealbreaker" 
 /** The search panel's line under "No new finds this time", when the search read postings but added none. */
 export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" | "dealbreaker" | "belowFloor" | "unscored"> | null | undefined): string {
   // Nothing scored at all: say that, not "read 0 matching postings" (#1456).
-  if (!found && t?.unscored) return `Lookout couldn't score ${plural(t.unscored, "posting")} this time${t.known ? `, and ${t.known} ${t.known === 1 ? "is" : "are"} already on your board` : ""}. It'll read them again on your schedule.`;
+  if (!found && t?.unscored) return `Lookout couldn't score ${plural(t.unscored, "posting")} this time${t.known ? `, and ${t.known} ${t.known === 1 ? "is" : "are"} already on your board` : ""}. It'll read ${t.unscored === 1 ? "it" : "them"} again on your schedule.`;
   // Results already on the board are skipped before reading: nothing was read, all of it is there (#1125).
   if (!found && t?.known) return "Everything the search turned up is already on your board. It'll look again on your schedule.";
   const read = `Lookout read ${plural(found, "matching posting")}`;
