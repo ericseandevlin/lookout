@@ -228,15 +228,49 @@ function backgroundOf(value: string): "dark" | "light" | null {
   return "light";
 }
 
+type Sheet = Map<string, "dark" | "light">;
+
+/**
+ * Backgrounds the page's <style> blocks give to a class or an id: ".band" or "#hero" to "dark" or "light" (#1977).
+ * A rule counts for the last part of its selector (".wrap .band" sets ".band"); rules with a pseudo-class do not count.
+ */
+function styleSheet(html: string): Sheet {
+  const sheet: Sheet = new Map();
+  for (const block of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    for (const rule of block[1].replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const bg = backgroundOf(rule[2]);
+      if (!bg) continue;
+      for (const selector of rule[1].split(",")) {
+        const last = selector.trim().split(/[\s>+~]+/).pop() ?? "";
+        if (!last || /[:[]/.test(last)) continue;
+        for (const key of last.match(/[.#][\w-]+/g) ?? []) sheet.set(key, bg);
+      }
+    }
+  }
+  return sheet;
+}
+
+/** A tag's background: its inline style first, then its id's rule, then its classes' rules (a dark one wins) (#1977). */
+function tagBackground(attrs: string, sheet: Sheet): "dark" | "light" | null {
+  const inline = backgroundOf(styleOf(attrs) ?? "");
+  if (inline || !sheet.size) return inline;
+  const id = attrs.match(/\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const idBg = id && sheet.get(`#${(id[1] ?? id[2] ?? id[3]).trim()}`);
+  if (idBg) return idBg;
+  const cls = attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const bgs = (cls ? (cls[1] ?? cls[2] ?? cls[3]).split(/\s+/) : []).map((c) => sheet.get(`.${c}`)).filter(Boolean);
+  return bgs.includes("dark") ? "dark" : (bgs[0] ?? null);
+}
+
 /** Whether white text opened at `at` sits on a dark background: its own, or the nearest open parent's that sets one (#1974). */
-function onDarkBackground(html: string, at: number, ownAttrs: string) {
-  const own = backgroundOf(styleOf(ownAttrs) ?? "");
+function onDarkBackground(html: string, at: number, ownAttrs: string, sheet: Sheet) {
+  const own = tagBackground(ownAttrs, sheet);
   if (own) return own === "dark";
   let nearest: "dark" | "light" | null = null;
   const re = /<(\w+)\b([^>]*)>/g;
   for (let m = re.exec(html); m && m.index < at; m = re.exec(html)) {
     if (m[0].endsWith("/>")) continue;
-    const bg = backgroundOf(styleOf(m[2]) ?? "");
+    const bg = tagBackground(m[2], sheet);
     if (!bg) continue;
     const close = closingTag(html, m[1], re.lastIndex);
     if (!close || close.start > at) nearest = bg;
@@ -262,12 +296,13 @@ export function stripHidden(html: string): { html: string; hidden: string[] } {
   const hidden: string[] = [];
   let out = "";
   let at = 0;
+  let sheet: Sheet | null = null;
   const re = /<(\w+)\b([^>]*)>/g;
   for (let m = re.exec(html); m; m = re.exec(html)) {
     // A <template> is never drawn (#1720).
     if (m[0].endsWith("/>")) continue;
     const how = /^template$/i.test(m[1]) ? "hidden" : hiddenTag(m[2]);
-    if (!how || (how === "white" && onDarkBackground(html, m.index, m[2]))) continue;
+    if (!how || (how === "white" && onDarkBackground(html, m.index, m[2], (sheet ??= styleSheet(html))))) continue;
     const close = closingTag(html, m[1], re.lastIndex);
     if (!close) continue;
     const t = html.slice(re.lastIndex, close.start).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
