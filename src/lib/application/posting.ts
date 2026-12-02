@@ -126,13 +126,69 @@ function hiddenByDeclarations(value: string) {
 // White in the forms HIDDEN_STYLE's #fff and rgb(255, 255, 255) miss: "rgb(255 255 255)", "hsl(0, 0%, 100%)", "#ffffffff" (#1720).
 const WHITE = /^(?:#f{4}|#f{8}|rgba?\(\s*255\s*,?\s*255\s*,?\s*255\s*(?:[,/][^)]*)?\)|hsla?\(\s*[\d.]+(?:deg)?\s*,?\s*[\d.]+%\s*,?\s*100%\s*(?:[,/][^)]*)?\))$/;
 
-const isHiddenTag = (attrs: string) => {
-  // Quoted, or unquoted as HTML allows ("style=display:none"), read with quotes so the patterns' value ends still match (#967).
+/** The style attribute's value, quoted. Unquoted as HTML allows ("style=display:none") gets quotes so the patterns' value ends still match (#967). */
+const styleOf = (attrs: string) => {
   const style = attrs.match(/\bstyle\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+)/i);
-  const value = style && (/^["']/.test(style[1]) ? style[1] : `"${style[1]}"`);
-  // The bare attribute only: "hidden" inside a quoted value is a class name, e.g. Tailwind's "hidden md:block" (#786).
-  return (!!value && (HIDDEN_STYLE.test(value) || hiddenByDeclarations(value))) || /\shidden(?=[\s>=/]|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'));
+  return style ? (/^["']/.test(style[1]) ? style[1] : `"${style[1]}"`) : null;
 };
+
+const hiddenStyle = (value: string) => HIDDEN_STYLE.test(value) || hiddenByDeclarations(value);
+
+/** "hidden": not drawn at all. "white": hidden only by its white text, which shows on a dark background (#1974). */
+const hiddenTag = (attrs: string): "hidden" | "white" | null => {
+  // The bare attribute only: "hidden" inside a quoted value is a class name, e.g. Tailwind's "hidden md:block" (#786).
+  if (/\shidden(?=[\s>=/]|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'))) return "hidden";
+  const value = styleOf(attrs);
+  if (!value || !hiddenStyle(value)) return null;
+  // Hidden by its color alone, and that color is opaque white: a dark background shows it. Transparent text never shows.
+  const colors = [...value.matchAll(/(?<![\w-])color\s*:([^;"']*)/gi)].map((c) => c[1].replace(/!\s*important/i, "").trim().toLowerCase());
+  const opaqueWhite = (c: string) =>
+    (/^(?:#f{3}|#f{6}|white)$/.test(c) || WHITE.test(c)) && !/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$|\/\s*0(\.0*)?%?\s*\)$|^#f{3}0$|^#f{6}00$/.test(c);
+  if (!colors.length || !colors.every(opaqueWhite)) return "hidden";
+  return hiddenStyle(value.replace(/(?<![\w-])color\s*:[^;"']*/gi, "")) ? "hidden" : "white";
+};
+
+// Words in a background shorthand that are not a color.
+const NOT_A_COLOR = /^(?:none|transparent|inherit|initial|unset|revert|currentcolor|white|no-repeat|repeat(?:-[xy])?|space|round|center|top|bottom|left|right|cover|contain|fixed|scroll|local|auto|(?:padding|border|content)-box|!important|\/|-?[\d.]+(?:px|%|em|rem)?)$/i;
+
+/**
+ * What a style says about the background: "dark" for a color other than white or transparent, or an image; "light" for
+ * white or transparent; null when it sets none. Colors it can't read ("var(--brand)", "navy") count as dark.
+ */
+function backgroundOf(value: string): "dark" | "light" | null {
+  const vals = value
+    .replace(/^["']|["']$/g, "")
+    .split(";")
+    .map((p) => p.match(/^\s*background(?:-color|-image)?\s*:\s*(.+)$/i)?.[1].replace(/!\s*important/i, "").trim().toLowerCase())
+    .filter((v): v is string => !!v);
+  if (!vals.length) return null;
+  for (const v of vals) {
+    if (/url\(|gradient\(|var\(/.test(v)) return "dark";
+    for (const t of v.match(/#[0-9a-f]{3,8}\b|(?:rgba?|hsla?)\([^)]*\)|[^\s,()]+/g) ?? []) {
+      if (NOT_A_COLOR.test(t) || WHITE.test(t) || /^#(?:f{3}|f{6})$/.test(t)) continue;
+      // A fully transparent rgba() or "rgb(0 0 0 / 0)".
+      if (/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$/.test(t) || /^(?:rgba?|hsla?)\([^)]*\/\s*0(\.0*)?%?\s*\)$/.test(t)) continue;
+      return "dark";
+    }
+  }
+  return "light";
+}
+
+/** Whether white text opened at `at` sits on a dark background: its own, or the nearest open parent's that sets one (#1974). */
+function onDarkBackground(html: string, at: number, ownAttrs: string) {
+  const own = backgroundOf(styleOf(ownAttrs) ?? "");
+  if (own) return own === "dark";
+  let nearest: "dark" | "light" | null = null;
+  const re = /<(\w+)\b([^>]*)>/g;
+  for (let m = re.exec(html); m && m.index < at; m = re.exec(html)) {
+    if (m[0].endsWith("/>")) continue;
+    const bg = backgroundOf(styleOf(m[2]) ?? "");
+    if (!bg) continue;
+    const close = closingTag(html, m[1], re.lastIndex);
+    if (!close || close.start > at) nearest = bg;
+  }
+  return nearest === "dark";
+}
 
 /** Where the element opened just before `from` ends, counting nested tags of the same name (#616). */
 function closingTag(html: string, tag: string, from: number) {
@@ -155,7 +211,9 @@ export function stripHidden(html: string): { html: string; hidden: string[] } {
   const re = /<(\w+)\b([^>]*)>/g;
   for (let m = re.exec(html); m; m = re.exec(html)) {
     // A <template> is never drawn (#1720).
-    if (m[0].endsWith("/>") || !(isHiddenTag(m[2]) || /^template$/i.test(m[1]))) continue;
+    if (m[0].endsWith("/>")) continue;
+    const how = /^template$/i.test(m[1]) ? "hidden" : hiddenTag(m[2]);
+    if (!how || (how === "white" && onDarkBackground(html, m.index, m[2]))) continue;
     const close = closingTag(html, m[1], re.lastIndex);
     if (!close) continue;
     const t = html.slice(re.lastIndex, close.start).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
