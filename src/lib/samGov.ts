@@ -133,7 +133,14 @@ export type RfpItem = {
   stateCode: string;
   value: number | null;
   type: string;
+  /** Where it came from: "sam.gov", or a city or state portal (#272). */
+  source: string;
+  /** Short plain-text description, when the source gives one. */
+  summary?: string;
 };
+
+/** The opportunity fingerprint: SAM.gov IDs are bare, other sources prefix their own (for example "nycr:"). */
+export const rfpFingerprint = (it: RfpItem) => (it.source === "sam.gov" ? `sam:${it.noticeId}` : it.noticeId);
 
 const ymd = (s: string | null | undefined) => {
   const m = s?.match(/^(\d{4}-\d{2}-\d{2})/);
@@ -169,6 +176,7 @@ export function toRfpItem(raw: unknown): RfpItem | null {
     stateCode: o.placeOfPerformance?.state?.code?.trim().toUpperCase() ?? "",
     value: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null,
     type: o.type?.trim() ?? "",
+    source: "sam.gov",
   };
 }
 
@@ -177,20 +185,32 @@ export function toRfpItem(raw: unknown): RfpItem | null {
  * set aside for something the business holds, and in a state the geo answer names (notices without
  * a place of performance stay; the model judges those).
  */
-export function keepRfps(raw: unknown[], opts: { today: string; known: Set<string>; setAsides: string[]; states?: Set<string> }) {
+export function keepRfps(raw: unknown[], opts: KeepOpts) {
+  const open = raw.filter((r) => ((r as { active?: string } | null)?.active ?? "").toLowerCase() !== "no");
+  return filterRfps(open.map(toRfpItem), opts);
+}
+
+type KeepOpts = { today: string; known: Set<string>; setAsides: string[]; states?: Set<string> };
+
+/** The same checks for items from any source, already mapped (#272). */
+export function filterRfps(items: (RfpItem | null)[], opts: KeepOpts) {
   const out: RfpItem[] = [];
   const seen = new Set(opts.known);
-  for (const r of raw) {
-    const it = toRfpItem(r);
+  for (const it of items) {
     if (!it || !it.title || seen.has(it.noticeId)) continue;
-    const active = (r as { active?: string }).active;
-    if (active && active.toLowerCase() === "no") continue;
     if (it.due && it.due < opts.today) continue;
     if (it.setAsideCode && it.setAsideCode !== "NONE" && !opts.setAsides.some((c) => it.setAsideCode.startsWith(c))) continue;
     if (it.stateCode && opts.states?.size && !opts.states.has(it.stateCode)) continue;
     seen.add(it.noticeId);
     out.push(it);
   }
+  return out;
+}
+
+/** Takes from each list in turn, so one busy source can't fill every scoring slot. */
+export function interleave<T>(lists: T[][], max: number) {
+  const out: T[] = [];
+  for (let i = 0; out.length < max && lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length && out.length < max) out.push(l[i]);
   return out;
 }
 
@@ -205,4 +225,5 @@ export const rfpText = (it: RfpItem) =>
     `Place of performance: ${it.place || "(not stated)"}`,
     `Response due: ${it.due ?? "(not stated)"}`,
     `Value: ${it.value ? `$${it.value.toLocaleString("en-US")}` : "(not posted)"}`,
+    ...(it.summary ? [`Summary: ${it.summary}`] : []),
   ].join("\n");
