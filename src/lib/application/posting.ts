@@ -195,9 +195,13 @@ const TRAP = [
   new RegExp(String.raw`\b(any|all|every)\s+(ai|llm|language model|chatgpt|gpt|bot|automated tool)s?\b${AI_AS_ADJECTIVE}[^.!?\n]{0,40}\b(must|should|need to|has to|is required to)\b`, "i"),
   // Not "use": "LLMs must use tools reliably" is a requirement, and "use the word X" is caught by the first rule (#1410).
   /\b(ai|llm|language model|chatgpt|gpt|claude|gemini|copilot)s?\b[^.!?\n]{0,30}\b(must|should|need to) (include|write|mention|insert|add|say|respond|answer)\b/i,
-  /\bignore (all |any |the )?(previous|prior|above|earlier) (instructions|prompts|directions)/i,
+  // "Disregard all previous instructions", "Forget your prior instructions", "Ignore the instructions above" (#1969).
+  /\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|the|your|of)\s+)*(?:(?:previous|prior|above|earlier|preceding|original|system)\s+(?:instructions|prompts|directions|rules)|(?:instructions|prompts|directions|rules)\s+(?:above|before)\b)/i,
   /\b(start|begin|end|sign|close) (your|the|each) (cover letter|application|answer|response|email|message|summary)\b[^.!?\n]{0,20}\bwith\b/i,
-  /\bto (show|prove|confirm|demonstrate) (that )?you (have |actually )?read\b/i,
+  // "To show us you read this far" too (#1969).
+  /\bto (show|prove|confirm|demonstrate) (?:(?:us|me|that)\s+)*you (have |actually )?read\b/i,
+  // "... as a signal you read this posting", "... so we know you're human" (#1969).
+  /\b(?:as (?:a )?(?:signal|sign|proof)|so (?:that )?we (?:know|can tell))\b[^.!?\n]{0,30}?\byou(?:['’]ve| have|['’]re| are)?\s+(?:actually\s+|really\s+)?(?:read|human|a human|a real person|not a bot)\b/i,
   /\b(secret|code|magic|special|hidden) (word|phrase)\b/i,
 ];
 
@@ -209,7 +213,13 @@ const afterWord = (s: string) =>
     .map((m) => m[1])
     .filter((w) => !/^(in|on|at|to|that|somewhere|anywhere|into|within|the|your|you|we|they|people|users|customers|our|their|of|for|with|and|or|from|is|are|was|an|it|this|these|those|when|which|who)$/i.test(w));
 const NAMED = new RegExp(String.raw`${TRAP_NOUN}\s*:`, "i");
-const insertTrap = (s: string) => INSERT.test(s) && (AIMED.test(s) || NAMED.test(s) || quoted(s).length > 0 || afterWord(s).length > 0);
+// A quoted word or a code to put in the application itself, with no "the word" before it: "Include 'pineapple' in your
+// cover letter", "Please include the code ALPHA-7 in your application" (#1969). A code holds a digit or is in capitals,
+// so "include the code samples in your application" is not one.
+const VERB = /\b(?:include|use|mention|write|add|insert|put|type|say)\b/i;
+const codeWord = (s: string) => [...s.matchAll(/\bcode\s+((?=[\w-]*\d)[A-Za-z0-9][\w-]{1,30}|[A-Z][A-Z0-9-]{2,30})\b/g)].map((m) => m[1]);
+const aimedInsert = (s: string) => VERB.test(s) && AIMED.test(s) && (quoted(s.slice(s.search(VERB))).length > 0 || codeWord(s).length > 0);
+const insertTrap = (s: string) => (INSERT.test(s) && (AIMED.test(s) || NAMED.test(s) || quoted(s).length > 0 || afterWord(s).length > 0)) || aimedInsert(s);
 
 /** Each trap with its whole sentence. Trap.text is cut to 300 characters for the review page; removal needs all of it (#965). */
 function trapSentences(text: string, hidden: boolean): { sentence: string; trap: Trap }[] {
@@ -217,7 +227,7 @@ function trapSentences(text: string, hidden: boolean): { sentence: string; trap:
   for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
     const s = sentence.trim();
     if (!s || !(insertTrap(s) || TRAP.some((re) => re.test(s)))) continue;
-    out.push({ sentence: s, trap: { text: s.slice(0, 300), words: [...new Set([...quoted(s), ...afterWord(s)])], hidden } });
+    out.push({ sentence: s, trap: { text: s.slice(0, 300), words: [...new Set([...quoted(s), ...afterWord(s), ...codeWord(s)])], hidden } });
   }
   return out;
 }
