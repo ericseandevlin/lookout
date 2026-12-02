@@ -21,7 +21,11 @@ function publicV4(ip: string): boolean {
   if (a === 192 && b === 168) return false;
   if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT
   if (a >= 224) return false; // multicast + reserved
-  if (a === 192 && b === 0) return false;
+  // Only 192.0.0.0/24 (IETF) and 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 (documentation) are special. The rest of
+  // 192.0.0.0/16 is public: WordPress.com (192.0.78.x) and WordPress VIP (192.0.66.x) host careers pages there (#1970).
+  const c = Number(ip.split(".")[2]);
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+  if ((a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113)) return false;
   if (a === 198 && (b === 18 || b === 19)) return false;
   return true;
 }
