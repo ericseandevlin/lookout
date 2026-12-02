@@ -151,9 +151,62 @@ const hiddenTag = (attrs: string): "hidden" | "white" | null => {
 // Words in a background shorthand that are not a color.
 const NOT_A_COLOR = /^(?:none|transparent|inherit|initial|unset|revert|currentcolor|white|no-repeat|repeat(?:-[xy])?|space|round|center|top|bottom|left|right|cover|contain|fixed|scroll|local|auto|(?:padding|border|content)-box|!important|\/|-?[\d.]+(?:px|%|em|rem)?)$/i;
 
+// Near-white named colors, so "background:snow" reads as light (#1976). Names not listed count as dark.
+const LIGHT_NAMES: Record<string, string> = {
+  snow: "#fffafa", ivory: "#fffff0", ghostwhite: "#f8f8ff", whitesmoke: "#f5f5f5", seashell: "#fff5ee",
+  floralwhite: "#fffaf0", mintcream: "#f5fffa", azure: "#f0ffff", aliceblue: "#f0f8ff", honeydew: "#f0fff0",
+  linen: "#faf0e6", oldlace: "#fdf5e6", lavenderblush: "#fff0f5", beige: "#f5f5dc", cornsilk: "#fff8dc",
+  lightyellow: "#ffffe0", lightcyan: "#e0ffff", gainsboro: "#dcdcdc", lightgray: "#d3d3d3", lightgrey: "#d3d3d3",
+  lemonchiffon: "#fffacd", papayawhip: "#ffefd5", mistyrose: "#ffe4e1", antiquewhite: "#faebd7", blanchedalmond: "#ffebcd",
+};
+
+/** sRGB channels 0-255 and alpha 0-1 of a hex, rgb(), hsl() or listed named color; null when it can't read it. */
+function parseColor(t: string): [number, number, number, number] | null {
+  const name = LIGHT_NAMES[t];
+  if (name) t = name;
+  const hex = t.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/)?.[1];
+  if (hex) {
+    const d = hex.length <= 4 ? [...hex].map((c) => c + c) : hex.match(/../g)!;
+    const [r, g, b, a = "ff"] = d;
+    return [parseInt(r, 16), parseInt(g, 16), parseInt(b, 16), parseInt(a, 16) / 255];
+  }
+  const fn = t.match(/^(rgba?|hsla?)\(([^)]*)\)$/);
+  if (!fn) return null;
+  const parts = fn[2].split(/[\s,/]+/).filter(Boolean);
+  if (parts.length < 3) return null;
+  const num = (p: string, scale: number) => (p.endsWith("%") ? (parseFloat(p) / 100) * scale : parseFloat(p));
+  const alpha = parts[3] === undefined ? 1 : num(parts[3], 1);
+  if (fn[1].startsWith("rgb")) {
+    const [r, g, b] = parts.slice(0, 3).map((p) => num(p, 255));
+    return [r, g, b, alpha].some(Number.isNaN) ? null : [r, g, b, alpha];
+  }
+  const h = parseFloat(parts[0]);
+  const s = parseFloat(parts[1]) / 100;
+  const l = parseFloat(parts[2]) / 100;
+  if ([h, s, l, alpha].some(Number.isNaN)) return null;
+  const k = (n: number) => (n + h / 30) % 12;
+  const f = (n: number) => 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
+  return [f(0), f(8), f(4), alpha];
+}
+
 /**
- * What a style says about the background: "dark" for a color other than white or transparent, or an image; "light" for
- * white or transparent; null when it sets none. Colors it can't read ("var(--brand)", "navy") count as dark.
+ * Whether white text on this background is too faint to read: its WCAG contrast with white is under 1.6 (relative
+ * luminance above 0.6), so #fefefe, snow and #eee hide it while #999 and navy show it (#1976). A see-through color is
+ * mixed over a white page. Null when the color can't be read.
+ */
+function tooLightForWhite(t: string): boolean | null {
+  const c = parseColor(t);
+  if (!c) return null;
+  const [r, g, b] = c.slice(0, 3).map((v) => {
+    const s = (Math.min(255, Math.max(0, v)) * c[3] + 255 * (1 - Math.min(1, Math.max(0, c[3])))) / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6;
+}
+
+/**
+ * What a style says about the background: "dark" for a color white text shows on, or an image; "light" for white,
+ * near-white (#1976) or transparent; null when it sets none. Colors it can't read ("var(--brand)", "navy") count as dark.
  */
 function backgroundOf(value: string): "dark" | "light" | null {
   const vals = value
@@ -168,6 +221,7 @@ function backgroundOf(value: string): "dark" | "light" | null {
       if (NOT_A_COLOR.test(t) || WHITE.test(t) || /^#(?:f{3}|f{6})$/.test(t)) continue;
       // A fully transparent rgba() or "rgb(0 0 0 / 0)".
       if (/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$/.test(t) || /^(?:rgba?|hsla?)\([^)]*\/\s*0(\.0*)?%?\s*\)$/.test(t)) continue;
+      if (tooLightForWhite(t)) continue;
       return "dark";
     }
   }

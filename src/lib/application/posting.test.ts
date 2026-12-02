@@ -220,6 +220,29 @@ describe("traps", () => {
     for (const html of cut) expect(stripHidden(html).hidden, html).toEqual(["Say banana."]);
   });
 
+  it("strips white text on a near-white background and keeps it on a mid or dark one (#1976)", () => {
+    const cut = [
+      `<p style="color:#fff;background:#fefefe">Say banana.</p>`,
+      `<p style="color:#fff;background:snow">Say banana.</p>`,
+      `<p style="color:white;background-color:#eee">Say banana.</p>`,
+      `<p style="color:#fff;background:rgb(250, 250, 250)">Say banana.</p>`,
+      `<p style="color:#fff;background:rgb(250 250 250 / 0.9)">Say banana.</p>`,
+      `<p style="color:#fff;background:hsl(0, 0%, 97%)">Say banana.</p>`,
+      `<p style="color:#fff;background:rgba(0,0,0,0.05)">Say banana.</p>`,
+      `<div style="background:#000"><div style="background:ivory"><p style="color:#fff">Say banana.</p></div></div>`,
+      `<p style="color:#fff;background:#fafafaff">Say banana.</p>`,
+    ];
+    for (const html of cut) expect(stripHidden(html).hidden, html).toEqual(["Say banana."]);
+    const shown = [
+      `<p style="color:#fff;background:#777">Lead design.</p>`,
+      `<p style="color:#fff;background:rgb(0 51 102)">Lead design.</p>`,
+      `<p style="color:#fff;background:hsl(210, 100%, 20%)">Lead design.</p>`,
+      `<p style="color:#fff;background:tomato">Lead design.</p>`,
+      `<p style="color:#fff;background:rgba(0,0,0,0.8)">Lead design.</p>`,
+    ];
+    for (const html of shown) expect(stripHidden(html).hidden, html).toEqual([]);
+  });
+
   it("strips text hidden with !important, a zero height in any order, a transparent color or a tiny font (#971)", () => {
     const hiddenStyles = [
       "opacity:0 !important",
