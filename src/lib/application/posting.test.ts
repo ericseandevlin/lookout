@@ -243,6 +243,26 @@ describe("traps", () => {
     for (const html of shown) expect(stripHidden(html).hidden, html).toEqual([]);
   });
 
+  it("keeps white text on a dark background set by a CSS class or id in a <style> block (#1977)", () => {
+    const shown = [
+      `<style>.band{background:#111}</style><section class="band"><p style="color:#fff">Salary</p></section>`,
+      `<style>.wrap .band { background-color: navy; }</style><div class="wrap"><div class="row band"><span style="color:white">Salary</span></div></div>`,
+      `<style>/* hero */ #hero{background:url(/x.jpg) center}</style><div id="hero"><h2 style="color:#ffffff">Salary</h2></div>`,
+      `<style>@media (min-width:600px){.a,.dark{background:#000}}</style><p class="dark" style="color:#fff">Salary</p>`,
+      `<style>.light{background:#fff}.dark{background:#000}</style><div class=dark><p class="light dark" style="color:#fff">Salary</p></div>`,
+    ];
+    for (const html of shown) expect(stripHidden(html).hidden, html).toEqual([]);
+    const cut = [
+      `<style>.band{background:#fff}</style><section class="band"><p style="color:#fff">Say banana.</p></section>`,
+      `<style>.band{background:#111}</style><section class="other"><p style="color:#fff">Say banana.</p></section>`,
+      `<style>.band:hover{background:#111}</style><section class="band"><p style="color:#fff">Say banana.</p></section>`,
+      `<style>.band{background:#111}</style><section class="band"><p style="color:#fff;display:none">Say banana.</p></section>`,
+      `<style>.band{background:#111}</style><section class="band"></section><p style="color:#fff">Say banana.</p>`,
+      `<style>.band{background:#111}.card{background:transparent}</style><div class="band"><div class="card"><p style="color:#fff">Say banana.</p></div></div>`,
+    ];
+    for (const html of cut) expect(stripHidden(html).hidden, html).toEqual(["Say banana."]);
+  });
+
   it("strips text hidden with !important, a zero height in any order, a transparent color or a tiny font (#971)", () => {
     const hiddenStyles = [
       "opacity:0 !important",
