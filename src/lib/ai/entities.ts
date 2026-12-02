@@ -1,3 +1,5 @@
+import { stripHidden } from "@/lib/application/posting";
+
 /** HTML entity decoding shared by the page reader and the pay reader (#742). */
 const ENTITIES: Record<string, string> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
@@ -20,9 +22,12 @@ const ENCODED_TAG = /&lt;\/?[a-z][\s\S]*?&gt;/i;
 /**
  * Strip HTML tags from text, turning block tags into newlines and decoding entities. Used by the page reader and on
  * read for stored posting text (#1311). Entity-encoded HTML is decoded first, so its tags are stripped too.
+ * Elements a person can't see go with their text: a JSON-LD description or a stored one holds the same hidden spans as
+ * the page, and the page's copy was the only one stripped, so a planted line still reached the drafts (#1968).
  */
 export function stripHtml(s: string): string {
   if (ENCODED_TAG.test(s)) s = decodeEntities(s);
+  if (s.includes("<")) s = stripHidden(s).html;
   return decodeEntities(
     s
       .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ")
