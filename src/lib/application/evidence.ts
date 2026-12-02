@@ -114,13 +114,16 @@ export type Support = { line: string; from: "notes" | "resume" };
 /**
  * The keyword with its last word in the other number: "cost estimates" for "cost estimate" and back (#1662). Only a
  * keyword of two words or more, so a tool's name stays exact ("Spring" is not "Colorado Springs", "React" is not
- * "reacts"), and only a plain last word of 5 letters or more, so "analysis" and "business" are left as they are.
+ * "reacts"), and only a plain lowercase last word of 5 letters or more, so "analysis", "business" and "Microsoft Teams" are left as they are.
  */
 export function otherNumber(term: string): string | null {
   const m = /^(.*\s)([A-Za-z]{5,})$/.exec(term.trim());
-  if (!m || /[A-Z]/.test(m[2].slice(1)) || /(ss|is|us)$/i.test(m[2])) return null;
+  // A capital starts a name: "Microsoft Teams" is not "the Microsoft team" (#1988).
+  if (!m || /[A-Z]/.test(m[2]) || /(ss|is|us)$/i.test(m[2])) return null;
   const [, head, w] = m;
   if (/ies$/i.test(w)) return `${head}${w.slice(0, -3)}y`;
+  // "processes", "pitches", "boxes" drop the "es" (#1988).
+  if (/(?:ss|ch|sh|x|z)es$/i.test(w)) return `${head}${w.slice(0, -2)}`;
   if (/s$/i.test(w)) return `${head}${w.slice(0, -1)}`;
   if (/[^aeiou]y$/i.test(w)) return `${head}${w.slice(0, -1)}ies`;
   return `${head}${w}s`;

@@ -293,4 +293,14 @@ describe("one or many of the same thing backs a keyword (#1662)", () => {
     expect(namesKeyword("Built a process model", "processing models")).toBe(false);
     expect(namesKeyword("Ran construction administration on a pump station", "construction cost estimates")).toBe(false);
   });
+
+  it("keeps a capitalized name exact and drops 'es' after ss, ch, sh and x (#1988)", () => {
+    expect(otherNumber("Microsoft Teams")).toBeNull();
+    expect(supportFor("Microsoft Teams", undefined, "## Experience\n### Buyer, Acme\n- Partnered with the Microsoft team on a 2,000-seat licensing renewal", [])).toBeNull();
+    expect(otherNumber("business processes")).toBe("business process");
+    expect(otherNumber("sales pitches")).toBe("sales pitch");
+    expect(otherNumber("search boxes")).toBe("search box");
+    expect(namesKeyword("Redesigned the business process for vendor onboarding", "business processes")).toBe(true);
+    expect(otherNumber("data pipelines")).toBe("data pipeline");
+  });
 });
