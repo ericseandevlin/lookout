@@ -9,13 +9,15 @@ import { emptyTally } from "./report";
 import { applyRules } from "./rules";
 import { kindOf } from "@/lib/kinds";
 import { samConfigured } from "@/lib/sources";
-import { keepRfps, rfpText, SAM_URL, samQueries, SamResponse, setAsideCodes, statesIn, type RfpItem } from "@/lib/samGov";
+import { filterRfps, interleave, keepRfps, rfpFingerprint, rfpText, SAM_URL, samQueries, SamResponse, setAsideCodes, statesIn, type RfpItem } from "@/lib/samGov";
+import { CITY_RECORD_URL, CityRecordResponse, cityRecordQuery, toCityRecordItem, wantsCityRecord } from "@/lib/cityRecord";
 import { loadContext, makeReport, profileBlock, type Context } from "./discover";
 import { ensureSearchProfile } from "./searchProfile";
 
 /**
- * RFP discovery (#272): SAM.gov first. The API gives structured notices, so there is no web search
- * or page reading: fetch, filter, score in batches, save to the search's board.
+ * RFP discovery (#272): SAM.gov, plus NYC City Record when the geo answer names New York. Both give
+ * structured notices, so there is no web search or page reading: fetch, filter, score in batches, save
+ * to the search's board.
  */
 
 const BATCH = 6;
@@ -29,6 +31,12 @@ async function fetchSam(params: URLSearchParams) {
   // Never log the URL: it carries the key.
   if (!res.ok) throw new Error(`SAM.gov answered ${res.status}`);
   return SamResponse.parse(await res.json()).opportunitiesData;
+}
+
+async function fetchCityRecord() {
+  const res = await fetch(`${CITY_RECORD_URL}?${cityRecordQuery()}`, { signal: AbortSignal.timeout(20_000), headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(`NYC City Record answered ${res.status}`);
+  return CityRecordResponse.parse(await res.json());
 }
 
 const RfpScore = z.object({
@@ -102,14 +110,14 @@ async function saveRfps(ctx: Context, scored: Awaited<ReturnType<typeof scoreRfp
       .insert(schema.opportunities)
       .values({
         type: "rfp",
-        company: (item.agency || "Federal agency").slice(0, 200),
+        company: (item.agency || (item.source === "sam.gov" ? "Federal agency" : "City of New York")).slice(0, 200),
         title: item.title.slice(0, 300),
         location: item.place.slice(0, 200),
         postedAt: item.posted,
         sourceUrl: item.url,
         description: rfpText(item).slice(0, 2000),
-        attributes: { due: item.due ?? "", setAside: item.setAside, ...(item.value && { value: item.value }), naics: item.naics, noticeId: item.noticeId, source: "sam.gov" },
-        fingerprint: `sam:${item.noticeId}`,
+        attributes: { due: item.due ?? "", setAside: item.setAside, ...(item.value && { value: item.value }), naics: item.naics, noticeId: item.noticeId, source: item.source },
+        fingerprint: rfpFingerprint(item),
       })
       .onConflictDoUpdate({ target: schema.opportunities.fingerprint, set: { sourceUrl: item.url } })
       .returning();
@@ -124,7 +132,7 @@ async function saveRfps(ctx: Context, scored: Awaited<ReturnType<typeof scoreRfp
   return t;
 }
 
-/** Notice IDs already on this search's board, so the same notice isn't scored twice. */
+/** Notice IDs already on this search's board, so the same notice isn't scored twice. City Record IDs keep their "nycr:" prefix. */
 async function knownNotices(searchId: string) {
   const rows = await db
     .select({ fp: schema.opportunities.fingerprint })
@@ -145,21 +153,28 @@ export async function discoverRfp(searchId: string, userId: string, trigger: "sc
     const ctx = await loadContext(searchId);
     ctx.searchProfile = (await ensureSearchProfile(searchId, usage)).profile;
     const queries = samQueries(ctx.answers);
-    await progress(run.id, 15, "Searching SAM.gov for open solicitations");
-    // One failed query is skipped; when every query fails, SAM.gov is down or the key is bad, and the run fails
-    // instead of reading as "no new solicitations" (#1359).
-    const results = await Promise.allSettled(queries.map((q) => fetchSam(q)));
-    for (const r of results) if (r.status === "rejected") console.error("[rfp] SAM.gov", r.reason instanceof Error ? r.reason.message : r.reason);
-    if (results.length && results.every((r) => r.status === "rejected")) throw new Error("Lookout couldn't reach SAM.gov just now. It will try again later.");
-    const raw = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+    const city = wantsCityRecord(ctx.answers.geo);
+    await progress(run.id, 15, city ? "Searching SAM.gov and NYC City Record for open solicitations" : "Searching SAM.gov for open solicitations");
+    // One failed query is skipped; when every query fails (SAM.gov down or a bad key, and City Record down too
+    // when it's read), the run fails instead of reading as "no new solicitations" (#1359).
+    const [samResults, cityResults] = await Promise.all([Promise.allSettled(queries.map((q) => fetchSam(q))), Promise.allSettled(city ? [fetchCityRecord()] : [])]);
+    for (const r of samResults) if (r.status === "rejected") console.error("[rfp] SAM.gov", r.reason instanceof Error ? r.reason.message : r.reason);
+    for (const r of cityResults) if (r.status === "rejected") console.error("[rfp] City Record", r.reason instanceof Error ? r.reason.message : r.reason);
+    const all = [...samResults, ...cityResults];
+    if (all.length && all.every((r) => r.status === "rejected")) throw new Error(`Lookout couldn't reach ${city ? "SAM.gov or NYC City Record" : "SAM.gov"} just now. It will try again later.`);
+    const raw = samResults.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+    const cityRaw = cityResults.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
     // Notices outside the geographies the geo answer names are dropped before scoring (#272); "nationwide" or "remote" filters nothing.
-    const items = keepRfps(raw, { today: today(), known: await knownNotices(searchId), setAsides: setAsideCodes(ctx.answers.certs), states: statesIn(ctx.answers.geo) }).slice(0, MAX_SCORED);
+    // Sources take turns for the scoring slots, so a busy SAM.gov day still leaves room for City Record.
+    const opts = { today: today(), known: await knownNotices(searchId), setAsides: setAsideCodes(ctx.answers.certs), states: statesIn(ctx.answers.geo) };
+    const items = interleave([keepRfps(raw, opts), filterRfps(cityRaw.map(toCityRecordItem), opts)], MAX_SCORED);
     await progress(run.id, 40, `Found ${items.length} open ${items.length === 1 ? "notice" : "notices"} you can bid on. Scoring them`);
     const scored = await scoreRfps(ctx, items, usage);
     await progress(run.id, 95, "Saving new finds");
     const tally = await saveRfps(ctx, scored);
     await progress(run.id, 100, tally.added ? `Added ${tally.added} new ${tally.added === 1 ? "solicitation" : "solicitations"}` : "No new solicitations this time");
-    const report = makeReport(ctx, { queries: queries.map((q) => `SAM.gov ${q.get("ncode") ? `NAICS ${q.get("ncode")}` : "all NAICS"}`), results: raw.length, picked: items.length, read: items.length, tally });
+    const searched = [...queries.map((q) => `SAM.gov ${q.get("ncode") ? `NAICS ${q.get("ncode")}` : "all NAICS"}`), ...(city ? ["NYC City Record open solicitations"] : [])];
+    const report = makeReport(ctx, { queries: searched, results: raw.length + cityRaw.length, picked: items.length, read: items.length, tally });
     await finishRun(run.id, usage, { found: tally.postings, added: tally.added, report });
     return { found: tally.postings, added: tally.added, runId: run.id };
   } catch (e) {

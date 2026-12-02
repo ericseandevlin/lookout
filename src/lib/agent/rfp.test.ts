@@ -43,7 +43,22 @@ const notice = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 let sam: (url: URL) => Response;
-const fetchMock = vi.fn(async (input: string | URL | Request) => sam(new URL(String(input))));
+let cityRecord: (url: URL) => Response;
+const fetchMock = vi.fn(async (input: string | URL | Request) => {
+  const url = new URL(String(input));
+  return url.hostname === "data.cityofnewyork.us" ? cityRecord(url) : sam(url);
+});
+/** One NYC City Record row, open and due in two weeks. */
+const cityRow = (id: string, over: Record<string, unknown> = {}) => ({
+  request_id: id,
+  short_title: `Website Redesign ${id}`,
+  agency_name: "Design and Construction",
+  start_date: `${ymd(-2)}T00:00:00.000`,
+  due_date: `${ymd(14)}T15:00:00.000`,
+  selection_method_description: "Competitive Sealed Proposals",
+  category_description: "Services (other than human services)",
+  ...over,
+});
 let userId: string;
 let searchId: string;
 
@@ -59,6 +74,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("SAM_API_KEY", "k".repeat(40));
   sam = () => Response.json({ totalRecords: 2, opportunitiesData: [notice("n1"), notice("n2")] });
+  cityRecord = () => Response.json([cityRow("c1")]);
   await db.delete(schema.runs);
   await db.delete(schema.opportunities);
   await db.delete(schema.users);
@@ -131,6 +147,7 @@ describe("discoverRfp (#272)", () => {
 
   it("drops notices outside the states the geo answer names (#272)", async () => {
     await db.update(schema.searches).set({ answers: { naics: "561920", geo: "New York and New Jersey only" } }).where(eq(schema.searches.id, searchId));
+    cityRecord = () => Response.json([]);
     sam = () =>
       Response.json({ opportunitiesData: [notice("n1"), notice("n2", { placeOfPerformance: { city: { name: "San Diego" }, state: { code: "CA" } } }), notice("n3", { placeOfPerformance: null })] });
     const out = await discoverRfp(searchId, userId, "manual");
@@ -141,6 +158,43 @@ describe("discoverRfp (#272)", () => {
     expect(user).toContain("Event Production n3");
     expect(user).not.toContain("Event Production n2");
     expect((await board()).map((r) => r.opportunities.fingerprint).sort()).toEqual(["sam:n1", "sam:n3"]);
+  });
+
+  it("reads NYC City Record too when the geo answer names New York (#272)", async () => {
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "NYC" } }).where(eq(schema.searches.id, searchId));
+    const out = await discoverRfp(searchId, userId, "manual");
+    expect(out).toMatchObject({ found: 3, added: 3 });
+    const rows = await board();
+    expect(rows.map((r) => r.opportunities.fingerprint).sort()).toEqual(["nycr:c1", "sam:n1", "sam:n2"]);
+    const city = rows.find((r) => r.opportunities.fingerprint === "nycr:c1")!;
+    expect(city.opportunities).toMatchObject({ company: "Design and Construction", sourceUrl: "https://a856-cityrecord.nyc.gov/RequestDetail/c1", location: "New York, NY" });
+    expect(city.opportunities.attributes).toMatchObject({ due: ymd(14), source: "nyc-city-record" });
+    // City Record gets no key.
+    const cityUrl = fetchMock.mock.calls.map((c) => new URL(String(c[0]))).find((u) => u.hostname === "data.cityofnewyork.us")!;
+    expect(cityUrl.searchParams.get("api_key")).toBeNull();
+
+    // A second run doesn't score the City Record notice again.
+    completeJSON.mockClear();
+    cityRecord = () => Response.json([cityRow("c1"), cityRow("c2")]);
+    expect(await discoverRfp(searchId, userId, "manual")).toMatchObject({ found: 1, added: 1 });
+    expect(completeJSON.mock.calls[0][0].user).not.toContain("Website Redesign c1");
+  });
+
+  it("doesn't read City Record when the geo answer is elsewhere", async () => {
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "California" } }).where(eq(schema.searches.id, searchId));
+    sam = () => Response.json({ opportunitiesData: [] });
+    await discoverRfp(searchId, userId, "manual");
+    expect(fetchMock.mock.calls.every((c) => new URL(String(c[0])).hostname === "api.sam.gov")).toBe(true);
+  });
+
+  it("keeps going with City Record when SAM.gov fails, and fails only when both do", async () => {
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "New York" } }).where(eq(schema.searches.id, searchId));
+    sam = () => new Response("forbidden", { status: 403 });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await discoverRfp(searchId, userId, "manual")).toMatchObject({ added: 1 });
+    cityRecord = () => new Response("down", { status: 500 });
+    await expect(discoverRfp(searchId, userId, "manual")).rejects.toThrow("couldn't reach SAM.gov or NYC City Record");
+    err.mockRestore();
   });
 
   it("leaves out dealbreakers", async () => {
