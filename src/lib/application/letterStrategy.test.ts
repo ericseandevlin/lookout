@@ -33,6 +33,12 @@ describe("cover letter strategies (#738)", () => {
     expect(fittingStory([story("education")], "We help students and teachers. Machine learning powers it.")?.id).toBe("s1");
   });
 
+  it("counts 'health care' and 'medical care' as the company's work, not a benefit (#1985)", () => {
+    expect(fittingStory([story("health")], "We are a health care company. Our app helps patients book visits.")?.id).toBe("s1");
+    expect(fittingStory([story("health")], "We deliver medical care at home to patients.")?.id).toBe("s1");
+    expect(fittingStory([story("health")], "Health care benefits and health care coverage. Dental care and vision care.")).toBeNull();
+  });
+
   it("counts healthcare and hospitals as health words (#942)", () => {
     expect(fittingStory([story("health")], "We build software for hospitals. Our healthcare platform runs in 40 states.")?.id).toBe("s1");
     expect(fittingStory([story("health")], "Healthcare benefits and healthcare insurance. Healthcare, dental and vision.")).toBeNull();
