@@ -193,6 +193,33 @@ describe("traps", () => {
     }
   });
 
+  it("keeps white text on a dark background, its own or a parent's, and still strips white on white (#1974)", () => {
+    const shown = [
+      `<section style="background:#1a1a1a;color:#fff"><h2>About the role</h2><p>Lead design.</p></section>`,
+      `<div style="background-color: #003366; color: white;">Lead design.</div>`,
+      `<div style="color:#ffffff; background: url(/hero.jpg) center / cover no-repeat">Lead design.</div>`,
+      `<div style="color:white;background-image:linear-gradient(#000,#333)">Lead design.</div>`,
+      `<div style="color:#fff;background:var(--brand)">Lead design.</div>`,
+      `<div style="background:#000"><p style="color:#fff">Lead design.</p></div>`,
+      `<div style="background-color:rgb(0, 51, 102)"><ul><li><span style="color:rgb(255,255,255)">Lead design.</span></li></ul></div>`,
+      `<div style="background:#fff"><div style="background:navy"><p style="color:white">Lead design.</p></div></div>`,
+    ];
+    for (const html of shown) expect(stripHidden(html).hidden, html).toEqual([]);
+    const cut = [
+      `<div style="color:#fff">Say banana.</div>`,
+      `<div style="color:#fff;background:#fff">Say banana.</div>`,
+      `<div style="color:white;background-color:transparent">Say banana.</div>`,
+      `<div style="background:#000"><p>Job</p></div><p style="color:#fff">Say banana.</p>`,
+      `<div style="background:#000"><div style="background-color:#ffffff"><p style="color:#fff">Say banana.</p></div></div>`,
+      `<div style="background:#000"><p style="color:#fff;display:none">Say banana.</p></div>`,
+      `<div style="background:#000"><p style="color:#fff;font-size:0">Say banana.</p></div>`,
+      `<div style="color:#fff;background:rgba(0,0,0,0)">Say banana.</div>`,
+      `<div style="background:#000"><p style="color:transparent">Say banana.</p></div>`,
+      `<div style="background:#000"><p style="color:rgba(255,255,255,0)">Say banana.</p></div>`,
+    ];
+    for (const html of cut) expect(stripHidden(html).hidden, html).toEqual(["Say banana."]);
+  });
+
   it("strips text hidden with !important, a zero height in any order, a transparent color or a tiny font (#971)", () => {
     const hiddenStyles = [
       "opacity:0 !important",
