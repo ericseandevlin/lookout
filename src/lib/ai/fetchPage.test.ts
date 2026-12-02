@@ -9,6 +9,10 @@ describe("isPublicIp", () => {
   );
   it.each(["8.8.8.8", "104.21.27.138", "2606:4700::1"])("allows %s", (ip) => expect(isPublicIp(ip)).toBe(true));
 
+  // #1970: only 192.0.0.0/24 and 192.0.2.0/24 are special; WordPress.com and WordPress VIP sit elsewhere in 192.0.0.0/16.
+  it.each(["192.0.78.9", "192.0.78.17", "192.0.66.32", "::ffff:192.0.78.9", "::ffff:c000:4e09"])("allows %s (#1970)", (ip) => expect(isPublicIp(ip)).toBe(true));
+  it.each(["192.0.0.8", "192.0.2.1", "198.51.100.7", "203.0.113.9", "::ffff:192.0.2.1"])("blocks %s (#1970)", (ip) => expect(isPublicIp(ip)).toBe(false));
+
   // #207: IPv4 inside IPv6, in the forms the URL parser and DNS can hand over.
   it.each(["::ffff:7f00:1", "::FFFF:7F00:1", "::ffff:ac11:1", "0:0:0:0:0:ffff:7f00:1", "::ffff:0:0", "::127.0.0.1", "::7f00:1", "64:ff9b::7f00:1", "64:ff9b::a00:1", "64:ff9b:1::808:808", "2002:7f00:1::", "2002:a9fe:a9fe::1", "2001:db8::1", "2001:0:1::1", "fe80::1%eth0", "FD12::1", "ff02::1", "not-an-ip", "1::2::3"])(
     "blocks %s",
