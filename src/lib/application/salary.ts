@@ -357,14 +357,35 @@ function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; 
     const note = `Their range (${theirs}) is not in US dollars, so Lookout left this blank. It doesn't convert currencies or compare your floor with it.`;
     return { amount: null, note, question: `${note} What do you want to ask for, in ${i.currency.toUpperCase()}?` };
   }
-  const range = `${usd(lo)} – ${usd(hi)}${i.basis === "total" ? " total cash including bonus" : ""}`;
-  if (floor && floor > hi) {
+  // A starting pay with no top ("$150,000+") has no max to cap the ask at; a lone top ("up to $180,000") is the cap (#2026).
+  const startOnly = i.min != null && i.max == null;
+  const shown = startOnly ? `${usd(lo)}+` : i.min == null ? `up to ${usd(hi)}` : `${usd(lo)} – ${usd(hi)}`;
+  const range = `${shown}${i.basis === "total" ? " total cash including bonus" : ""}`;
+  if (floor && floor > hi && !startOnly) {
     const note = `Your floor (${usd(floor)}) is above their posted max (${range}), so Lookout left this blank. This role may not meet your minimum.`;
     return { amount: null, note, question: `${note} Decide whether to apply and what to ask.` };
   }
   if (i.basis === "total" && i.asksBase) {
     const note = `Their range (${range}) is total cash, but this question asks for base. Base is lower than total cash and the posting doesn't give the split, so Lookout left this blank instead of answering with a total-cash number.`;
     return { amount: null, note, question: `${note} What base salary do you want to ask for?` };
+  }
+  const unsure = !i.basis && i.asksBase;
+  if (startOnly) {
+    // Their number is where the pay starts, not the ask: the person's target, else their floor, never below it.
+    const mine = target ?? floor;
+    const amount = Math.max(lo, mine ?? lo);
+    const lines = [
+      `How Lookout picked ${usd(amount)} (their pay starts at ${range}, with no top posted)`,
+      mine && mine > lo
+        ? `• Your ${target ? "target" : "floor"} (${usd(mine)}). Their pay goes above ${usd(lo)}, so you ask for your number.`
+        : `• Their starting pay. ${mine ? `Your ${target ? "target" : "floor"} (${usd(mine)}) is below it, and` : "You gave no target, and"} asking less than they start at leaves money on the table.`,
+      unsure && `• The posting doesn't say whether this pay is base or total cash. Check before you send it as base.`,
+    ].filter(Boolean);
+    return {
+      amount: usd(amount),
+      note: lines.join("\n"),
+      ...(unsure ? { question: `The posting doesn't say whether its pay is base or total cash. Check before you send ${usd(amount)} as base.` } : {}),
+    };
   }
   // Rounding to $5k can step outside a narrow range ($101k-$102k rounds to $100k), so pull it back in (#507).
   const topQuarter = Math.min(hi, Math.max(lo, round5k(lo + 0.75 * (hi - lo))));
