@@ -67,10 +67,14 @@ const qualifier = (q: string) =>
 // "(digits only)", "(MM/DD/YYYY)", "(approximate)", "(mobile preferred)" (#2036). Matched on the cleaned text, so
 // "MM/DD/YYYY" is "mm dd yyyy". A place, "(United States)" or "(US roles)", is none of these and stays a qualifier.
 const DATE_PART = "(?:mm|dd|yy|yyyy|month|day|year)";
+const CODE = "(?:country|area|dialing|dial|city|region|zip|postal)";
+const FORMAT = String.raw`(?:(?:${CODE}(?: (?:and|or) ${CODE})? )?codes?|dash(?:es)?|hyphens?|spaces?|ext|extensions?|prefix|plus(?: sign)?|leading zeros?|punctuation|symbols?|special characters?|commas?|decimals?|cents|dollar signs?|currency(?: symbols?)?|parenthes[ie]s|dots?|periods?|slashes?|units?)`;
 const HINT = new RegExp(
   [
     String.raw`^(?:e g|eg|i e|ex|example|examples|for example|such as)\b`,
-    String.raw`^(?:include|includes|including|with|without|no)\b`,
+    // Only typing words after include/with/without/no: "(without sponsorship)" or "(with a visa)" is a different
+    // question, and "(with React)" a different skill (#2042).
+    String.raw`^(?:include|includes|including|with|without|no)(?: (?:the|a|an|any|your))? ${FORMAT}(?: (?:and|or) ${FORMAT})*$`,
     String.raw`^(?:\d+ )?(?:digits?|numbers?|numerals?|characters?|letters?)(?: only)?$`,
     String.raw`\b(?:digits?|numbers?|numerals?|characters?|letters?) only$`,
     `^${DATE_PART}(?: ${DATE_PART})+$`,

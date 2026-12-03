@@ -403,6 +403,20 @@ describe("a hint in parentheses is the same question (#2036)", () => {
     expect(match(upsert([], "Will you require visa sponsorship? (US roles)", "No"), "Will you require visa sponsorship? (UK roles)")).toBeNull();
     expect(match(upsert([], "Phone (mobile)", "555"), "Phone (home)")).toBeNull();
   });
+
+  it("keeps a sponsorship or visa qualifier apart (#2042)", () => {
+    const auth = upsert([], "Are you authorized to work in the US?", "Yes");
+    for (const q of [
+      "Are you authorized to work in the US (without sponsorship)?",
+      "Are you authorized to work in the US (with sponsorship)?",
+      "Are you authorized to work in the US (without a visa)?",
+      "Are you authorized to work in the US (no sponsorship required)?",
+    ])
+      expect(match(auth, q), q).toBeNull();
+    expect(match(upsert([], "Phone", "555"), "Phone (with country and area code)")).toBe("555");
+    expect(match(upsert([], "Phone", "555"), "Phone (without dashes or spaces)")).toBe("555");
+    expect(match(upsert([], "Phone", "555"), "Phone (include the country code)")).toBe("555");
+  });
 });
 
 describe("one question asked for two places (#1941)", () => {
