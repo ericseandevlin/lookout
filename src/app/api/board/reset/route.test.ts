@@ -104,6 +104,14 @@ describe("POST /api/board/reset (#8)", () => {
     expect(await row(rfp)).toMatchObject({ stage: "Reviewing", pinned: false, archived: false, notes: "", seenAt: null });
   });
 
+  it("clears the link check's close, so a find closed later by the person is not read as a repost (#2100)", async () => {
+    const s = await search(alice);
+    const id = await find(s, "job", "Closed");
+    await db.update(schema.userOpportunities).set({ closedFrom: "Not applied" }).where(eq(schema.userOpportunities.opportunityId, id));
+    expect((await reset()).status).toBe(200);
+    expect(await row(id)).toMatchObject({ stage: "Not applied", closedFrom: null });
+  });
+
   it("resets only the active search, not the person's other searches", async () => {
     const jobs = await search(alice, "job");
     const rfps = await search(alice, "rfp");

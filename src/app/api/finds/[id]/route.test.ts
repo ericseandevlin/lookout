@@ -124,6 +124,21 @@ describe("PATCH /api/finds/[id] (#410)", () => {
     expect((await row(s.id, o.id)).archived).toBe(false);
   });
 
+  it("forgets the link check's close once the person moves the find, so their own close is not a repost (#2100)", async () => {
+    const s = await search(alice);
+    const o = await opp();
+    await place(alice, s.id, o.id, { stage: "Closed", archived: true, closedFrom: "Not applied" });
+    // Notes alone, or picking Closed again, keep Lookout's close: a repost can still bring the find back.
+    await patch(o.id, { notes: "Checked the site" });
+    expect((await row(s.id, o.id)).closedFrom).toBe("Not applied");
+    await patch(o.id, { stage: "Closed" });
+    expect((await row(s.id, o.id)).closedFrom).toBe("Not applied");
+    await patch(o.id, { stage: "Not applied" });
+    expect((await row(s.id, o.id)).closedFrom).toBeNull();
+    await patch(o.id, { stage: "Closed" });
+    expect(await row(s.id, o.id)).toMatchObject({ stage: "Closed", archived: true, closedFrom: null });
+  });
+
   it("records Not a fit with a time, and null clears it", async () => {
     const s = await search(alice);
     const o = await opp();
