@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, hiddenByFloor, jobPageUrl, legacyFingerprint, listPage, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, fingerprint, hiddenByFloor, jobPageUrl, legacyFingerprint, looseModeFingerprint, listPage, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -200,6 +200,20 @@ describe("dedupe keys", () => {
     expect(placedTitleFingerprint("The Home Depot", "VP of Design", "NYC")).toBe(fingerprint("The Home Depot", "VP of Design", "NYC"));
     // The keys before it are frozen too.
     for (const old of [withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint]) expect(old("Acme", "Designer - Paris", "Paris")).not.toBe(fingerprint("Acme", "Designer - Paris", "Paris"));
+  });
+  it("keeps a team or a kind of work beside a work mode in the title (#2056)", () => {
+    const k = (t: string, l = "Remote") => fingerprint("Acme", t, l);
+    expect(k("Senior Product Designer, Growth - Remote")).not.toBe(k("Senior Product Designer, Payments - Remote"));
+    expect(k("Senior Product Designer, Growth - Remote")).toBe(k("Senior Product Designer, Growth"));
+    expect(k("Product Designer - Growth - Remote")).not.toBe(k("Product Designer"));
+    expect(k("Software Engineer - Remote Sensing", "Denver, CO")).not.toBe(k("Software Engineer", "Denver, CO"));
+    expect(k("Product Designer, Hybrid Cloud", "Armonk, NY")).not.toBe(k("Product Designer", "Armonk, NY"));
+    // A place or a word about the mode still goes with it.
+    for (const t of ["Product Designer - Remote US", "Product Designer - US Remote", "Product Designer - EMEA Remote", "Product Designer - Remote First", "Product Designer - Fully Remote", "Product Designer - Remote, Canada", "Product Designer - New York Remote"])
+      expect(k(t), t).toBe(k("Product Designer"));
+    // Stored under the key from before, a posting is still found by it.
+    expect(looseModeFingerprint("Acme", "Senior Product Designer, Growth - Remote", "Remote")).toBe(k("Senior Product Designer"));
+    expect(looseModeFingerprint("Acme", "Senior Product Designer - Remote", "Remote")).toBe(k("Senior Product Designer - Remote"));
   });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));

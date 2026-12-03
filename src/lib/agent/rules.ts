@@ -164,15 +164,25 @@ const spellCity = (l: string) =>
 // New York on a job board. After a spaced dash, an en or em dash, a bar or a comma, a rest that is the posting's own city
 // (its first part, so "- New York, NY" counts) or a work mode ("Remote", "Hybrid", "Remote US") goes from the title. Any
 // other rest stays: "Designer, Payments" and "Designer - Growth" are other jobs. "Front-End Designer" has no spaced dash.
-const WORK_MODE = /^(?:(?:fully|100) )?(?:remote|hybrid|onsite|on site|in office)(?: [a-z]{2,})?$|^[a-z]{2,} (?:remote|hybrid)$/;
+// The rule as first written took any word beside a mode, so "Designer, Growth - Remote" ("growth remote") lost its team and
+// keyed as "Designer", like "Designer, Payments - Remote" (#2056). Kept only for the frozen key below.
+const LOOSE_WORK_MODE = /^(?:(?:fully|100) )?(?:remote|hybrid|onsite|on site|in office)(?: [a-z]{2,})?$|^[a-z]{2,} (?:remote|hybrid)$/;
+// Now the word beside a mode must be a place ("Remote US", "EMEA Remote") or say more about the mode ("Remote First").
+// "Remote Sensing" and "Hybrid Cloud" are work, not a mode.
+const MODE_WORD = /^(?:first|friendly|only|ok|optional|eligible|available|possible|eu|emea|apac|latam|europe|americas|north america|global|worldwide|anywhere)$/;
+const workMode = (rest: string) => {
+  const m = /^(?:(?:fully|100) )?(?:remote|hybrid|onsite|on site|in office)(?: (.+))?$/.exec(rest) ?? /^(.+) (?:remote|hybrid)$/.exec(rest);
+  return !!m && (!m[1] || MODE_WORD.test(m[1]) || known(m[1]));
+};
 const TITLE_SPLIT = /\s+-\s+|\s*[–—|]\s*|\s*,\s*/g;
-const placelessTitle = (title: string, city: string) => {
+const placelessTitle = (title: string, city: string, loose = false) => {
   for (const m of title.matchAll(TITLE_SPLIT)) {
     const head = title.slice(0, m.index).trim();
     const rest = title.slice(m.index + m[0].length);
     if (!normPart(true)(head)) continue;
     const place = spellCity(normPart(true)(rest.split(",")[0]));
-    if ((city && place === city) || WORK_MODE.test(normPart(true)(rest))) return head;
+    const mode = normPart(true)(rest);
+    if ((city && place === city) || (loose ? LOOSE_WORK_MODE.test(mode) : workMode(mode))) return head;
   }
   return title;
 };
@@ -185,11 +195,11 @@ const key = (
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
   city = fold,
-  titlePlace = fold,
+  titlePlace: boolean | "loose" = fold,
 ) => {
   const [c, l0] = [bare(company), (fold ? remoteFirst(location) : location).split(",")[0]].map(normPart(fold));
   const l = city ? spellCity(l0) : l0;
-  const t = normPart(fold)(titlePlace ? placelessTitle(title, l) : title);
+  const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose") : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
     createHash("sha1")
@@ -200,6 +210,13 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored from #1915 until #2056, with any word beside a work mode taken as part of the mode ("Designer, Growth -
+ * Remote" keyed as "designer"). The same as fingerprint for every other title. baseKey looks it up so a posting saved under
+ * it is matched, not saved again.
+ */
+export const looseModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, true, "loose");
 
 /**
  * The key stored from #1645 until #1828, with "Sr." and "Jr." in the title as written. The same as fingerprint for a title
