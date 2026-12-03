@@ -444,6 +444,53 @@ describe("save", () => {
       expect((await loadContext(searchId)).knownUrls).toEqual(["https://jobs.example.com/acme/123"]);
     });
 
+    describe("one closed while auto-applying (#2098)", () => {
+      const appFor = async (status: string, report: Record<string, unknown> = {}) => {
+        const [o] = await db.select().from(schema.opportunities);
+        return (await db.insert(schema.applications).values({ userId, opportunityId: o.id, queuedBy: "auto", status, report } as typeof schema.applications.$inferInsert).returning())[0];
+      };
+      const app = async () => (await db.select().from(schema.applications))[0];
+
+      it("starts again the application the link check canceled, and shows Auto-applying", async () => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor("canceled", { canceledGone: "2026-10-31", applyUrl: "https://jobs.example.com/acme/123" });
+        const r = await save(ctx(), [repost()], "agent");
+        expect(r.added).toBe(1);
+        expect(await mine()).toMatchObject({ stage: "Auto-applying", archived: false });
+        const a = await app();
+        expect(a.status).toBe("queued");
+        expect(a.report).toEqual({ applyUrl: "https://jobs.example.com/acme/123" });
+      });
+
+      it("keeps an application still in progress and shows Auto-applying", async () => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor("needs_review");
+        await save(ctx(), [repost()], "agent");
+        expect(await mine()).toMatchObject({ stage: "Auto-applying", archived: false });
+        expect((await app()).status).toBe("needs_review");
+      });
+
+      it.each(["canceled", "failed"])("leaves one that is %s by the person or the run as it is", async (status) => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor(status);
+        await save(ctx(), [repost()], "agent");
+        expect(await mine()).toMatchObject({ stage: "Not applied", archived: false });
+        expect((await app()).status).toBe(status);
+      });
+
+      it("brings it back as Auto-applying on every board (#2070)", async () => {
+        const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+        await save(ctx({ searchId: other.id }), [find()], "agent");
+        await closeIt("Auto-applying", closedLine);
+        await appFor("canceled", { canceledGone: "2026-10-31" });
+        await save(ctx(), [repost()], "agent");
+        const c = await loadContext(other.id);
+        await save({ ...ctx({ searchId: other.id }), knownUrls: c.knownUrls }, [repost()], "agent");
+        expect((await db.select().from(schema.userOpportunities)).map((x) => x.stage)).toEqual(["Auto-applying", "Auto-applying"]);
+        expect((await app()).status).toBe("queued");
+      });
+    });
+
     it("keeps a closed find on the board's known links while its posting is still gone (#2070)", async () => {
       await closeIt("Not applied");
       expect((await loadContext(searchId)).knownUrls).toEqual(["https://jobs.example.com/acme/123"]);

@@ -158,6 +158,10 @@ describe("closeGonePostings", () => {
     expect(await closeGonePostings(userId, hoursLater(20))).toBe(2);
     const status = Object.fromEntries((await db.select().from(schema.applications)).map((a) => [a.opportunityId, a.status]));
     expect(status).toEqual({ [queued]: "canceled", [drafted]: "needs_review" });
+    // Marked as the link check's cancel, with the day it was first seen gone, so a repost starts it again (#2098).
+    const reports = Object.fromEntries((await db.select().from(schema.applications)).map((a) => [a.opportunityId, a.report]));
+    expect(reports[queued]).toEqual({ canceledGone: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    expect(reports[drafted]).toEqual({});
   });
 
   it("keeps a note they typed while the run was checking links (#656)", async () => {
