@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onlyThisOne, answerKey, isCommon, match, savedBlock, upsert } from "./saved";
+import { onlyThisOne, answerKey, answerKeys, isCommon, match, savedBlock, upsert } from "./saved";
 
 describe("saved answers", () => {
   it("keeps common facts, never salary or essays", () => {
@@ -448,5 +448,37 @@ describe("a saved select-any answer (#2076)", () => {
   it("is not reused when one line has no option, or on a pick-one question", () => {
     expect(match(list as never, q, ["New York", "Connecticut"], true)).toBeNull();
     expect(match(list as never, q, ["New York", "New Jersey", "Connecticut"])).toBeNull();
+  });
+});
+
+describe("a select-all hint is the same question (#2085)", () => {
+  const heard = "How did you hear about us?";
+  const opts = ["LinkedIn", "Company website", "Indeed"];
+  it("reuses the answer when the form adds or drops a select-all hint", () => {
+    const list = upsert([], heard, "LinkedIn\nCompany website");
+    for (const q of [
+      "How did you hear about us? (select all that apply)",
+      "How did you hear about us? (Check all that apply)",
+      "How did you hear about us? (select any)",
+      "How did you hear about us? (choose one or more)",
+      "How did you hear about us? Select all that apply.",
+      "How did you hear about us? Please check all that apply",
+    ])
+      expect(match(list, q, opts, true), q).toBe("LinkedIn\nCompany website");
+    const tail = upsert([], "How did you hear about us? Select all that apply.", "LinkedIn\nIndeed");
+    expect(match(tail, heard, opts, true)).toBe("LinkedIn\nIndeed");
+  });
+
+  it("matches an answer saved under the old key, and replaces it", () => {
+    const q = "How did you hear about us? Select all that apply.";
+    const old = [{ key: "how did you hear about us select all that apply", question: q, answer: "LinkedIn", updatedAt: "" }];
+    expect(match(old as never, heard)).toBe("LinkedIn");
+    expect(upsert(old as never, q, "Indeed")).toHaveLength(1);
+    expect(answerKeys(q)).toEqual(["how did you hear about us", "how did you hear about us select all that apply"]);
+  });
+
+  it("keeps a question that is only the hint, and places stay apart", () => {
+    expect(answerKey("Select all that apply")).toBe("select all that apply");
+    expect(match(upsert([], "Are you authorized to work? (United States)", "Yes"), "Are you authorized to work? (select all that apply)")).toBeNull();
   });
 });
