@@ -296,6 +296,23 @@ describe("asksBase", () => {
     expect(asksBase("Expected base salary before incentive")).toBe(true);
     expect(asksBase("Expected base salary (variable pay is separate)")).toBe(true);
   });
+  it.each([
+    "Desired base pay, bonus not included",
+    "Expected base salary, commission separate",
+    "Expected base salary, bonus excluded",
+    "Base salary expectations, bonus excluded",
+    "Desired base salary, bonus is paid separately",
+    "Expected base pay (bonus aside)",
+  ])("a bonus the next words leave out is still a base ask: %s (#2060)", (q) => expect(asksBase(q)).toBe(true));
+  it("still reads total pay when the left-out word belongs to something else (#2060)", () => {
+    expect(asksBase("Expected base and bonus, excluding equity")).toBe(false);
+    expect(asksBase("Expected base salary, bonus and equity")).toBe(false);
+  });
+  it("keeps the #650 guard for a 'bonus not included' question against a total-cash range (#2060)", () => {
+    const q = "Desired base pay, bonus not included";
+    const r = suggestSalary({ min: 200000, max: 250000, basis: "total", asksBase: asksBase(q) })!;
+    expect(r.amount).toBeNull();
+  });
   it("leaves the field filled for a base + variable question against a total-cash range (#1713)", () => {
     const q = "What are your OTE expectations (base + variable)?";
     const r = suggestSalary({ min: 200000, max: 250000, basis: "total", asksBase: asksBase(q) })!;
