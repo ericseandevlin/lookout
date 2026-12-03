@@ -44,6 +44,10 @@ The next question:
   Good: "Tell me about B2B or enterprise software you've worked on: the product, your part, and how many customers used it."
 ${STORY_RULES}
 - If the newest answer is a question back to you ("why do you ask?", "what do you mean?"), it is not an answer: return no facts, and use "follow_up" on the same topic with a question that answers theirs in one short sentence, then asks the same question again. For example "Most of your top finds sell software to businesses. Have you worked on B2B or enterprise SaaS products?" This does not use up a follow-up.
+- The question must make sense on its own, read a day later with nothing above it: name the topic inside it. Never lean on "it", "that" or "this" for something the question itself doesn't name.
+  Bad: "What did it do, who used it, and what changed for them?"
+  Good: "Tell me about a design-tool plugin you built: what it did, who used it, and what changed for them."
+- Sound like a person who listened. A follow-up picks up a detail from their answer in their own words ("You said the pilot ran at two stores: how many people used it?"). Never ask something their answer already told you.
 - A bare "yes" or a thin answer is not a story. Follow up and ask for it: where, their part, how big, and what came of it.
 - Never make the whole question "Have you done X?" or another yes or no question.
 - After an answer that claims something, follow up to get what a recruiter needs: their exact part (led it or was on the team), the scope (budget, team size, how many), and a number for the result. Ask only for what is still missing. Use "follow_up" and keep the same topic.
@@ -178,12 +182,30 @@ export type InterviewInput = {
   /** The topic being dug into: its questions and answers so far, oldest first, the last answer included. */
   thread?: { question: string; answer: string | null }[];
   followUpsLeft: number;
+  /** The newest answer is a question back ("what is this in reference to?"); askedWhy is why that question was asked. */
+  askedBack?: boolean;
+  askedWhy?: string;
   /** Set on a retry: the topic the model picked that it may not ask, and why when it is not just the topic. */
   refused?: string;
   refusedWhy?: string;
   /** Keywords a job they are applying to asks for that their resume doesn't show yet: asked about first (#1485). */
   priority?: string[];
 };
+
+const TOPIC_STOP = new Set(["and", "the", "for", "with", "work", "experience", "skills", "using"]);
+/**
+ * A question names its topic when a word of the topic, or its first 5 letters ("plugins" in "plugin"), is in it.
+ * A new topic's question is read cold, maybe a day later, so "What did it do?" alone fails.
+ */
+export function namesTopic(question: string, topic: string) {
+  const q = question.toLowerCase();
+  const words = topic
+    .split(/[^A-Za-z0-9+#]+/)
+    .filter((w) => (w.length >= 4 || (w.length >= 2 && w === w.toUpperCase())) && !TOPIC_STOP.has(w.toLowerCase()))
+    .map((w) => w.toLowerCase().slice(0, 5));
+  if (!words.length) return true;
+  return words.some((w) => new RegExp(`\\b${w.replace(/[+#]/g, "\\$&")}`).test(q));
+}
 
 /** Topics never to ask again: skipped or doesn't apply. */
 export const closedTopics = (past: PastTurn[]) => new Set(past.filter((p) => p.outcome === "skipped" || p.outcome === "not_applicable").map((p) => topicKey(p.topic)));
@@ -202,7 +224,11 @@ export function interviewPrompt(inp: InterviewInput) {
   const thread = inp.thread?.length
     ? `\n\n<this_topic oldest first; read facts from the newest answer only>\n${inp.thread
         .map((t, i, all) => `Q: ${t.question}\nA${i === all.length - 1 ? " (newest: read this one)" : " (facts already saved)"}: ${t.answer ?? "(no answer)"}`)
-        .join("\n")}\n</this_topic>\nFollow-ups left on this topic: ${inp.followUpsLeft}`
+        .join("\n")}\n</this_topic>\nFollow-ups left on this topic: ${inp.followUpsLeft}${
+        inp.askedBack
+          ? `\nTheir newest answer is a question back to you, not an answer. Use "follow_up": answer them in one short sentence${inp.askedWhy ? ` (why Lookout asked: ${inp.askedWhy})` : ""}, then ask the same question again, naming the topic.`
+          : ""
+      }`
     : "\n\nNo answer to read this turn. Return no facts and pick the next question.";
-  return `<profile from the setup questions>\n${inp.profile || "(not given)"}\n</profile>\n\n<resume>\n${inp.resume.slice(0, 12000) || "(no resume yet)"}\n</resume>\n\n<known_facts>\n${facts.map((f) => `- ${f.text.slice(0, FACT_CHARS)}${f.shareable ? "" : " (private: understand it, never quote it)"}`).join("\n") || "(none yet)"}\n</known_facts>\n\n<top_finds the ${inp.finds.length} highest-match finds the person hasn't ruled out>\n${finds}\n</top_finds>\n\nTopics already covered: ${covered.join("; ") || "(none)"}\nNever ask again: ${closed.join("; ") || "(none)"}${inp.priority?.length ? `\n\n<priority_keywords from a job they are applying to; ask about these first>\n${inp.priority.map((t) => `- ${t}`).join("\n")}\n</priority_keywords>` : ""}${inp.refused ? `\nYou picked "${inp.refused}", which is not allowed${inp.refusedWhy ? `: ${inp.refusedWhy}` : ""}. Pick another question or return "done".` : ""}${thread}`;
+  return `<profile from the setup questions>\n${inp.profile || "(not given)"}\n</profile>\n\n<resume>\n${inp.resume.slice(0, 12000) || "(no resume yet)"}\n</resume>\n\n<known_facts>\n${facts.map((f) => `- ${f.text.slice(0, FACT_CHARS)}${f.shareable ? "" : " (private: understand it, never quote it)"}`).join("\n") || "(none yet)"}\n</known_facts>\n\n<top_finds the ${inp.finds.length} highest-match finds the person hasn't ruled out>\n${finds}\n</top_finds>\n\nTopics already covered: ${covered.join("; ") || "(none)"}\nNever ask again: ${closed.join("; ") || "(none)"}${inp.priority?.length ? `\n\n<priority_keywords from a job they are applying to; ask about these first>\n${inp.priority.map((t) => `- ${t}`).join("\n")}\n</priority_keywords>` : ""}${inp.refused ? `\nYou picked "${inp.refused}", which is not allowed${inp.refusedWhy ? `: ${inp.refusedWhy}` : ""}. Fix it or pick another question, or return "done".` : ""}${thread}`;
 }

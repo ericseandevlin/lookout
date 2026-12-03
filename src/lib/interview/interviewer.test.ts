@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, noDashes, plainQuestion, shortWhy, STORY_RULES } from "./interviewer";
+import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, namesTopic, noDashes, plainQuestion, shortWhy, STORY_RULES } from "./interviewer";
 import { isBareNo, isBareYes, isQuestionBack } from "./rules";
 
 describe("shortWhy (#1449)", () => {
@@ -118,3 +118,14 @@ describe("the recruiter's stance (#1485)", () => {
   });
 });
 
+
+describe("namesTopic", () => {
+  it("passes a question that names its topic, singular or plural", () => {
+    expect(namesTopic("Tell me about a design-tool plugin you built.", "design-tool plugins")).toBe(true);
+    expect(namesTopic("Where have you used AI to prototype?", "AI-assisted prototyping")).toBe(true);
+  });
+  it("fails a question that leans on 'it'", () => {
+    expect(namesTopic("What did it do, who used it, and what changed for them?", "design-tool plugins")).toBe(false);
+    expect(namesTopic("What did you build or change yourself, and what came of it?", "AI-assisted prototyping")).toBe(false);
+  });
+});

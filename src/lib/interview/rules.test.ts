@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { factKey, factsBlock, LOCK, lockReason, topicKey } from "./rules";
+import { factKey, factsBlock, isNothing, LOCK, lockReason, topicKey } from "./rules";
+import { readSetupAnswer, setupFact } from "./setup";
 
 describe("lockReason", () => {
   it("leaves a plain fact shareable", () => {
@@ -118,5 +119,21 @@ describe("factsBlock", () => {
     expect(block).toContain("- Led a team of 12.");
     expect(block).not.toContain("140k");
     expect(factsBlock([{ text: "$140k base", kind: "pay", shareable: true }])).toBe("");
+  });
+});
+
+describe("isNothing", () => {
+  it("reads an answer that says there is nothing", () => {
+    for (const a of ["nothing for now", "None.", "n/a", "No", "nothing right now", "no dealbreakers"]) expect(isNothing(a)).toBe(true);
+  });
+  it("leaves a real answer alone", () => {
+    for (const a of ["No relocation", "Nothing below director", "None of the big banks"]) expect(isNothing(a)).toBe(false);
+  });
+  it("keeps the setup answer but makes no fact of it", () => {
+    const q = { key: "q5", label: "Off the table" } as unknown as Parameters<typeof setupFact>[0];
+    expect(setupFact(q, { q5: "nothing for now" })).toBeNull();
+    const r = readSetupAnswer(q, "nothing for now");
+    expect(r.answers).toEqual({ q5: "nothing for now" });
+    expect(r.fact).toBeNull();
   });
 });

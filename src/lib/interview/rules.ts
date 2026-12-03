@@ -67,6 +67,10 @@ export const isQuestionBack = (answer: string | null | undefined) => {
   return a.length > 0 && a.length <= 160 && /\?$/.test(a) && /^(why|what|how|who|which|where|when|do you|does|is|are|can|could|sorry|huh|meaning)\b/i.test(a);
 };
 
+/** "Nothing for now", "none", "n/a": an answer that says there is nothing to note, so it is never a fact. */
+export const isNothing = (answer: string | null | undefined) =>
+  /^(nothing|none|nada|n\/?a|no|nope|not really|nothing really|nothing (for|right) now|none (for|right) now|not (at the moment|right now)|no dealbreakers?|-)[\s.!]*$/i.test((answer ?? "").trim());
+
 /** "Yes" with no story: it backs nothing, so Lookout asks where and how (#1485). */
 export const isBareYes = (answer: string) => /^(yes|yeah|yep|yup|sure|definitely|absolutely|of course|correct|i have|i did|i do)\b[\s.!,]*(i have|i did)?[\s.!]*$/i.test(answer.trim());
 
