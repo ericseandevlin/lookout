@@ -5,7 +5,7 @@ import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/kinds";
 import { fetchPage, FetchError, pageToText } from "@/lib/ai/fetchPage";
 import { findPay, foreignPayOnly, type Pay } from "@/lib/ai/pay";
-import type { RunReport, RunTally, SearchProfile } from "@/lib/db/schema";
+import { APPLICATION_STATUSES, type RunReport, type RunTally, type SearchProfile } from "@/lib/db/schema";
 import { ensureSearchProfile, loadRawInputs, renderSearchProfile } from "./searchProfile";
 import { buildTips, emptyTally } from "./report";
 import { doneStep } from "./runOutcome";
@@ -539,8 +539,11 @@ async function reopenReposted(searchId: string, opportunityId: string, url: stri
       addedAt: new Date(),
     })
     .where(and(mine, inArray(uo.closedFrom, REOPENABLE)))
-    .returning({ score: uo.score });
-  if (back) return back.score;
+    .returning({ score: uo.score, userId: uo.userId });
+  if (back) {
+    await resumeAutoApply(searchId, back.userId, opportunityId);
+    return back.score;
+  }
   // Closed before #922 recorded the stage: Lookout's closed line says it was Lookout's, so it gets the note, not a guess.
   const line = repostedNote(dayKey(new Date(), env.timezone), url);
   await db
@@ -548,6 +551,33 @@ async function reopenReposted(searchId: string, opportunityId: string, url: stri
     .set({ notes: sql`case when ${uo.notes} ~ '\\S' then regexp_replace(${uo.notes}, '\\s+$', '') || ${`\n\n${line}`} else ${line} end` })
     .where(and(mine, sql`(${uo.closedFrom} is not null or ${uo.notes} ~ ${`(?n)${CLOSED_NOTE_SQL}`})`));
   return null;
+}
+
+/** Application statuses still in progress: the board shows these as Auto-applying (#182). */
+const IN_PROGRESS = APPLICATION_STATUSES.filter((s) => !["canceled", "failed", "submitted"].includes(s));
+
+/**
+ * A reopened repost had an application (#2098). One the link check canceled while queued starts again; the scheduler's
+ * sweep, or opening Applications, picks it up. One still in progress stays. Either way the find is Auto-applying again,
+ * as before it closed. One the person canceled, or one that failed, stays as it is (#822).
+ */
+async function resumeAutoApply(searchId: string, userId: string, opportunityId: string) {
+  const a = schema.applications;
+  const [app] = await db.select().from(a).where(and(eq(a.userId, userId), eq(a.opportunityId, opportunityId)));
+  if (!app) return;
+  if (app.status === "canceled" && app.report.canceledGone) {
+    const restarted = await db
+      .update(a)
+      .set({ status: "queued", updatedAt: new Date(), report: sql`${a.report} - 'canceledGone'` })
+      .where(and(eq(a.id, app.id), eq(a.status, "canceled")))
+      .returning({ id: a.id });
+    if (!restarted.length) return;
+  } else if (!IN_PROGRESS.includes(app.status)) return;
+  const uo = schema.userOpportunities;
+  await db
+    .update(uo)
+    .set({ stage: "Auto-applying" })
+    .where(and(eq(uo.searchId, searchId), eq(uo.opportunityId, opportunityId), eq(uo.stage, "Not applied")));
 }
 
 /** A link's URL text and, on a known ATS, its job key: both say "already on the board" (#670, #1146). */

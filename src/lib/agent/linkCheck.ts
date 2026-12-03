@@ -159,9 +159,10 @@ export async function closeGonePostings(userId: string, now = new Date()): Promi
         if (done.length) {
           closed++;
           // An application still waiting to start would read and draft a posting that is gone (#827). Anything further along is theirs to decide.
+          // Marked as the link check's cancel, not theirs, so a repost starts it again (#2098).
           await db
             .update(schema.applications)
-            .set({ status: "canceled", updatedAt: new Date() })
+            .set({ status: "canceled", updatedAt: new Date(), report: sql`${schema.applications.report} || ${JSON.stringify({ canceledGone: day })}::jsonb` })
             .where(and(eq(schema.applications.userId, userId), eq(schema.applications.opportunityId, r.o.id), eq(schema.applications.status, "queued")));
         }
       }

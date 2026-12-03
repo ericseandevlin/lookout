@@ -410,6 +410,8 @@ export type ApplicationReport = {
   scannedAt?: string;
   draftedAt?: string;
   error?: string;
+  /** The day the link check canceled it while still queued (#827). A repost of the job starts it again (#2098). */
+  canceledGone?: string;
   /** AI spend for this application, in USD. */
   usd?: number;
   /** Last browser fill: a test run or a real submit, what it filled and why it stopped. */
