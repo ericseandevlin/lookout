@@ -62,6 +62,16 @@ const NOT_THEME = [
   /\binvest(?:s|ing|ed)?\s+in\s+(?:our|its|your|you|their|the growth)\b/gi,
   /\b(?:we|who|that)\s+(?:truly\s+|really\s+|deeply\s+)?care\b/gi,
   /\btake care\b/gi,
+  // How well a system or an account runs, and support work, say nothing about what the company does: "platform health",
+  // "service health checks", "account health", "customer care". "Public health" and "mental health" still count (#1998).
+  /\b(?:platform|systems?|services?|site|code|codebase|cluster|network|infrastructure|infra|account|brand|pipeline|product|app|application|api|database|server|fleet|customer|portfolio|business|operational)\s+health\b/gi,
+  /\bhealth[\s-]?(?:checks?|scores?)\b/gi,
+  /\b(?:customer|client)\s+care\b/gi,
+  // A company's owner and a parent in code are not family; "game-changing" and "bring your A game" are not games (#1998).
+  /\bparent\s+(?:company|companies|organi[sz]ations?|brands?|group|firm|entity|components?|nodes?|elements?|class(?:es)?|process(?:es)?|tickets?|issues?|epics?)\b/gi,
+  /\bgame[\s-]?(?:chang(?:ing|ers?)|plans?)\b/gi,
+  /\b(?:bring|brings|bringing)\s+(?:your|their|our|his|her)\s+a[\s-]game\b/gi,
+  /\bup\s+(?:your|their|our)\s+game\b/gi,
 ];
 
 const themeText = (t: string) => NOT_THEME.reduce((s, re) => s.replace(re, " "), t);
