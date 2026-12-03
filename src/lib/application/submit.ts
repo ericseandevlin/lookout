@@ -159,7 +159,7 @@ type Page = import("playwright-core").Page;
  * question the employer asked (#1498, #1505). Same rule as isPhoneCountry in the extension. Runs in the browser, so it
  * uses nothing from this file.
  */
-const isPhoneCountry = (e: Element) => {
+export const isPhoneCountry = (e: Element) => {
   const all = Array.from(e.ownerDocument.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=combobox]"));
   const i = all.indexOf(e);
   if (i < 0) return false;
@@ -219,14 +219,14 @@ async function phoneCountry(page: Page, country: FillStep[], want: string): Prom
  * (#1253).
  */
 const pattern = (text: string) => text.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-const labelIs = (text: string) => new RegExp(`^\\s*${pattern(text)}\\s*(\\*|✱|\\((required|optional)\\))?\\s*$`, "i");
+export const labelIs = (text: string) => new RegExp(`^\\s*${pattern(text)}\\s*(\\*|✱|\\((required|optional)\\))?\\s*$`, "i");
 /**
  * The mark a question may carry between itself and an option in one label ("Can you work onsite? (optional) No"): "*",
  * Lever's "✱", "(required)" (#1160) or "(optional)" (#1769), as labelIs takes.
  */
 const OPTION_MARK = "(?:\\*|✱|\\((?:required|optional)\\))?";
 /** A label that holds this text as whole words: "City" is in "Current City", not in "Ethnicity" (#1253). */
-const labelHas = (text: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${pattern(text)}(?![\\p{L}\\p{N}])`, "iu");
+export const labelHas = (text: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${pattern(text)}(?![\\p{L}\\p{N}])`, "iu");
 
 /**
  * Why an answer can't go in a field with a maxlength, or null. Chromium's fill stops at the limit, so the answer went
