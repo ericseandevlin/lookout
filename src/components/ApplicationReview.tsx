@@ -126,7 +126,7 @@ export function ApplicationReview({ id }: { id: string }) {
 
   return (
     <div className="page-pad lk-page" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1180 }}>
-      <style>{`.lk-review{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}@media(min-width:1000px){.lk-review{grid-template-columns:minmax(0,1fr) 360px}.lk-review aside{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}`}</style>
+      <style>{`.lk-review{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}@media(min-width:1000px){.lk-review{grid-template-columns:minmax(0,1fr) 360px}.lk-review aside{position:sticky;top:16px;max-height:calc(100dvh - 32px);overflow:auto}}`}</style>
       <Link href="/apply" style={{ fontSize: font.base, color: color.ink }}>← All applications</Link>
       {/* The company is the biggest word; the role stands out under it, same order as the index rows (#1664). */}
       <div style={{ minWidth: 0 }}>

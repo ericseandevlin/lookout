@@ -24,6 +24,14 @@ export function copyProblems(text) {
   return out;
 }
 
+// 100vh is taller than the screen on phone browsers when the address bar shows. 100dvh is not.
+const VH = /(?<![\w.-])100vh\b/;
+
+/** Problems in styles: a string literal or a line of a CSS file. */
+export function styleProblems(text) {
+  return VH.test(text) ? ["100vh: use 100dvh, which fits phone browsers"] : [];
+}
+
 // NEXT_PUBLIC_ variables are compiled into browser code. Names for things meant to be public are allowed.
 const PUBLIC_SECRET = /\bNEXT_PUBLIC_\w*?(SECRET|TOKEN|PASSWORD|PRIVATE|KEY)\w*/g;
 const ALLOWED_PUBLIC = /(SITE_KEY|PUBLISHABLE_KEY|PUBLIC_KEY)$/;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyProblems, publicSecrets } from "./vibe-lint-rules.mjs";
+import { copyProblems, publicSecrets, styleProblems } from "./vibe-lint-rules.mjs";
 
 describe("copyProblems (#2019)", () => {
   it("flags an em dash between words", () => {
@@ -33,5 +33,18 @@ describe("publicSecrets (#2019)", () => {
 
   it("allows names for things meant to be public", () => {
     expect(publicSecrets("NEXT_PUBLIC_TURNSTILE_SITE_KEY NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY NEXT_PUBLIC_POSTHOG_HOST")).toEqual([]);
+  });
+});
+
+describe("styleProblems (#2019)", () => {
+  it("flags 100vh in inline styles and CSS", () => {
+    expect(styleProblems("100vh")).toHaveLength(1);
+    expect(styleProblems("calc(100vh - 32px)")).toHaveLength(1);
+    expect(styleProblems(".page { min-height: 100vh; }")).toHaveLength(1);
+  });
+
+  it("allows dvh, svh and other numbers", () => {
+    expect(styleProblems("100dvh")).toEqual([]);
+    expect(styleProblems("calc(100svh - 32px) 50vh 1100vh")).toEqual([]);
   });
 });
