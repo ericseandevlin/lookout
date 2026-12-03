@@ -211,7 +211,23 @@ async function pickHits(ctx: Context, hits: SearchHit[], usage: Usage) {
     return { picks: [] as number[] };
   });
   const chosen = [...new Set(out.picks)].filter((i) => i >= 0 && i < hits.length).map((i) => hits[i]);
-  return chosen.length ? chosen.slice(0, MAX_PICKS) : hits.slice(0, MAX_PICKS);
+  return chosen.length ? topUpPicks(hits, chosen.slice(0, MAX_PICKS)) : hits.slice(0, MAX_PICKS);
+}
+
+const MIN_PICKS = 8;
+
+/**
+ * A short pick list is filled from the results nobody picked, in search order (2026-12-01 walkthrough, #1662): the model
+ * picked 4 of 60, all on one site that answered "gone", and a first search added nothing. Sites not picked yet go first.
+ */
+export function topUpPicks<T extends { url: string }>(hits: T[], chosen: T[]): T[] {
+  if (chosen.length >= MIN_PICKS) return chosen;
+  const taken = new Set(chosen.map((h) => h.url));
+  const used = new Set(chosen.map((h) => host(h.url)));
+  const rest = hits.filter((h) => !taken.has(h.url));
+  const fresh = rest.filter((h) => !used.has(host(h.url)));
+  const again = rest.filter((h) => used.has(host(h.url)));
+  return [...chosen, ...fresh, ...again].slice(0, MIN_PICKS);
 }
 
 // --- 4. fetch ------------------------------------------------------------------

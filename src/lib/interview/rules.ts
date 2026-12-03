@@ -69,7 +69,7 @@ export const isQuestionBack = (answer: string | null | undefined) => {
   // An answer with a question at its end ("I managed 4 people, is that enough?") is still an answer, so only a lead-in that says nothing is cut.
   const last = (a.split(/[.:;!?]\s+/).pop() ?? "").replace(/^(?:before|first|wait|hang on|hold on|sorry|quick question|one question|ok|okay|well)\b[^,?]{0,40},\s*/i, "");
   if (asksToStop(a)) return false;
-  return a.length > 0 && a.length <= 160 && /\?$/.test(a) && /^(why|what|how|who|which|where|when|do you|does|do they|did|is|are|can|could|will|would|should|sorry|huh|meaning)\b/i.test(last);
+  return a.length > 0 && a.length <= 160 && /\?$/.test(a) && /^(why|what|how|who|which|where|when|do|does|did|has|have|is|are|was|were|can|could|will|would|should|sorry|huh|meaning)\b/i.test(last);
 };
 
 /** "Can we stop for today?": the person wants to end, so Lookout asks nothing more and says so (#1662). Short answers only. */
