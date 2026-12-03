@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { decodeEntities } from "@/lib/ai/entities";
 import type { ApplicationReport, SkillNote } from "@/lib/db/schema";
 import { hasKeyword, shortWordAt } from "./draft";
 import { isJunkKeyword, postingBody, postingTitle } from "./posting";
@@ -70,14 +71,17 @@ const JSON_TAIL = /\\?"\s*,\s*\\?"@?[A-Za-z][\w-]*\\?"\s*:[^\n]*/g;
  */
 export function cleanPostingText(posting: string) {
   if (!/\\u00[0-9a-f]{2}|\\n/i.test(posting)) return posting.replace(JSON_TAIL, "");
-  return posting
-    .replace(JSON_TAIL, "")
-    .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/\\[nr]/g, "\n")
-    .replace(/\\t/g, " ")
-    .replace(/<\/?(li|p|div|br|ul|ol|h[1-6])\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\n\s*\n+/g, "\n");
+  // The other JSON escapes and the HTML's own entities go too: "We value \"ownership\"" and "Figma &amp; prototyping" (#2038).
+  return decodeEntities(
+    posting
+      .replace(JSON_TAIL, "")
+      .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+      .replace(/\\[nr]/g, "\n")
+      .replace(/\\t/g, " ")
+      .replace(/\\(["/\\])/g, "$1")
+      .replace(/<\/?(li|p|div|br|ul|ol|h[1-6])\b[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, ""),
+  ).replace(/\n\s*\n+/g, "\n");
 }
 
 /** The posting sentence a keyword came from. */
