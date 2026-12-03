@@ -391,6 +391,22 @@ describe("sweepApplications (#378)", () => {
 });
 
 describe("redrafts (#378)", () => {
+  it("a redraft off Greenhouse pays for no form scan it would throw away (#2067)", async () => {
+    const LEVER = "https://jobs.lever.co/engines/abc-123";
+    pages.set(LEVER, "<h1>Design Systems Lead</h1><p>Lead our design system.</p>");
+    pages.set(`${LEVER}/apply`, "<label>Full name</label><label>Resume/CV</label><label>Why us?</label>");
+    replies["apply-scan"] = () => ({ hasForm: true, hasEeo: false, howToApply: "", items: [{ prompt: "Full name", required: true, fieldType: "text", options: [] }, { prompt: "Resume/CV", required: true, fieldType: "file", options: [] }, { prompt: "Why us?", required: false, fieldType: "textarea", options: [] }] });
+    const { user, app } = await seedApp({ sourceUrl: LEVER });
+    await db.insert(schema.materials).values({ userId: user.id, kind: "resume", extracted: { text: RESUME } });
+    await processApplication(app.id);
+    replies["apply-letter"] = () => ({ items: [{ index: 0, content: "Dear team, I build design systems.", sources: ["resume"], question: "", note: "Short." }] });
+    completeJSON.mockClear();
+    await redraftLetter(app.id);
+    const names = completeJSON.mock.calls.map((c) => c[0].name);
+    expect(names).toContain("apply-letter");
+    expect(names).not.toContain("apply-scan");
+  });
+
   it("writes a new cover letter version, clears its approval and sends an approved application back to review", async () => {
     const { app } = await seedApp();
     await processApplication(app.id);
