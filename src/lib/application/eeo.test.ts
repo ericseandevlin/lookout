@@ -260,6 +260,27 @@ describe("a disability question that mentions veterans (#973)", () => {
   });
 });
 
+describe("guidance after the question does not change its category (#2050)", () => {
+  it("reads the first sentence's category over boilerplate that names veterans or disability", () => {
+    expect(classify("What is your gender? We do not discriminate on the basis of race, religion, veteran status or disability.")).toBe("gender");
+    expect(classify("Gender. Your answer will not affect your application; we never discriminate based on disability or veteran status.")).toBe("gender");
+    expect(classify("Gender (select one). The company is a military-friendly employer.")).toBe("gender");
+    expect(classify("Race/Ethnicity. Answers are voluntary and are not used in hiring decisions about veterans or people with disabilities.")).toBe("race");
+    expect(classify("Are you Hispanic or Latino? This is never shared with the hiring team, nor is your veteran status.")).toBe("hispanic");
+  });
+
+  it("ticks the person's ethnicity, not their veteran answer, on a Yes/No Hispanic question", () => {
+    const q = "Are you Hispanic or Latino? This is never shared with the hiring team, nor is your veteran status.";
+    expect(resolve({ answers: { hispanic: "No", veteran: "Veteran" }, exact: {} }, q, ["Yes", "No", "Decline to self-identify"])).toBe("No");
+    expect(resolve({ answers: { hispanic: "Yes", veteran: "Not a veteran" }, exact: {} }, q, ["Yes", "No", "Decline to self-identify"])).toBe("Yes");
+  });
+
+  it("still uses the rest of the prompt when the first sentence names no category", () => {
+    expect(classify("Please select one. Are you a protected veteran?")).toBe("veteran");
+    expect(classify("Voluntary self-identification. Disability status")).toBe("disability");
+  });
+});
+
 describe("a non-veteran never gets a veteran's answer (#961)", () => {
   it("skips \"I am a veteran, but not a protected veteran\" listed first", () => {
     const opts = ["I am a veteran, but not a protected veteran", "I am not a veteran", "I identify as one or more of the classifications of protected veteran", "I do not wish to self-identify"];
