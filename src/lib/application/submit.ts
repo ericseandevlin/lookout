@@ -160,12 +160,24 @@ type ConfirmPage = Pick<Page, "evaluate" | "getByText" | "waitForTimeout">;
 const BEFORE_SUBMIT = "__lookoutBeforeSubmit";
 
 /**
- * Mark the page, then count the confirmation lines it already shows. Posting text beside the form can already match
+ * Mark the page, then read the confirmation lines it already shows. Posting text beside the form can already match
  * ("Thanks for applying to Acme!"), so on this page only a line past these counts (#784).
  */
 export async function beforeSubmit(page: ConfirmPage) {
   await page.evaluate((m) => void ((window as unknown as Record<string, boolean>)[m] = true), BEFORE_SUBMIT).catch(() => {});
-  return page.getByText(CONFIRMATION).count().catch(() => 0);
+  return confirmationTexts(page);
+}
+
+/** The matched words of each confirmation line on the page, in order, lowercase: other text in the element may change. */
+async function confirmationTexts(page: ConfirmPage) {
+  const all = page.getByText(CONFIRMATION);
+  const n = await all.count().catch(() => 0);
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const text = (await all.nth(i).innerText().catch(() => "")).replace(/\s+/g, " ");
+    out.push((text.match(CONFIRMATION)?.[0] ?? text).trim().toLowerCase());
+  }
+  return out;
 }
 
 /**
@@ -173,15 +185,21 @@ export async function beforeSubmit(page: ConfirmPage) {
  * mark is gone), every line there is new: Greenhouse's thank-you page has one, and waiting for a line past the posting's
  * count read a sent application as unconfirmed (#2003). Stops early once `wait.over` is set.
  */
-export async function newConfirmation(page: ConfirmPage, seen: number, wait: { over: boolean } = { over: false }, timeout = 25000, every = 250) {
+export async function newConfirmation(page: ConfirmPage, seen: string[], wait: { over: boolean } = { over: false }, timeout = 25000, every = 250) {
   // Counted in steps, not by the clock, so a stand-in page in tests doesn't wait the full time.
   for (let waited = 0; !wait.over; waited += every) {
     // null while the page is between documents: look again.
     const samePage = await page.evaluate((m) => !!(window as unknown as Record<string, boolean>)[m], BEFORE_SUBMIT).catch(() => null);
     if (samePage !== null) {
-      const at = samePage ? seen : 0;
-      const n = await page.getByText(CONFIRMATION).count().catch(() => 0);
-      if (n > at) return page.getByText(CONFIRMATION).nth(at);
+      // Matched by text, not by count: a page that swaps the posting for its thank-you can keep the count the same.
+      // The extension does the same (#1290, #2105).
+      const left = new Map<string, number>();
+      if (samePage) for (const t of seen) left.set(t, (left.get(t) ?? 0) + 1);
+      for (const [i, t] of (await confirmationTexts(page)).entries()) {
+        const k = left.get(t) ?? 0;
+        if (!k) return page.getByText(CONFIRMATION).nth(i);
+        left.set(t, k - 1);
+      }
     }
     if (waited >= timeout) break;
     await page.waitForTimeout(every).catch(() => {});

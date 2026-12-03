@@ -227,10 +227,24 @@ describe("confirmation after Submit (#784, #2003)", () => {
   it("on the same page, a line the posting already had is not the confirmation", async () => {
     fresh(["Thanks for applying to Acme!", "Name", "Email"]);
     const seen = await beforeSubmit(page);
-    expect(seen).toBe(1);
+    expect(seen).toEqual(["thanks for applying"]);
     expect(await newConfirmation(page, seen, undefined, 0)).toBeNull();
     lines.push("Your application has been received.");
     expect(await (await newConfirmation(page, seen, undefined, 0))?.innerText()).toBe("Your application has been received.");
+  });
+
+  it("on the same page, a thank-you that replaces the posting's matching line is the confirmation (#2105)", async () => {
+    fresh(["Your application was submitted to the hiring team weekly.", "Name", "Email"]);
+    const seen = await beforeSubmit(page);
+    lines = ["Thank you for applying!"];
+    expect(await (await newConfirmation(page, seen, undefined, 0))?.innerText()).toBe("Thank you for applying!");
+  });
+
+  it("on the same page, the posting's line alone is not the confirmation, even when the page redraws it (#2105)", async () => {
+    fresh(["Thanks for applying to Acme!", "Name", "Email"]);
+    const seen = await beforeSubmit(page);
+    lines = ["Name", "Thanks  for applying to ACME! We read every one."];
+    expect(await newConfirmation(page, seen, undefined, 0)).toBeNull();
   });
 
   it("on a new page after Submit, its one thank-you line is the confirmation", async () => {
