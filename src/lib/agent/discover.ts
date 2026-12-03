@@ -421,8 +421,18 @@ function unconverted(comp: { comp_min: number | null; comp_max: number | null },
 
 const annualPay = (n: number | null) => (n != null && Number.isFinite(n) && n >= 10_000 && n < 2 ** 31 ? Math.round(n) : null);
 
-/** In an insert's conflict update: the shared row's link check says gone and the new find is at another URL (#830). */
-const reposted = sql`(${schema.opportunities.attributes} -> 'linkCheck' ->> 'state' = 'gone' and excluded.source_url is distinct from ${schema.opportunities.sourceUrl})`;
+/**
+ * The link check still counts the posting gone: it read gone, or read unknown since (a maintenance page or a timeout
+ * keeps goneSince, and the next gone result closes it at once). Read unknown as open and a repost was missed (#2094).
+ */
+function stillGone(attributes: unknown) {
+  const lc = (attributes as { linkCheck?: { state?: string; goneSince?: string } } | null)?.linkCheck;
+  return lc?.state === "gone" || !!lc?.goneSince;
+}
+
+/** In an insert's conflict update: the shared row's link check still counts it gone and the new find is at another URL (#830, #2094). */
+const goneSql = sql`(${schema.opportunities.attributes} -> 'linkCheck' ->> 'state' = 'gone' or ${schema.opportunities.attributes} -> 'linkCheck' ->> 'goneSince' is not null)`;
+const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${schema.opportunities.sourceUrl})`;
 
 /** In an insert's conflict update: the shared row has no pay stored (#846). */
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
@@ -507,7 +517,7 @@ const REOPENABLE = ["Not applied", "Auto-applying"];
  */
 function repostedHere(r: { stage: string; closedFrom: string | null; attributes: unknown }) {
   if (r.stage !== "Closed" || !r.closedFrom || !REOPENABLE.includes(r.closedFrom)) return false;
-  return (r.attributes as { linkCheck?: { state?: string } } | null)?.linkCheck?.state !== "gone";
+  return !stillGone(r.attributes);
 }
 
 /**
@@ -660,9 +670,8 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
         .where(and(eq(schema.userOpportunities.searchId, ctx.searchId), eq(schema.userOpportunities.opportunityId, stored.id)));
       if (mine) {
         // Same test as `reposted` in the upsert, read before the upsert drops the old check (#922).
-        const lc = (stored.attributes as { linkCheck?: { state?: string } } | null)?.linkCheck;
         // Or another board already saved the repost, so only this board's own closed row still says so (#2070).
-        const isRepost = (lc?.state === "gone" && stored.sourceUrl !== f.url.slice(0, 1000)) || repostedHere({ ...mine, attributes: stored.attributes });
+        const isRepost = (stillGone(stored.attributes) && stored.sourceUrl !== f.url.slice(0, 1000)) || repostedHere({ ...mine, attributes: stored.attributes });
         await upsert();
         const score = isRepost ? await reopenReposted(ctx.searchId, stored.id, f.url.slice(0, 1000)) : null;
         if (score != null) {

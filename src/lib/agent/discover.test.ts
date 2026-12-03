@@ -318,6 +318,29 @@ describe("save", () => {
     expect(o).toMatchObject({ sourceUrl: "https://jobs.example.com/acme/123", description: "Lead the design team.", attributes: goneCheck });
   });
 
+  it("takes a repost's link when the last check of the old link couldn't reach it (#2094)", async () => {
+    await save(ctx(), [find()], "agent");
+    const unknownCheck = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+    await db.update(schema.opportunities).set({ attributes: unknownCheck });
+    const [u2] = await db.insert(schema.users).values({ email: "b@example.com" }).returning();
+    const [s2] = await db.insert(schema.searches).values({ userId: u2.id, name: "Job search", answers: {} }).returning();
+    await save(ctx({ userId: u2.id, searchId: s2.id }), [find({ url: "https://jobs.example.com/acme/456" })], "agent");
+    const [o] = await db.select().from(schema.opportunities);
+    expect(o.sourceUrl).toBe("https://jobs.example.com/acme/456");
+    expect(o.attributes).not.toHaveProperty("linkCheck");
+  });
+
+  it("keeps the link and check of a posting that read unknown and was never gone (#2094)", async () => {
+    await save(ctx(), [find()], "agent");
+    const unknownCheck = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it" } };
+    await db.update(schema.opportunities).set({ attributes: unknownCheck });
+    const [u2] = await db.insert(schema.users).values({ email: "b@example.com" }).returning();
+    const [s2] = await db.insert(schema.searches).values({ userId: u2.id, name: "Job search", answers: {} }).returning();
+    await save(ctx({ userId: u2.id, searchId: s2.id }), [find({ url: "https://jobs.example.com/acme/456" })], "agent");
+    const [o] = await db.select().from(schema.opportunities);
+    expect(o).toMatchObject({ sourceUrl: "https://jobs.example.com/acme/123", attributes: unknownCheck });
+  });
+
   describe("a repost of a find the link check closed (#922)", () => {
     const closedLine = "Closed: the posting was gone (404) as of 2026-10-31. Lookout archived it.";
     const repost = () => find({ url: "https://jobs.example.com/acme/456" });
@@ -399,6 +422,26 @@ describe("save", () => {
         ["Not applied", false],
         ["Not applied", false],
       ]);
+    });
+
+    it("brings back one closed before they applied when the old link last read unknown (#2094)", async () => {
+      await closeIt("Not applied");
+      const goneThenUnknown = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+      await db.update(schema.opportunities).set({ attributes: goneThenUnknown });
+      const r = await save(ctx(), [repost()], "agent");
+      expect(r).toMatchObject({ added: 1, known: 0 });
+      expect(await mine()).toMatchObject({ stage: "Not applied", archived: false });
+      expect((await db.select().from(schema.opportunities))[0].sourceUrl).toBe("https://jobs.example.com/acme/456");
+    });
+
+    it("keeps one closed when the old link, still gone then unknown, is found again (#2094)", async () => {
+      await closeIt("Not applied");
+      const goneThenUnknown = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+      await db.update(schema.opportunities).set({ attributes: goneThenUnknown });
+      const r = await save(ctx(), [find()], "agent");
+      expect(r.added).toBe(0);
+      expect(await mine()).toMatchObject({ stage: "Closed", archived: true });
+      expect((await loadContext(searchId)).knownUrls).toEqual(["https://jobs.example.com/acme/123"]);
     });
 
     it("keeps a closed find on the board's known links while its posting is still gone (#2070)", async () => {
