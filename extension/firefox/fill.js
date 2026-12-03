@@ -329,14 +329,17 @@
 
   /**
    * A date field keeps only yyyy-mm-dd and drops anything else without a word, so "12/01/2026" or "December 1, 2026"
-   * is turned into "2026-12-01" first; "" when the answer holds no date. Same as the worker (#1242).
+   * is turned into "2026-12-01" first. "ASAP" or "Two weeks after an offer" counts from today and "2026-02-30" is the
+   * month's last day; "" only when the answer names no time. Same as the worker (#1242, #2021).
    */
   function dateAnswer(t) {
     const s = String(t || "");
     const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-    // A day the month doesn't have ("2026-02-30") is dropped by the field, so it reads as no date (#1295).
+    // A day past the month's end is the month's last day: "2026-02-30" is 2026-02-28 (#2021). No month 13.
     const iso = (y, m, d) =>
-      m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate() ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : "";
+      m >= 1 && m <= 12 && d >= 1 && d <= 31
+        ? `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, "0")}`
+        : "";
     const mon = (w) => months.indexOf(w.slice(0, 3).toLowerCase()) + 1;
     // Year first with - or / ("2026/12/01"), and month first with a two-digit year ("12/15/26" is 2026) (#1295).
     // Dots too, and dots with the day first: "2026.12.01", "01.12.2026" (#1774).
@@ -368,13 +371,31 @@
     const next = (mo, d) => {
       const now = new Date();
       const y = now.getFullYear();
-      return Date.UTC(y, mo - 1, d) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, mo, d) : iso(y, mo, d);
+      const day = Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate());
+      return Date.UTC(y, mo - 1, day) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, mo, d) : iso(y, mo, d);
     };
     m = s.match(new RegExp(String.raw`\b${month}\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![:.]?\d)(?!\s*(?:days?|weeks?|wks?|months?|years?)\b)`, "i"));
     if (m) return next(mon(m[1]), +m[2]);
     m = s.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${month}(?![a-z])`, "i"));
     if (m) return next(mon(m[2]), +m[1]);
-    return "";
+    // A time from now: "ASAP" is today, "Tomorrow" tomorrow, "2 weeks", "two-week notice" or "1 month notice" that long
+    // from today; "5 years in marketing" is no date (#2021).
+    const now = new Date();
+    const at = (days, months = 0) => {
+      const x = new Date(now.getFullYear(), now.getMonth() + months, 1);
+      const d = new Date(x.getFullYear(), x.getMonth(), Math.min(now.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()) + days);
+      return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    };
+    if (/\b(?:asap|a\.s\.a\.p|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(s)) return at(0);
+    if (/\btomorrow\b/i.test(s)) return at(1);
+    const words = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+    const count = String.raw`(\d{1,2}|(?:a\s+)?couple(?:\s+of)?|next|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+    m = s.match(new RegExp(String.raw`\b${count}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${words.slice(1).join("|")})\s*)?(days?|weeks?|wks?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"));
+    if (!m) return "";
+    const w = m[1].toLowerCase();
+    const n = /^\d/.test(w) ? +w : /couple/.test(w) ? 2 : w === "next" || w === "an" ? 1 : words.indexOf(w) || 1;
+    const unit = m[2].toLowerCase();
+    return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : at(0, n);
   }
 
   /** Set a value the way typing would, so React and friends notice. */

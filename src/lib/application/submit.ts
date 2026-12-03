@@ -530,13 +530,16 @@ const MONTH_WORD = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|
 
 /**
  * The answer as yyyy-mm-dd for a date field: "12/01/2026" (month first, as US forms ask), "December 1, 2026" and
- * "1 Dec 2026" all read as "2026-12-01", as do "2026/12/01" and "12/01/26" (#1295). "" when the answer holds no date
- * or a day the month doesn't have. The extension does the same (#1242).
+ * "1 Dec 2026" all read as "2026-12-01", as do "2026/12/01" and "12/01/26" (#1295). A time from now, "ASAP" or "Two weeks
+ * after an offer", counts from today, and a day past the month's end is its last day: the field is never left blank when the
+ * answer names a time (#2021). "" only when it names none ("Open to discuss"). The extension does the same (#1242).
  */
 export const dateAnswer = (t: string) => {
-  // A day the month doesn't have ("2026-02-30") is dropped by the field, so it reads as no date (#1295).
+  // A day past the month's end is the month's last day: "2026-02-30" is 2026-02-28, not a blank field (#2021). No month 13.
   const iso = (y: number, m: number, d: number) =>
-    m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate() ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : "";
+    m >= 1 && m <= 12 && d >= 1 && d <= 31
+      ? `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, "0")}`
+      : "";
   const mon = (w: string) => MONTHS.indexOf(w.slice(0, 3).toLowerCase()) + 1;
   // Year first with - or / ("2026/12/01"), and month first with a two-digit year ("12/15/26" is 2026) (#1295).
   // Dots too, and dots with the day first, the way dotted dates are written ("2026.12.01", "01.12.2026") (#1774).
@@ -570,7 +573,35 @@ export const dateAnswer = (t: string) => {
   if (m) return nextDay(iso, mon(m[1]), +m[2]);
   m = t.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${NO_YEAR_MONTH}(?![a-z])`, "i"));
   if (m) return nextDay(iso, mon(m[2]), +m[1]);
-  return "";
+  return fromNow(iso, t);
+};
+
+const COUNT_WORDS = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const COUNT = String.raw`(\d{1,2}|(?:a\s+)?couple(?:\s+of)?|next|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+
+/**
+ * A start date given as a time from now: "ASAP", "Immediately" or "Today" is today, "Tomorrow" tomorrow, and "2 weeks",
+ * "Two weeks after an offer", "two-week notice", "2-3 weeks" (the first end) or "1 month notice" that long from today (#2021). Years and
+ * experience are not start dates: "5 years in marketing" is no date.
+ */
+const fromNow = (iso: (y: number, m: number, d: number) => string, t: string) => {
+  const now = new Date();
+  const at = (days: number, months = 0) => {
+    const x = new Date(now.getFullYear(), now.getMonth() + months, 1);
+    const day = Math.min(now.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()) + days;
+    const d = new Date(x.getFullYear(), x.getMonth(), day);
+    return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  };
+  if (/\b(?:asap|a\.s\.a\.p|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(t)) return at(0);
+  if (/\btomorrow\b/i.test(t)) return at(1);
+  const m = t.match(
+    new RegExp(String.raw`\b${COUNT}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${COUNT_WORDS.slice(1).join("|")})\s*)?(days?|weeks?|wks?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"),
+  );
+  if (!m) return "";
+  const w = m[1].toLowerCase();
+  const n = /^\d/.test(w) ? +w : /couple/.test(w) ? 2 : w === "next" || w === "an" ? 1 : COUNT_WORDS.indexOf(w) || 1;
+  const unit = m[2].toLowerCase();
+  return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : at(0, n);
 };
 
 // Whole month names and their short forms; "may" only when no word follows it.
@@ -580,7 +611,9 @@ const NO_YEAR_MONTH = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il
 const nextDay = (iso: (y: number, m: number, d: number) => string, m: number, d: number) => {
   const now = new Date();
   const y = now.getFullYear();
-  return Date.UTC(y, m - 1, d) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, m, d) : iso(y, m, d);
+  // "Feb 30" is the month's last day, so compare that day, not March 2 (#2021).
+  const day = Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate());
+  return Date.UTC(y, m - 1, day) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, m, d) : iso(y, m, d);
 };
 
 /**
