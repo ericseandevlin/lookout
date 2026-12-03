@@ -212,6 +212,14 @@ async function setStatus(id: string, status: ApplicationStatus, report?: Applica
     .where(eq(schema.applications.id, id));
 }
 
+/** The person canceled while Lookout worked on it: the row is gone, so stop before the next paid call (#2106). */
+class Canceled extends Error {}
+
+async function stillThere(id: string) {
+  const [a] = await db.select({ id: schema.applications.id }).from(schema.applications).where(eq(schema.applications.id, id));
+  if (!a) throw new Canceled();
+}
+
 /** Claim a queued application so two workers never run the same one. */
 async function claim(id: string) {
   const [row] = await db
@@ -234,6 +242,7 @@ export async function processApplication(id: string) {
     if (!opp?.sourceUrl) throw new Error("This find has no posting link to read.");
 
     const scan = await scanPosting(opp.sourceUrl, usage);
+    await stillThere(id);
     const items = withBasics(scan.items);
     await db.transaction(async (tx) => {
       await tx.delete(schema.applicationItems).where(eq(schema.applicationItems.applicationId, id));
@@ -252,6 +261,7 @@ export async function processApplication(id: string) {
     report.usd = (report.usd ?? 0) + usage.usd;
     await setStatus(id, "needs_review", report);
   } catch (e) {
+    if (e instanceof Canceled) return void console.info(`[apply] ${id} canceled while it ran; stopped`);
     report.error = e instanceof Error ? e.message : String(e);
     report.usd = (report.usd ?? 0) + usage.usd;
     console.error(`[apply] ${id} failed`, e);
@@ -642,6 +652,7 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
     keywordPlan = await proposeKeywords(inp, usage);
     out.set(resumeItem.id, untailored(inp));
   }
+  await stillThere(id);
 
   const rest: (DraftItem & { id: string })[] = [];
   const follows = followsOf(items);
@@ -688,6 +699,7 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
 
   // Public people research is useful but optional: an outage must not cost the whole application.
   let outreach: OutreachItem[] = [];
+  await stillThere(id);
   try {
     outreach = await findOutreach(inp, usage);
   } catch (e) {
