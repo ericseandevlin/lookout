@@ -936,6 +936,17 @@ describe("askCurrency (#1796)", () => {
     ["Expected salary (kronor)", "KRONOR"],
     ["Salary expectation in kr", "KR"],
     ["Salary expectations in pesos", "PESOS"],
+    // A "$" beside another dollar code is that currency (#2044).
+    ["Salary expectations ($CAD)", "CAD"],
+    ["Expected salary in CAD $", "CAD"],
+    ["Desired salary (AUD $)", "AUD"],
+    ["Expected base salary ($ AUD)", "AUD"],
+    ["Salary expectations (MXN $)", "MXN"],
+    ["Expected salary in $NZD", "NZD"],
+    ["Expected salary ($SGD)", "SGD"],
+    ["Desired pay (USD $)", "USD"],
+    ["Expected rate ($ per hour)", "USD"],
+    ["Expected salary ($CAD or USD)", "USD"],
     // Words, not currencies.
     ["Please try to give your expected salary", null],
     ["Expected salary for a PHP developer role", null],

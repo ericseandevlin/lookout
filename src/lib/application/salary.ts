@@ -296,11 +296,16 @@ const ASK_CURRENCY: [RegExp, string][] = [
   [/\b(?:kronor|kronur|kroner|krona|krone|kr)\b|\bpesos?\b/i, ""],
 ];
 
+// A "$" written beside another dollar or peso code, "$CAD", "CAD $", "($ AUD)", is that currency, not US dollars (#2044).
+const DOLLAR_CODES = "cad|aud|nzd|sgd|hkd|twd|mxn|cop|clp|ars|brl|jmd|ttd";
+const DOLLAR_CODE = new RegExp(String.raw`\$\s?(?=(?:${DOLLAR_CODES})\b)|(?<=\b(?:${DOLLAR_CODES})\s?)\$`, "gi");
+
 /**
  * The currency a salary question names, as a code, or null when it names none. One that also names US dollars ("USD or
  * EUR") is USD, since the floor and target are in dollars and can go in as asked.
  */
 export function askCurrency(prompt: string): string | null {
+  prompt = prompt.replace(DOLLAR_CODE, " ");
   const found = ASK_CURRENCY.filter(([re]) => re.test(prompt)).map(([re, code]) => code || prompt.match(re)![0].toUpperCase());
   if (!found.length) return null;
   return found.includes("USD") ? "USD" : found[0];
