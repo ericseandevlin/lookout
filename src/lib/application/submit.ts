@@ -327,6 +327,20 @@ async function pickLine(page: Page, field: ReturnType<Page["getByLabel"]>, line:
 }
 
 /** Find the control for one question by its label and put the approved answer in. */
+// Same words as OTHER_DOC in scan.ts (#1937); the extension's fileInputFor has the same check (#2116).
+const OTHER_DOC = /portfolio|(?:work|writing) samples?|transcripts?|references?/i;
+const namesOtherDoc = (t: string) => OTHER_DOC.test(t) && !/cover\s*letter/i.test(t);
+
+/** In the page: an upload's labels, then its boxes a few levels up while they hold no other upload (#2116). */
+function uploadText(e: Element): string {
+  const input = e as HTMLInputElement;
+  const parts = [...(input.labels ?? [])].map((l) => l.textContent ?? "");
+  parts.push(input.getAttribute("aria-label") ?? "");
+  let n = input.parentElement;
+  for (let i = 0; n && i < 3 && n.querySelectorAll("input[type=file]").length === 1; i++, n = n.parentElement) parts.push(n.textContent ?? "");
+  return parts.join(" ");
+}
+
 async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: string }> {
   try {
     if (s.kind === "file") {
@@ -357,7 +371,9 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
         const typed = await typeLetter();
         if (typed) return typed;
       }
-      const found = own ? box.locator("input[type=file]").first() : fallback >= 0 ? page.locator("input[type=file]").nth(fallback) : null;
+      let found = own ? box.locator("input[type=file]").first() : fallback >= 0 ? page.locator("input[type=file]").nth(fallback) : null;
+      // The letter's second upload must not be one that names another document: "Transcript" or "Portfolio" (#2116).
+      if (found && !own && letter && (await found.count()) && namesOtherDoc(await found.evaluate(uploadText))) found = null;
       // An upload this fill already put a file in is taken: a combined "Resume/Cover Letter" box would get the letter
       // over the resume (#1633). The extension's fileInputFor does the same.
       const input = found && (await found.count()) && !(await found.evaluate((e) => e.hasAttribute("data-lookout-filled"))) ? found : null;

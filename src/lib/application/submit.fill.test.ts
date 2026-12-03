@@ -1118,6 +1118,14 @@ describe("runFill controls (#567)", () => {
       expect(uploads()).toEqual(["upload Resume=Pat Lee - Acme Inc. Resume.docx", "upload Other documents=Pat Lee - Acme Inc. Cover Letter.docx"]);
     });
 
+    it("never takes a second upload labeled for another document, which keeps its own file (#2116)", async () => {
+      const id = await seed("approved", [RESUME, LETTER, { kind: "answer", prompt: "Transcript", content: "My transcript", fieldType: "file", required: true }]);
+      page = fakePage([{ kind: "file", label: "Resume", type: "file" }, { kind: "file", label: "Transcript", type: "file" }]);
+      const r = await runFill(id, "test");
+      expect(r.log.find((l) => l.prompt === "Cover Letter")).toMatchObject({ ok: false, how: "upload field not found" });
+      expect(uploads()).toEqual(["upload Resume=Pat Lee - Acme Inc. Resume.docx", "upload Transcript=Pat Lee - Acme Inc. Transcript.docx"]);
+    });
+
     it("with nowhere to go, counts as not filled instead of taking the resume's upload", async () => {
       const id = await seed("approved", [RESUME, LETTER]);
       page = fakePage([{ kind: "file", label: "Resume", type: "file" }]);

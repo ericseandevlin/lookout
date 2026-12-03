@@ -258,7 +258,21 @@
     if (labeledOnly) return null;
     // Unlabeled, only the resume takes the first upload and the letter the second. Any other upload (writing sample,
     // portfolio) would replace the resume there, so it reports not found instead (#1030).
-    return itemKind === "cover_letter" ? pick(inputs[1]) : itemKind === "resume" ? pick(inputs[0]) : null;
+    // The letter's second upload must not be one that names another document: "Transcript" or "Portfolio" (#2116).
+    if (itemKind === "cover_letter") return inputs[1] && namesOtherDoc(uploadText(inputs[1])) ? null : pick(inputs[1]);
+    return itemKind === "resume" ? pick(inputs[0]) : null;
+  }
+
+  // Same words as OTHER_DOC in src/lib/application/scan.ts (#1937) and in submit.ts (#2116).
+  const OTHER_DOC = /portfolio|(?:work|writing) samples?|transcripts?|references?/i;
+  const namesOtherDoc = (t) => OTHER_DOC.test(t) && !/cover\s*letter/i.test(t);
+
+  /** What an upload is labeled with: its own labels, then its boxes a few levels up while they hold no other upload (#2116). */
+  function uploadText(input) {
+    const parts = [labelOf(input)];
+    let n = input.parentElement;
+    for (let i = 0; n && i < 3 && n.querySelectorAll("input[type=file]").length === 1; i++, n = n.parentElement) parts.push(ownText(n));
+    return parts.join(" ");
   }
 
   /** a starts b and ends on a word boundary there: "no" starts "no, thanks" but not "none" (#632). A blank option starts nothing (#722). */
