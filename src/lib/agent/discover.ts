@@ -478,14 +478,17 @@ async function baseKey(f: { company: string; title: string; location: string }) 
  * board next to one from an ATS says nothing about whether they are two jobs: "Designer (Remote)" on Greenhouse and
  * "Designer" on LinkedIn are one, so the fingerprint stands, or the split row whose full title it shares (#1679).
  */
-async function postingKey(f: { company: string; title: string; location: string; url: string }) {
-  const stored = async (k: string) =>
+type KeyRow = { title: string; sourceUrl: string | null; location: string };
+
+async function postingKey(f: { company: string; title: string; location: string; url: string }, cut: Map<string, KeyRow> = new Map()) {
+  // A posting this run cut is never stored, so a lookalike is judged against what was cut, as against a stored row (#2114).
+  const stored = async (k: string): Promise<KeyRow | undefined> =>
     (
       await db
         .select({ title: schema.opportunities.title, sourceUrl: schema.opportunities.sourceUrl, location: schema.opportunities.location })
         .from(schema.opportunities)
         .where(eq(schema.opportunities.fingerprint, k))
-    )[0];
+    )[0] ?? cut.get(k);
   const base = await baseKey(f);
   const first = await stored(base);
   // The fingerprint keeps only the city, so "Remote, US" and "Remote, Canada" share it. A posting in another state or
@@ -611,7 +614,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
   const fresh = new Set<string>();
   const freshIds = new Set<string>();
   // Posting keys cut in this run, by the rules or the floor: one job at two links is cut once, not twice (#1637).
-  const cut = new Set<string>();
+  const cut = new Map<string, KeyRow>();
   const t = emptyTally();
   const newFinds: { id: string; score: number }[] = [];
   for (const raw of finds) {
@@ -630,7 +633,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
       t.known++;
       continue;
     }
-    const key = await postingKey(f);
+    const key = await postingKey(f, cut);
     // A copy of a find this run already cut by the rules or the floor isn't a second posting (#1637).
     if (cut.has(key)) {
       t.postings--;
@@ -729,7 +732,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     );
     if (!ruled) {
       t.dealbreaker++;
-      cut.add(key);
+      cut.set(key, { title: f.title, sourceUrl: f.url, location: f.location });
       continue;
     }
     // A range that tops out under the floor does not make the board (#740). A link the person adds still goes on, marked down.
@@ -738,7 +741,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     if (floor && top && top < floor) {
       t.belowFloor++;
       if (via !== "manual") {
-        cut.add(key);
+        cut.set(key, { title: f.title, sourceUrl: f.url, location: f.location });
         continue;
       }
     }
