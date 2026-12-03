@@ -174,8 +174,8 @@ export async function beforeSubmit(page: ConfirmPage) {
  * count read a sent application as unconfirmed (#2003). Stops early once `wait.over` is set.
  */
 export async function newConfirmation(page: ConfirmPage, seen: number, wait: { over: boolean } = { over: false }, timeout = 25000, every = 250) {
-  const end = Date.now() + timeout;
-  while (!wait.over) {
+  // Counted in steps, not by the clock, so a stand-in page in tests doesn't wait the full time.
+  for (let waited = 0; !wait.over; waited += every) {
     // null while the page is between documents: look again.
     const samePage = await page.evaluate((m) => !!(window as unknown as Record<string, boolean>)[m], BEFORE_SUBMIT).catch(() => null);
     if (samePage !== null) {
@@ -183,7 +183,7 @@ export async function newConfirmation(page: ConfirmPage, seen: number, wait: { o
       const n = await page.getByText(CONFIRMATION).count().catch(() => 0);
       if (n > at) return page.getByText(CONFIRMATION).nth(at);
     }
-    if (Date.now() >= end) break;
+    if (waited >= timeout) break;
     await page.waitForTimeout(every).catch(() => {});
   }
   return null;
