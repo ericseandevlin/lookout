@@ -143,13 +143,25 @@ export function upsert(list: SavedAnswer[], question: string, answer: string): S
 }
 
 /** A saved answer for the same question, if it fits the form's choices. */
-export function match(list: SavedAnswer[], question: string, options?: string[] | null): string | null {
+export function match(list: SavedAnswer[], question: string, options?: string[] | null, multi = false): string | null {
   // Answers saved before #1032 may still hold one employer's Yes, and before #1227 one job's country: never reuse those.
   const hit = list.find((s) => s.key === answerKey(question) && qualifier(s.question) === qualifier(question) && !onlyThisOne(s.question, s.answer) && !EEO.test(s.question) && !JOB_PLACE.test(s.question));
   if (!hit) return null;
   if (!options?.length) return hit.answer;
   // The form's own spelling of the saved answer: "Full time" lands on "Full-time" (#1524).
-  return sameOption(hit.answer, options) ?? null;
+  const one = sameOption(hit.answer, options);
+  if (one || !multi) return one ?? null;
+  // A select-any answer is one option per line, and each line has to be on this form's list (#2076).
+  return sameOptions(hit.answer, options);
+}
+
+/** Each line of a select-any answer in the form's own spelling and order, or null when a line has no option. */
+export function sameOptions(answer: string, options: string[]): string | null {
+  const lines = answer.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+  const picked = lines.map((l) => sameOption(l, options));
+  if (picked.some((o) => !o)) return null;
+  return options.filter((o) => picked.includes(o)).join("\n");
 }
 
 /** For the drafting prompt: the model may reuse these when a question means the same thing. */

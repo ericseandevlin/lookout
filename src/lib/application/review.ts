@@ -155,7 +155,7 @@ export async function getApplicationDetail(userId: string, id: string) {
       options: i.options,
       question: i.question,
       approvedVersionId: i.approvedVersionId,
-      eeoAnswer: i.kind === "eeo" && eeo?.consent ? resolve(eeo.profile, i.prompt, i.options) : null,
+      eeoAnswer: i.kind === "eeo" && eeo?.consent ? resolve(eeo.profile, i.prompt, i.options, i.fieldType === "multiselect") : null,
       salary: i.kind !== "eeo" && !i.options?.length && isSalaryQuestion(i.prompt) ? salaryHint(i.prompt) : null,
       versions: versions
         .filter((v) => v.itemId === i.id)

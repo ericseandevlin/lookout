@@ -438,3 +438,15 @@ describe("one question asked for two places (#1941)", () => {
     expect(list).toHaveLength(2);
   });
 });
+
+describe("a saved select-any answer (#2076)", () => {
+  const q = "Which states are you authorized to work in?";
+  const list = [{ key: answerKey(q), question: q, answer: "New Jersey\nNew York", updatedAt: "" }];
+  it("is reused when every line is on the list, in the form's order", () => {
+    expect(match(list as never, q, ["New York", "New Jersey", "Connecticut"], true)).toBe("New York\nNew Jersey");
+  });
+  it("is not reused when one line has no option, or on a pick-one question", () => {
+    expect(match(list as never, q, ["New York", "Connecticut"], true)).toBeNull();
+    expect(match(list as never, q, ["New York", "New Jersey", "Connecticut"])).toBeNull();
+  });
+});

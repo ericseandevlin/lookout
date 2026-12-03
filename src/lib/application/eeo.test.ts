@@ -443,3 +443,16 @@ describe("a question about one kind of veteran (#1832)", () => {
     );
   });
 });
+
+describe("a remembered select-all answer (#2076)", () => {
+  const prompt = "Race (select all that apply)";
+  const options = ["Asian", "Black or African American", "White", "Decline to self-identify"];
+  it("goes in whole, not just the category answer", () => {
+    const profile = { answers: { race: "White" }, exact: { [answerKey(prompt)]: "Asian\nWhite" } };
+    expect(resolve(profile, prompt, options, true)).toBe("Asian\nWhite");
+  });
+  it("is not used when a line is not on this form's list", () => {
+    const profile = { answers: { race: "White" }, exact: { [answerKey(prompt)]: "Asian\nPacific Islander" } };
+    expect(resolve(profile, prompt, options, true)).toBe("White");
+  });
+});
