@@ -117,6 +117,20 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       "15/1",
       "24/7",
       "Maybe later",
+      // #2088
+      "Q1 2027",
+      "End of Q1",
+      "Next quarter",
+      "Early 2027",
+      "Next year",
+      "Summer",
+      "Next winter",
+      "Winter 2027",
+      "After the holidays",
+      "After Christmas",
+      "In the new year",
+      "End of next month",
+      "Since 2019",
       "",
     ])
       expect(ext.dateAnswer(t), t).toBe(dateAnswer(t));

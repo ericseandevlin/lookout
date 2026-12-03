@@ -593,6 +593,59 @@ describe("runFill (#385)", () => {
     }
   });
 
+  it("a quarter, a season, a holiday, a part of next month or a year is a date (#2088)", () => {
+    // Thursday, December 3, 2026.
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["Q1 2027", "2027-01-01"],
+        ["Q2", "2027-04-01"],
+        ["Q4", "2026-12-03"],
+        ["End of Q1", "2027-03-31"],
+        ["mid-Q2 2027", "2027-05-15"],
+        ["Next quarter", "2027-01-01"],
+        ["Start of next quarter", "2027-01-01"],
+        ["End of the quarter", "2026-12-31"],
+        ["2027", "2027-01-01"],
+        ["Early 2027", "2027-01-01"],
+        ["Mid 2027", "2027-07-01"],
+        ["Late 2027", "2027-10-01"],
+        ["End of 2027", "2027-12-31"],
+        ["Next year", "2027-01-01"],
+        ["Early next year", "2027-01-01"],
+        ["Spring 2027", "2027-03-01"],
+        ["Summer", "2027-06-01"],
+        ["This summer", "2027-06-01"],
+        ["Late summer", "2027-08-01"],
+        ["Winter", "2026-12-03"],
+        ["Next winter", "2027-12-01"],
+        ["Winter 2027", "2027-01-01"],
+        ["In the fall", "2027-09-01"],
+        ["After the holidays", "2027-01-02"],
+        ["After New Year's", "2027-01-02"],
+        ["After Christmas", "2026-12-26"],
+        ["In the new year", "2027-01-01"],
+        ["Beginning of next month", "2027-01-01"],
+        ["End of next month", "2027-01-31"],
+        ["Mid next month", "2027-01-15"],
+        // Not a time: a past year, a place, a quarter of anything else.
+        ["Since 2019", ""],
+        ["Starting 2027", "2027-01-01"],
+        ["Sometime in early 2027.", "2027-01-01"],
+        ["2026-2027", ""],
+        ["Springfield", ""],
+        ["A quarter of my time", ""],
+        ["Flexible", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+      // In the middle of summer, "Summer" is today and "Next summer" a year on.
+      vi.setSystemTime(new Date(2027, 6, 10, 12));
+      expect([dateAnswer("Summer"), dateAnswer("Next summer"), dateAnswer("Q3"), dateAnswer("Next quarter")]).toEqual(["2027-07-10", "2028-06-01", "2027-07-10", "2027-10-01"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a one-choice <select> with several lines takes the first and reports the rest not filled (#1132)", async () => {
     const id = await seed("approved", [{ kind: "field", prompt: "Which office?", content: "Boston\nRemote" }]);
     page = fakePage([{ kind: "control", label: "Which office?", tag: "select", options: ["Boston", "Denver", "Remote"] }]);
