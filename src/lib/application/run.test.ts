@@ -345,6 +345,42 @@ describe("processApplication (#378)", () => {
     expect(failed.report.usd).toBeCloseTo(0.04);
   });
 
+  it("stops paying for drafts once the person cancels during the keyword call (#2106)", async () => {
+    const { app } = await seedApp();
+    const keywords = replies["apply-keywords"];
+    replies["apply-keywords"] = async (c) => {
+      await db.delete(schema.applications).where(eq(schema.applications.id, app.id));
+      return keywords(c);
+    };
+    await processApplication(app.id);
+    expect(await getApp(app.id)).toBeUndefined();
+    expect(completeJSON.mock.calls.map((c) => c[0].name)).toEqual(["apply-keywords"]);
+    expect(findOutreach).not.toHaveBeenCalled();
+  });
+
+  it("skips people research once the person cancels during the answers (#2106)", async () => {
+    const { app } = await seedApp();
+    const answers = replies["apply-answers"];
+    replies["apply-answers"] = async (c) => {
+      await db.delete(schema.applications).where(eq(schema.applications.id, app.id));
+      return answers(c);
+    };
+    await processApplication(app.id);
+    expect(await getApp(app.id)).toBeUndefined();
+    expect(findOutreach).not.toHaveBeenCalled();
+  });
+
+  it("does not draft at all once the person cancels during the scan (#2106)", async () => {
+    const { app } = await seedApp();
+    fetchPage.mockImplementationOnce(async (url: string) => {
+      await db.delete(schema.applications).where(eq(schema.applications.id, app.id));
+      return servePage(url);
+    });
+    await processApplication(app.id);
+    expect(await getApp(app.id)).toBeUndefined();
+    expect(completeJSON).not.toHaveBeenCalled();
+  });
+
   it("still drafts when people research is down", async () => {
     const { app } = await seedApp();
     findOutreach.mockRejectedValue(new Error("Search is down"));
