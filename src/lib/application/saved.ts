@@ -45,13 +45,22 @@ const REFERRAL = /\breferr|\bemployee\b|\bfriend|\bcolleague|\bco-?worker|\brecr
 export const onlyThisOne = (question: string, answer: string) =>
   (ONE_EMPLOYER.test(question) && !/^no\b/i.test(answer.trim())) || ((START.test(question) || NOTICE.test(question)) && DATE.test(answer)) || (HEARD.test(question) && REFERRAL.test(answer));
 
-export const answerKey = (q: string) =>
+// "How did you hear about us? Select all that apply." is the bare question with a hint after it (#2085). Only after a
+// sentence ends, so a question that is nothing but "Select all that apply" keeps its words.
+const PICK_TAIL = /(?<=[.?!:])\s*(?:please\s+)?(?:select|check|choose|pick|mark|tick)\s+(?:all|any|one or more|as many as)(?:\s+(?:that|which)\s+(?:apply|applies))?\s*[.!]?\s*$/i;
+
+const keyOf = (q: string) =>
   q
     .toLowerCase()
     .replace(/\(.*?\)/g, " ")
     .replace(/[^a-z0-9 ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+export const answerKey = (q: string) => keyOf(q.replace(PICK_TAIL, " "));
+
+/** This question's key, then the key it was saved under before #2085 when that differs. */
+export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q)])];
 
 /**
  * What the parentheses add to a question: "(United States)" or "(US roles)", but not a field marker like "(required)".
@@ -60,7 +69,7 @@ export const answerKey = (q: string) =>
 const qualifier = (q: string) =>
   [...q.toLowerCase().matchAll(/\((.*?)\)/g)]
     .map((m) => m[1].replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())
-    .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t) && !HINT.test(t))
+    .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t) && !HINT.test(t) && !PICK_HINT.test(t))
     .join("|");
 
 // How to type the answer, not a different question: "(include country code)", "(e.g. 555-555-5555)", "(with area code)",
@@ -82,6 +91,9 @@ const HINT = new RegExp(
     String.raw`\bpreferred$`,
   ].join("|"),
 );
+
+// "(select all that apply)", "(check all that apply)", "(select any)", "(choose one or more)" ask the same question (#2085).
+const PICK_HINT = /^(?:please )?(?:select|check|choose|pick|mark|tick) (?:all|any|one or more|as many as)(?: (?:that|which) (?:apply|applies))?$/;
 
 /** Is this question one we should remember the answer to? */
 // Work authorization and sponsorship don't change with the role: "authorized to work in the United States for this
@@ -135,7 +147,7 @@ export function upsert(list: SavedAnswer[], question: string, answer: string): S
   // Without one on either side it is the same question reworded: "Phone (mobile)" fixes "Phone" (#575).
   const q = qualifier(question);
   const rest = list.filter((s) => {
-    if (s.key !== key) return true;
+    if (s.key !== key && answerKey(s.question) !== key) return true;
     const sq = qualifier(s.question);
     return !!q && !!sq && sq !== q;
   });
@@ -145,7 +157,9 @@ export function upsert(list: SavedAnswer[], question: string, answer: string): S
 /** A saved answer for the same question, if it fits the form's choices. */
 export function match(list: SavedAnswer[], question: string, options?: string[] | null, multi = false): string | null {
   // Answers saved before #1032 may still hold one employer's Yes, and before #1227 one job's country: never reuse those.
-  const hit = list.find((s) => s.key === answerKey(question) && qualifier(s.question) === qualifier(question) && !onlyThisOne(s.question, s.answer) && !EEO.test(s.question) && !JOB_PLACE.test(s.question));
+  // Keyed by today's reading of the saved wording, so one saved with "Select all that apply." before #2085 matches too.
+  const key = answerKey(question);
+  const hit = list.find((s) => (s.key === key || answerKey(s.question) === key) && qualifier(s.question) === qualifier(question) && !onlyThisOne(s.question, s.answer) && !EEO.test(s.question) && !JOB_PLACE.test(s.question));
   if (!hit) return null;
   if (!options?.length) return hit.answer;
   // The form's own spelling of the saved answer: "Full time" lands on "Full-time" (#1524).

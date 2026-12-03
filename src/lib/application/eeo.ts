@@ -1,4 +1,4 @@
-import { answerKey, sameOptions } from "./saved";
+import { answerKeys, sameOptions } from "./saved";
 
 /**
  * Voluntary EEO questions (#122). The person's answers live only in their profile, encrypted, and
@@ -184,7 +184,8 @@ const VETERAN_KIND =
 /** The answer to fill for one EEO question: the exact wording first, then the category answer. */
 export function resolve(profile: EeoProfile, prompt: string, options: string[] | null, multi = false): string | null {
   const opts = options ?? [];
-  const saved = profile.exact[answerKey(prompt)];
+  // The key from before #2085 too, when the wording ended in "Select all that apply."
+  const saved = answerKeys(prompt).map((k) => profile.exact[k]).find(Boolean);
   if (saved && (!opts.length || opts.includes(saved))) return saved;
   // A remembered select-all answer ("Asian" and "White", one per line) is theirs too, not only a single option (#2076).
   const several = saved && multi ? sameOptions(saved, opts) : null;

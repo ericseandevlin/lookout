@@ -20,7 +20,7 @@ import { askCurrency, askPer, asksBase, asksMinimum, asksThousands, isSalaryQues
 import { getActiveSearch } from "@/lib/searches";
 import { loadEeo, saveEeo } from "./eeoStore";
 import { masterForDrafts, roleSwaps } from "./masterCheck";
-import { answerKey } from "./saved";
+import { answerKey, answerKeys } from "./saved";
 import { canAutoSubmit } from "./submit";
 import { submitMode } from "./submitMode";
 import { approvedFor, keywordPicks, keywordRows, trimRows } from "./evidence";
@@ -230,8 +230,9 @@ export async function editItem(userId: string, appId: string, itemId: string, co
     // Remembered for this exact wording, in the encrypted profile only.
     const { consent, profile } = await loadEeo(userId);
     if (!consent) throw new HttpError(409, "Turn on EEO answers on your profile first.");
+    // A key saved before #2085 goes, so it can't come back from under the new one.
+    for (const k of answerKeys(it.prompt)) delete profile.exact[k];
     if (content) profile.exact[answerKey(it.prompt)] = content;
-    else delete profile.exact[answerKey(it.prompt)];
     await saveEeo(userId, { profile });
     return a.status;
   }
