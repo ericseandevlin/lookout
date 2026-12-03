@@ -46,6 +46,14 @@ describe("parseDraft", () => {
     expect(splitRole("Designer, Coach")).toEqual({ text: "Designer, Coach" });
   });
 
+  it("splits short years and other open ends off role lines (#1997)", () => {
+    for (const right of ["Jan '19 – Mar '21", "Mar’19 – Present", "2019 – Today", "2019 – Ongoing", "March 2019 – to date", "2019 – Till date", "2019 to date", "2019 till date", "2019 - until now"])
+      expect(splitRole(`Designer, Acme | ${right}`)).toEqual({ text: "Designer, Acme", right });
+    expect(splitRole("Designer, Acme, Jan '19 – Present")).toEqual({ text: "Designer, Acme", right: "Jan '19 – Present" });
+    // A word that only starts like an open end is not one.
+    expect(splitRole("Designer, Acme | 2019 – Nowhere Labs")).toEqual({ text: "Designer, Acme | 2019 – Nowhere Labs" });
+  });
+
   it("gives plain text with no markup", () => {
     const t = toPlain(md);
     expect(t).not.toMatch(/[#*]/);
