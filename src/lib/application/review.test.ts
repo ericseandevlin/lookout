@@ -309,6 +309,28 @@ describe("sentRecord and markSubmitted", () => {
     expect((await app(appId)).confirmation).toEqual(first.confirmation);
   });
 
+  it("refuses when Submit for me claims it between the check and the write (#2064)", async () => {
+    const { appId } = await seed("approved", [{ kind: "resume", prompt: "Resume", approved: true }], "browser");
+    const orig = db.transaction.bind(db);
+    // Submit for me's claim lands after markSubmitted read "approved".
+    const spy = vi.spyOn(db, "transaction").mockImplementationOnce(async (fn, config) => {
+      await db.update(schema.applications).set({ status: "submitting" }).where(eq(schema.applications.id, appId));
+      return orig(fn, config);
+    });
+    await expect(markSubmitted(userId, appId)).rejects.toMatchObject({ status: 409, message: "It's already sending." });
+    spy.mockRestore();
+    const a = await app(appId);
+    expect(a.status).toBe("submitting");
+    expect(a.confirmation).toBeNull();
+    const [uo] = await db.select().from(schema.userOpportunities).where(eq(schema.userOpportunities.opportunityId, oppId));
+    expect(uo.stage).not.toBe("Applied");
+  });
+
+  it("says it's already sending while Submit for me runs", async () => {
+    const { appId } = await seed("submitting", [{ kind: "resume", prompt: "Resume", approved: true }], "browser");
+    await expect(markSubmitted(userId, appId)).rejects.toMatchObject({ status: 409, message: "It's already sending." });
+  });
+
   it("is a 404 for someone else's application", async () => {
     const { appId } = await seed("manual", [{ kind: "resume", prompt: "Resume", approved: true }]);
     await expect(markSubmitted(otherId, appId)).rejects.toMatchObject({ status: 404 });
