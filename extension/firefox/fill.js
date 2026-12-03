@@ -88,13 +88,15 @@
    * onsite?" (#888). Long labels (80+ characters) match on their first 80, as in pickOne. A "(required)" or "(optional)"
    * mark is not part of the label, and a label holds the question only as whole words: "City" is not in "Ethnicity" (#1253).
    */
-  function labeledBy(all, prompt) {
+  function labeledBy(all, prompt, nth = 0) {
     const q = norm(prompt);
     const own = (el) => labelOf(el).replace(/\s*\((?:required|optional)\)$/, "");
     const word = new RegExp(`(?:^|[^\\p{L}\\p{N}])${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
     const long = (el) => Math.min(labelOf(el).length, q.length) >= 80 && sameText(labelOf(el), prompt);
     // Two controls with the question's own label: the phone's Country picker is not the "Country" question (#1498).
     const exact = all.filter((el) => own(el) === q);
+    // The second "If yes, please explain" is the second box with that label, same as the worker (#2084).
+    if (nth) return exact[nth] || all.filter((el) => word.test(labelOf(el)))[nth] || null;
     return (exact.length > 1 && exact.find((el) => !isPhoneCountry(el))) || exact[0] || all.find((el) => word.test(labelOf(el))) || all.find(long) || null;
   }
 
@@ -114,9 +116,9 @@
   const listButton = (el) => el.tagName === "BUTTON" && el.getAttribute("aria-haspopup") === "listbox";
 
   // A button input ("Apply with LinkedIn") is not a field: typing into it overwrites its caption (#1399).
-  function controlFor(prompt) {
+  function controlFor(prompt, nth = 0) {
     const input = "input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image])";
-    return labeledBy([...document.querySelectorAll(`${input}, textarea, select, [role=combobox], button[aria-haspopup=listbox]`)], prompt);
+    return labeledBy([...document.querySelectorAll(`${input}, textarea, select, [role=combobox], button[aria-haspopup=listbox]`)], prompt, nth);
   }
 
   /** A lone checkbox labeled with the question itself ("I agree to the privacy policy", #669). */
@@ -568,7 +570,7 @@
   async function fillOne(step) {
     try {
       if (step.kind === "file") return await fillFile(step);
-      const found = controlFor(step.prompt);
+      const found = controlFor(step.prompt, step.nth);
       // A choice whose group is named by the question beats a box whose label only holds it: "How did you hear about us?"
       // is not "If other, how did you hear about us?" (#952). Same as the worker.
       const named = found && step.kind === "choice" && labelOf(found) !== norm(step.prompt) ? groupFor(step.prompt) : null;
