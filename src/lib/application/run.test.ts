@@ -50,7 +50,7 @@ const { emptyUsage } = await import("@/lib/ai/llm");
 const { lettersWritten, fillLetters } = await import("./run");
 
 const GH_URL = "https://job-boards.greenhouse.io/engines/jobs/123";
-const GH_API = "https://boards-api.greenhouse.io/v1/boards/engines/jobs/123?questions=true";
+const GH_API = "https://boards-api.greenhouse.io/v1/boards/engines/jobs/123?questions=true&pay_transparency=true";
 const ghJob = (questions: { label: string; required?: boolean; type: string }[]) =>
   JSON.stringify({
     title: "Design Systems Lead",
@@ -125,6 +125,14 @@ describe("scanPosting (#378)", () => {
     expect(scan.items.map((i) => i.prompt)).toContain("Why do you want to work here?");
     expect(scan.postingHtml).toContain("<p>Lead our design system.</p>");
     expect(completeJSON).not.toHaveBeenCalled();
+  });
+
+  it("asks the board API for pay, so the pay range reaches the posting text (#2014)", async () => {
+    const pay = [{ min_cents: 11520000, max_cents: 16200000, currency_type: "USD", title: "United States Salary Range" }];
+    pages.set(GH_API, JSON.stringify({ ...JSON.parse(ghJob(FORM)), pay_input_ranges: pay }));
+    const scan = await scanPosting(GH_URL, emptyUsage());
+    expect(new URL(fetchPage.mock.calls[0][0] as string).searchParams.get("pay_transparency")).toBe("true");
+    expect(scan.postingHtml).toContain("<p>United States Salary Range: $115,200 – $162,000 USD</p>");
   });
 
   it("calls a posting closed when the board API answers 404", async () => {
@@ -623,7 +631,7 @@ describe("cover letter strategies written once (#1484)", () => {
 
 describe("embedded Greenhouse boards and Ashby outages (#438)", () => {
   const PAGE = "https://careers.analytical-engines.com/jobs?gh_jid=123";
-  const api = (board: string) => `https://boards-api.greenhouse.io/v1/boards/${board}/jobs/123?questions=true`;
+  const api = (board: string) => `https://boards-api.greenhouse.io/v1/boards/${board}/jobs/123?questions=true&pay_transparency=true`;
 
   it("uses the board the company page embeds, and the Greenhouse embed form", async () => {
     pages.set(PAGE, `<script src="https://boards.greenhouse.io/embed/job_board/js?for=engines"></script>`);
