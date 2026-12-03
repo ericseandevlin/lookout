@@ -325,6 +325,68 @@ describe("a plain question, and a question back (#1449)", () => {
   });
 });
 
+describe("a question back that went unanswered (#2010)", () => {
+  it("answers it in code when the model moves on, and the topic stays open", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    replies = [ask("AI-assisted prototyping", "What did you build with AI-assisted prototyping yourself?")];
+    let v = await openInterview(user.id);
+    const first = v.current!;
+    // The model ignores the question back twice and jumps to a new topic.
+    replies = [ask("design-tool plugins", "Tell me about design-tool plugins you built."), ask("design-tool plugins", "Tell me about design-tool plugins you built.")];
+    await act(user.id, first.id, "answer", "What is this in reference to?");
+    v = await openInterview(user.id);
+    expect(v.current?.followUp).toBe(true);
+    // The reason the first question was asked, then the question again.
+    expect(v.current?.question).toMatch(/^Asked by .+ finds\. What did you build with AI-assisted prototyping yourself\?$/);
+    expect(completeJSON.mock.calls[1][0].user).toContain("Their newest answer is a question back to you");
+    // The thread is on screen: the first question and the question back.
+    expect(v.turns.map((t) => t.answer)).toContain("What is this in reference to?");
+  });
+
+  it("replies to it when the interview opens again after the step failed", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    replies = [ask("AI-assisted prototyping", "What did you build with AI-assisted prototyping yourself?")];
+    let v = await openInterview(user.id);
+    replies = []; // the model call fails
+    await act(user.id, v.current!.id, "answer", "What is this in reference to?");
+    replies = [ask("AI-assisted prototyping", "Most of your top finds ask for fast prototypes. What did you build with AI-assisted prototyping?", "follow_up")];
+    v = await openInterview(user.id);
+    expect(v.current?.followUp).toBe(true);
+    expect(v.current?.question).toBe("Most of your top finds ask for fast prototypes. What did you build with AI-assisted prototyping?");
+  });
+
+  it("never counts a question back as covering its topic", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    replies = [ask("AI-assisted prototyping", "What did you build with AI-assisted prototyping yourself?")];
+    const v = await openInterview(user.id);
+    replies = [ask("AI-assisted prototyping", "Fast prototypes come up in your finds. What did you build with AI-assisted prototyping?", "follow_up")];
+    await act(user.id, v.current!.id, "answer", "Why do you ask?");
+    expect(completeJSON.mock.calls.at(-1)![0].user).toMatch(/Topics already covered: \(none\)/);
+  });
+
+  it("shows a waiting follow-up's earlier questions after a long break", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    replies = [ask("event budgets", "Tell me about an event budget you owned.")];
+    let v = await openInterview(user.id);
+    replies = [ask("event budgets", "How big was that event budget, roughly?", "follow_up")];
+    await act(user.id, v.current!.id, "answer", "The spring gala at Harbor Hall.");
+    // The answer was given 5 hours ago, so the sitting has ended.
+    const ago = new Date(Date.now() - 5 * 60 * 60_000);
+    await db.update(schema.interviewTurns).set({ answeredAt: ago, createdAt: ago }).where(eq(schema.interviewTurns.answer, "The spring gala at Harbor Hall."));
+    v = await openInterview(user.id);
+    expect(v.current?.question).toBe("How big was that event budget, roughly?");
+    expect(v.turns.map((t) => t.answer)).toEqual(["The spring gala at Harbor Hall."]);
+  });
+
+  it("asks a new topic again when its question doesn't name the topic", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    replies = [ask("design-tool plugins", "What did it do, who used it, and what changed for them?"), ask("design-tool plugins", "Tell me about a design-tool plugin you built: what it did and who used it.")];
+    const v = await openInterview(user.id);
+    expect(v.current?.question).toBe("Tell me about a design-tool plugin you built: what it did and who used it.");
+    expect(completeJSON.mock.calls.at(-1)![0].user).toContain("the question must name its topic");
+  });
+});
+
 describe("the walkthrough faults (#1531)", () => {
   it("never asks for a number the resume already gives", async () => {
     const { user } = await seedUser(ALL_ANSWERS);
@@ -341,17 +403,17 @@ describe("the walkthrough faults (#1531)", () => {
 
   it("keeps a question whose closest line is not really in the resume", async () => {
     const { user } = await seedUser(ALL_ANSWERS);
-    replies = [{ backs: [], facts: [], next: { type: "new_topic", topic: "team size", question: "How many people did you manage?", why: "It shows scope.", closest: "Led a team of 3 designers" } }];
+    replies = [{ backs: [], facts: [], next: { type: "new_topic", topic: "team size", question: "How many people were on the team you managed?", why: "It shows scope.", closest: "Led a team of 3 designers" } }];
     const v = await openInterview(user.id);
-    expect(v.current?.question).toBe("How many people did you manage?");
+    expect(v.current?.question).toBe("How many people were on the team you managed?");
   });
 
   it("drops a reason that cites finds when there are none yet", async () => {
     const { user } = await seedUser(ALL_ANSWERS);
     await db.delete(schema.userOpportunities).where(eq(schema.userOpportunities.userId, user.id));
-    replies = [{ backs: [], facts: [], next: { type: "new_topic", topic: "staff scope", question: "Tell me about work you led across teams.", why: "Top finds ask for staff-level scope.", closest: "" } }];
+    replies = [{ backs: [], facts: [], next: { type: "new_topic", topic: "staff scope", question: "Tell me about staff-level work you led across teams.", why: "Top finds ask for staff-level scope.", closest: "" } }];
     const v = await openInterview(user.id);
-    expect(v.current?.question).toBe("Tell me about work you led across teams.");
+    expect(v.current?.question).toBe("Tell me about staff-level work you led across teams.");
     expect(v.current?.why).toBe("");
   });
 

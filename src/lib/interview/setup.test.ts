@@ -92,8 +92,8 @@ describe("readSetupAnswer: text", () => {
   });
 
   it("saves the lead win as a result and what's off the table as a dealbreaker", () => {
-    expect(readSetupAnswer(q("q4"), "Cut churn 20%").fact.kind).toBe("result");
-    expect(readSetupAnswer(q("q5"), "No travel").fact.kind).toBe("dealbreaker");
+    expect(readSetupAnswer(q("q4"), "Cut churn 20%").fact!.kind).toBe("result");
+    expect(readSetupAnswer(q("q5"), "No travel").fact!.kind).toBe("dealbreaker");
   });
 });
 
