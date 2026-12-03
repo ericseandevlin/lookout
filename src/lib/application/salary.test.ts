@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askCurrency, askPer, asksBase, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
+import { askCurrency, askPer, asksBase, asksOnlyPay, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
 
 describe("suggestSalary", () => {
   it("leaves a non-USD range blank and asks, showing it in its own currency (#914)", () => {
@@ -1027,5 +1027,14 @@ describe("suggestSalary: a question in another currency (#1796)", () => {
 
   it("with no floor, target or range there is still nothing to suggest", () => {
     expect(suggestSalary({ min: null, max: null, currency: null, asksIn: "GBP" })).toBeNull();
+  });
+});
+
+describe("asksOnlyPay (#2112)", () => {
+  it.each(["What are your salary expectations?", "Desired salary", "Salary expectations (base). We do not ask about salary history.", "How much do you expect to earn?"])("%s asks only for pay", (q) => {
+    expect(asksOnlyPay(q)).toBe(true);
+  });
+  it.each(["Why do you want to work here, and what are your salary expectations?", "What are your salary expectations? Also, why are you leaving your current role?", "Tell us about yourself and what you expect to be paid."])("%s asks something else too", (q) => {
+    expect(asksOnlyPay(q)).toBe(false);
   });
 });

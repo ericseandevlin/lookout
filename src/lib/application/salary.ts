@@ -175,6 +175,13 @@ const asksForNumber = (s: string) =>
  */
 export const isSalaryQuestion = (prompt: string) => sentences(prompt).some((s) => SALARY_ASK.test(s) && asksForNumber(s) && !asksPastPay(s) && !rangeCheck(s));
 
+// A second question in the same label: "Why do you want to work here, and what are your salary expectations?" (#2112).
+const OTHER_ASK = /\b(why|how (?!much)|tell us|describe|explain|walk us)\b/i;
+const clauses = (t: string) => sentences(t).flatMap((s) => s.split(/,?\s+(?:and|also)\s+(?=(?:what|why|how|where|when|which|who|tell|describe|share|explain|please)\b)/i));
+
+/** A salary ask and nothing else, so its answer is the number alone (#2112). */
+export const asksOnlyPay = (prompt: string) => isSalaryQuestion(prompt) && !clauses(prompt).some((c) => OTHER_ASK.test(c) && !isSalaryQuestion(c));
+
 /** The sentence asks about past pay, not "we do not need your current salary" or "current salary not required" (#652). */
 function asksPastPay(s: string) {
   const m = s.match(PAST_PAY);

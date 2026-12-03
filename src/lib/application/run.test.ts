@@ -1022,6 +1022,23 @@ describe("planted words, salary asks and saved answers in drafts (#569)", () => 
     expect(item.approvedVersionId).toBeNull();
   });
 
+  it("keeps the drafted essay or letter when the question also asks for pay, with the ask in the note (#2112)", async () => {
+    const essay = "Why do you want to work here, and what are your salary expectations?";
+    const letter = "Cover Letter (please include your salary expectations)";
+    pages.set(GH_API, ghJob([...FORM.slice(0, 3), { label: essay, type: "textarea" }, { label: letter, type: "input_file" }]));
+    const s = await seedApp();
+    await db.update(schema.opportunities).set({ compMin: 180000, compMax: 220000 }).where(eq(schema.opportunities.id, s.opp.id));
+    await db.insert(schema.searches).values({ userId: s.user.id, name: "Job search", answers: { floor: "170000", target: "200000" } });
+    await processApplication(s.app.id);
+    const items = await itemsOf(s.app.id);
+    const e = items.find((i) => i.prompt === essay)!;
+    expect(e.versions[0].content).toContain("design systems");
+    expect(e.versions[0].note).toContain("For the pay part: $200,000.");
+    const l = items.find((i) => i.prompt === letter)!;
+    expect(l.kind).toBe("cover_letter");
+    expect(l.versions[0].content).not.toMatch(/^\$[\d,]+$/);
+  });
+
   it("fills a saved preferred name, not the account first name (#1048)", async () => {
     pages.set(GH_API, ghJob([...FORM, { label: "Preferred First Name", type: "input_text" }]));
     const { user, app } = await seedApp();

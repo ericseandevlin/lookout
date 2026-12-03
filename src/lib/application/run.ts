@@ -23,7 +23,7 @@ import { findTraps, removeTraps, stripBoilerplate, stripHidden, trapWordsIn } fr
 import { ensureMaster } from "./master";
 import { findOutreach, type OutreachItem } from "./outreach";
 import { roleSwaps } from "./masterCheck";
-import { askCurrency, askPer, asksBase, asksMinimum, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
+import { askCurrency, askPer, asksBase, asksMinimum, asksOnlyPay, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
 import { getActiveSearch } from "@/lib/searches";
 import {
   ANSWERS_SYSTEM,
@@ -690,8 +690,10 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
       // The personal line must come from a saved story, or Lookout asks for one (#155).
       const a = it.kind === "cover_letter" ? checkStory(checked, raw, inp.stories ?? [], opp.company) : checked;
       // Salary asks are math, not model judgment: the top quarter of their range, never below the floor (#139).
-      const ask = !it.options?.length && isSalaryQuestion(it.prompt) ? suggestSalary({ ...inp.pay, min: opp.compMin, max: opp.compMax, currency: opp.currency, basis: rangeBasis(inp.posting.text), asksBase: asksBase(it.prompt), asksMinimum: asksMinimum(it.prompt), per: askPer(it.prompt), thousands: asksThousands(it.prompt), asksIn: askCurrency(it.prompt) }) : null;
-      if (ask) out.set(it.id, { content: ask.amount ?? "", note: ask.note, sources: ["posting range", "your profile: comp floor and target"], question: ask.question ?? null });
+      // Only a field or answer: a cover letter or essay that also asks for pay keeps its draft, with the ask in the note (#2112).
+      const ask = !it.options?.length && (it.kind === "field" || it.kind === "answer") && isSalaryQuestion(it.prompt) ? suggestSalary({ ...inp.pay, min: opp.compMin, max: opp.compMax, currency: opp.currency, basis: rangeBasis(inp.posting.text), asksBase: asksBase(it.prompt), asksMinimum: asksMinimum(it.prompt), per: askPer(it.prompt), thousands: asksThousands(it.prompt), asksIn: askCurrency(it.prompt) }) : null;
+      if (ask && asksOnlyPay(it.prompt)) out.set(it.id, { content: ask.amount ?? "", note: ask.note, sources: ["posting range", "your profile: comp floor and target"], question: ask.question ?? null });
+      else if (ask) out.set(it.id, { ...a, content: humanize(a.content), note: [a.note, ask.amount ? `For the pay part: ${ask.amount}.` : "", ask.note].filter(Boolean).join("\n\n") });
       // Choice answers must stay exactly as the form words them.
       else out.set(it.id, it.options?.length ? a : { ...a, content: humanize(a.content) });
     }
