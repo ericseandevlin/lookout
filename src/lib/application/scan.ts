@@ -206,7 +206,11 @@ export function parseGreenhouse(json: unknown): Omit<ScanResult, "ats" | "route"
     .filter((r) => r.min_cents || r.max_cents)
     .map((r) => {
       const sign = !r.currency_type || /^usd$/i.test(r.currency_type) ? "$" : "";
-      return `${r.title ?? "Pay"}: ${[r.min_cents, r.max_cents].filter(Boolean).map((c) => `${sign}${Math.round(c! / 100).toLocaleString("en-US")}`).join(" – ")} ${r.currency_type ?? ""}`.trim();
+      const n = (c: number) => `${sign}${Math.round(c / 100).toLocaleString("en-US")}`;
+      // One end is not the exact pay: a top alone is "Up to", a bottom alone has "+", as in the finds email (#2005).
+      const [lo, hi] = [r.min_cents, r.max_cents];
+      const range = lo && hi ? (lo === hi ? n(lo) : `${n(lo)} – ${n(hi)}`) : lo ? `${n(lo)}+` : `Up to ${n(hi!)}`;
+      return `${r.title ?? "Pay"}: ${range} ${r.currency_type ?? ""}`.trim();
     });
   const facts = [job.title && `<p>Title: ${job.title}</p>`, job.location?.name && `<p>Location: ${job.location.name}</p>`, ...pay.map((p) => `<p>${p}</p>`)].filter(Boolean).join("");
   const body = job.content?.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");

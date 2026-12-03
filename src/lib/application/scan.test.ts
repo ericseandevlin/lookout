@@ -179,6 +179,14 @@ describe("parseGreenhouse", () => {
     expect(r.postingHtml).toBe("<p>Pay: 80,000 – 100,000 EUR</p><p>x</p>");
   });
 
+  it("writes a pay range with one end as 'Up to' or '+', and equal ends as one number (#2005)", () => {
+    const pay = (min_cents: number | null, max_cents: number | null) =>
+      parseGreenhouse({ ...job, content: "<p>x</p>", pay_input_ranges: [{ min_cents, max_cents, currency_type: "USD", title: "Base salary" }] }).postingHtml;
+    expect(pay(null, 18000000)).toBe("<p>Base salary: Up to $180,000 USD</p><p>x</p>");
+    expect(pay(15000000, null)).toBe("<p>Base salary: $150,000+ USD</p><p>x</p>");
+    expect(pay(15000000, 15000000)).toBe("<p>Base salary: $150,000 USD</p><p>x</p>");
+  });
+
   it("lists every question with kind, requiredness and options", () => {
     const r = parseGreenhouse(job);
     expect(r.items.map((i) => [i.kind, i.required])).toEqual([
