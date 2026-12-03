@@ -104,6 +104,8 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
   let mode = cfg.jsonMode;
   let maxTokens = req.maxTokens ?? 8000;
   let cutOff = false;
+  // Some models (Claude Sonnet 5.5 on OpenRouter) refuse a call with thinking off; those get a little thinking instead.
+  let thinkingOff = true;
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(`${cfg.baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
@@ -120,7 +122,7 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
         temperature: 0.2,
         // These calls fill a fixed format, so the model's thinking only spends the reply budget: a reasoning model on
         // OpenRouter counts its thinking against max_tokens and cut long replies off mid-JSON (#188).
-        ...(/openrouter\.ai/.test(cfg.baseUrl) && { reasoning: { enabled: false } }),
+        ...(/openrouter\.ai/.test(cfg.baseUrl) && { reasoning: thinkingOff ? { enabled: false } : { effort: "low" } }),
         response_format:
           mode === "schema"
             ? { type: "json_schema", json_schema: { name: req.name, schema: jsonSchema, strict: false } }
@@ -135,6 +137,12 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
       const body = (await res.text()).slice(0, 400);
       if (strictRouting(cfg) && /no endpoints|no allowed providers/i.test(body)) {
         throw new AiConfigError("No zero-retention host serves this model on OpenRouter. Pick another model, or switch Data privacy to Standard in Admin > AI settings.");
+      }
+      if (res.status === 400 && thinkingOff && /reasoning is mandatory/i.test(body)) {
+        thinkingOff = false;
+        maxTokens = Math.max(maxTokens, 8000);
+        attempt--; // not a try at the answer
+        continue;
       }
       // Providers without json_schema support say so with a 400/422; drop to plain JSON mode once.
       if ((res.status === 400 || res.status === 422) && mode === "schema") {
