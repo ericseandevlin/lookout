@@ -53,8 +53,9 @@ import { compLabel } from "@/lib/digestComp";
  * Runs in the app process, started right after queuing and swept by the scheduler for anything left behind.
  */
 
+// Greenhouse sends pay_input_ranges only with pay_transparency=true, so without it no pay line reaches the drafts (#2014).
 async function ghJob(board: string, id: string) {
-  const { html } = await fetchPage(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs/${id}?questions=true`);
+  const { html } = await fetchPage(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs/${id}?questions=true&pay_transparency=true`);
   return JSON.parse(html) as unknown;
 }
 
