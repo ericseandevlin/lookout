@@ -368,6 +368,14 @@ describe("runFill (#385)", () => {
     expect(["$2.3K", "$1.2M", "7.5 years", "165000", "5 months", "$165,000 base"].map(numberAnswer)).toEqual(["2300", "1200000", "7.5", "165000", "5", "165000"]);
   });
 
+  it("pay said by its decade is thousands (#2090)", () => {
+    expect(["Low 200s", "$200s", "Mid 170s", "mid-170s", "High 150s", "Upper 150's", "the low $200s", "Mid $90s", "Around the mid 170s, flexible"].map(numberAnswer)).toEqual([
+      "200000", "200000", "175000", "175000", "158000", "158000", "200000", "95000", "175000",
+    ]);
+    // An age, a decade of years, and a plain number stay as they are.
+    expect(["Late 20s", "1990s", "5 years", "170"].map(numberAnswer)).toEqual(["20", "1990", "5", "170"]);
+  });
+
   it("a range's k covers its bare first end (#1254)", () => {
     expect(["$120-150k", "120 to 150K", "$120 – $150k", "$1-1.5M", "$120,000 - 150k", "5 - 10 years"].map(numberAnswer)).toEqual(["120000", "120000", "120000", "1000000", "120000", "5"]);
     // Any currency on the second end, not only "$" (#1771).

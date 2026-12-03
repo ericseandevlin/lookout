@@ -492,7 +492,7 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
  * "165 thousand" and "1.2 million"; a lone lowercase m after a space ("5 m") is left alone, as months or minutes (#1585).
  * The second end may start with any currency mark or code: "£60 - £70k" is 60000, as "$60 - $70k" is (#1771).
  * "And" joins the ends like "to": "Between 150 and 170k" is 150000 (#1851). "1,2 Mio", "1.2 mil" and "25 lakh" are
- * 1200000, 1200000 and 2500000 (#1863).
+ * 1200000, 1200000 and 2500000 (#1863). "Mid 170s" is 175000 (#2090).
  */
 const DOT_THOUSANDS = /(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g;
 // A space, no-break space, narrow no-break space or apostrophe between groups of three is thousands too: "150 000 €" and
@@ -514,8 +514,18 @@ const bigUnits = (t: string) =>
     return a ? `${n(a)}${sep}${n(b)}` : n(b);
   });
 
+// Pay said by its decade (#2090): "Low 200s" and "$200s" are 200000, "Mid 170s" 175000, "High 150s" 158000. A number in
+// the hundreds, or two digits after a $; "late 20s" (an age) and "1990s" are left alone.
+const DECADE = /(?:\b(low(?:er)?|mid(?:dle)?|high(?:er)?|upper)[\s-]+(?:the\s+)?)?(\$\s?)?(?<![\d.,])(\d{2,3})['’]?s\b/gi;
+const decades = (t: string) =>
+  t.replace(DECADE, (all, part: string | undefined, dollar: string | undefined, n: string) => {
+    if (!dollar && n.length < 3) return all;
+    const p = (part ?? "").toLowerCase();
+    return String(+n * 1000 + (p.startsWith("mid") ? 5000 : /^(?:high|upper)/.test(p) ? 8000 : 0));
+  });
+
 export const numberAnswer = (t: string) => {
-  t = bigUnits(t);
+  t = decades(bigUnits(t));
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
   t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
