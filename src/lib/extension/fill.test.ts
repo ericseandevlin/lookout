@@ -891,6 +891,18 @@ describe("extension fill: uploads", () => {
     expect(fileName(p, "cv")).toBe("Resume.docx");
   });
 
+  it("says a typed letter is too long for a text box with a character limit (#2104)", async () => {
+    const p = page(`<div><label for="cv">Resume</label><input type="file" id="cv"></div><div><label for="t">Cover Letter</label><textarea id="t" maxlength="2000"></textarea></div>`);
+    const letter = "Dear team, ".repeat(220).trim();
+    const fits = "Dear team,\nI build design systems.";
+    const steps = (content: string) => [
+      { prompt: "Resume", kind: "file", itemKind: "resume", file: docx("Resume.docx") },
+      { prompt: "Cover Letter", kind: "file", itemKind: "cover_letter", content, file: docx("Letter.docx") },
+    ];
+    expect((await p.fill({ steps: steps(letter) }))[1]).toMatchObject({ ok: false, how: `answer is ${letter.length} characters, the field takes 2000` });
+    expect((await p.fill({ steps: steps(fits) }))[1]).toMatchObject({ ok: true, how: "typed the letter" });
+  });
+
   it("reports a missing file or a page with no upload field", async () => {
     const none = page(`<p>No uploads here</p>`);
     const [a] = await none.fill({ steps: [{ prompt: "Resume", kind: "file", itemKind: "resume", file: docx("r.docx") }] });
