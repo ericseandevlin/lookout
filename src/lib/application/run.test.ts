@@ -626,6 +626,35 @@ describe("cover letter strategies written once (#1484)", () => {
     expect((await getApp(app.id)).report.letters![letter.id].drafts.why?.content).toBe("Dear team, why this team.");
   });
 
+  it("keeps the two new letters when the one on screen fails to redraft (#2028)", async () => {
+    replies["apply-letter"] = byStrategy;
+    const { app } = await seedApp();
+    await processApplication(app.id);
+    const letter = await letterOf(app.id);
+    const before = await getApp(app.id);
+    expect(before.report.letters![letter.id].current).toBe("proof");
+    replies["apply-letter"] = (c) => {
+      if (/Cover letter strategy: lead with proof/.test(c.user)) throw new Error("model timed out");
+      const d = byStrategy(c);
+      d.items[0].content += " (new)";
+      return d;
+    };
+    completeJSON.mockClear();
+
+    await expect(redraftLetter(app.id, undefined, letter.id)).rejects.toThrow("model timed out");
+
+    const a = await getApp(app.id);
+    const set = a.report.letters![letter.id];
+    expect(set.current).toBe("proof");
+    expect(set.drafts.proof?.content).toBe("I have built design systems for 40 teams.");
+    expect(set.drafts.match?.content).toBe("Dear team, match the asks. (new)");
+    expect(set.drafts.why?.content).toBe("Dear team, why this team. (new)");
+    // The letter on screen and its status stay as they were; the three calls are paid for.
+    expect((await letterOf(app.id)).versions).toHaveLength(1);
+    expect(a.status).toBe(before.status);
+    expect(a.report.usd).toBeCloseTo((before.report.usd ?? 0) + 0.01 * completeJSON.mock.calls.length);
+  });
+
   it("refreshes all three on a plain redraft, and an older round never writes over it", async () => {
     const { app, letter } = await oldDraft();
     let round = "first";

@@ -558,8 +558,26 @@ export async function redraftLetter(appId: string, strategy?: LetterStrategy, it
   });
   const d = drafts[using];
   if (!d) {
-    await patchReport(appId, addUsd(usage.usd));
-    throw (got[LETTER_STRATEGIES.indexOf(using)] as PromiseRejectedResult).reason;
+    const reason = (got[LETTER_STRATEGIES.indexOf(using)] as PromiseRejectedResult).reason;
+    if (!Object.keys(drafts).length) {
+      await patchReport(appId, addUsd(usage.usd));
+      throw reason;
+    }
+    // The letters that came back are kept for a pick, over the older ones; the letter on screen stays as it is (#2028).
+    await writeRedraft(appId, usage.usd, async (tx) => {
+      const latest = await latestVersion(tx, item.id);
+      await patchReport(
+        appId,
+        (r) => {
+          const had = r.letters?.[item.id];
+          const kept = { ...(had ? keepShown(had, latest, item.question) : {}), ...drafts };
+          return { ...addUsd(usage.usd)(r), letters: { ...r.letters, [item.id]: { current: had?.current ?? using, gen: randomUUID(), drafts: kept } } };
+        },
+        {},
+        tx,
+      );
+    });
+    throw reason;
   }
   await writeRedraft(appId, usage.usd, async (tx, now) => {
     const latest = await latestVersion(tx, item.id);
