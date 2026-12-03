@@ -219,6 +219,11 @@ function label(text: string, at: number) {
   return (own.trim() ? own : (lines.pop() ?? "")).slice(-60);
 }
 
+// Equity as fairness, not stock: "We are committed to pay equity: the range for this role is $150,000 - $180,000" is the
+// salary (#2054). "Diversity, equity and inclusion" too. Stock equity ("plus equity", "equity of") still names an extra.
+const FAIRNESS = /\b(?:pay|salary|wage|compensation|gender|racial|internal|diversity,?)\s+equity\b|\bequity,?\s+(?:and\s+)?(?:inclusion|transparency|fairness|belonging)\b|\bequitable\b/gi;
+const fair = (words: string) => words.replace(FAIRNESS, " ");
+
 // A range named as something other than base pay: "Annual bonus target $30,000 - $45,000", "Relocation of $20,000 -
 // $30,000", or "$25,000 - $50,000 signing bonus". Above $20k these pass as a year's pay and came first on the page (#1238).
 const EXTRA = /\b(?:bonus(?:es)?|sign(?:ing|-on)|relocation|equity|stock|rsus?|stipends?|allowances?)\b/i;
@@ -231,7 +236,7 @@ const EXTRA_AFTER = /^\s*(?:(?:usd|eur|gbp|cad)\b\s*)?(?:(?:annual|yearly|target
  * Salary " names the salary, and "In addition to equity, the annual range is " names the range, not the equity (#1247).
  */
 const namesExtra = (before: string, tail: string) => {
-  const words = before.split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "";
+  const words = fair(before.split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "");
   if (BASE.test(words)) return false;
   return EXTRA.test(words) || EXTRA_AFTER.test(tail);
 };
@@ -318,7 +323,7 @@ function single(text: string): Pay | null {
     // What the amount is for, right after it, before any extras added on: "$10,000 signing bonus", "$5,000 of tuition".
     const own = tail.split(ADD_ON)[0];
     // Pay may be named before the amount or right after it: "Starting at $130,000 per year (base salary)".
-    if (!(PAY_NAME.test(words) || PAY_NAME.test(tail)) || NOT_SALARY.test(words) || NOT_SALARY.test(own)) continue;
+    if (!(PAY_NAME.test(words) || PAY_NAME.test(tail)) || NOT_SALARY.test(fair(words)) || NOT_SALARY.test(own)) continue;
     const n = amountOf(first);
     if (!n) continue;
     const named = PREFIX[(pre ?? sign ?? "").trim().toLowerCase()];
