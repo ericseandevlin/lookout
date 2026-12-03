@@ -866,6 +866,30 @@ describe("extension fill: uploads", () => {
     expect([name("a"), name("b")]).toEqual(["r.docx", "c.docx"]);
   });
 
+  it("never puts the letter in a second upload labeled for another document, so that upload keeps its file (#2116)", async () => {
+    const p = page(`<form><div><label for="cv">Resume/CV</label><input type="file" id="cv"></div><div><label for="tr">Transcript</label><input type="file" id="tr"></div></form>`);
+    const log = await p.fill({
+      steps: [
+        { prompt: "Resume/CV", kind: "file", itemKind: "resume", required: true, file: docx("Resume.docx") },
+        { prompt: "Cover letter", kind: "file", itemKind: "cover_letter", required: false, content: "Dear team", file: docx("Letter.docx") },
+        { prompt: "Transcript", kind: "file", itemKind: "answer", required: true, file: docx("Transcript.docx") },
+      ],
+    });
+    expect([fileName(p, "cv"), fileName(p, "tr")]).toEqual(["Resume.docx", "Transcript.docx"]);
+    expect(log.map((r) => r.how)).toEqual(["uploaded .docx", "upload field not found", "uploaded .docx"]);
+  });
+
+  it("still puts the letter in a second upload with a general label (#2116)", async () => {
+    const p = page(`<div><label for="cv">Resume/CV</label><input type="file" id="cv"></div><div><span>Additional documents</span><input type="file" id="ad"></div>`);
+    await p.fill({
+      steps: [
+        { prompt: "Resume/CV", kind: "file", itemKind: "resume", file: docx("Resume.docx") },
+        { prompt: "Cover letter", kind: "file", itemKind: "cover_letter", content: "Dear team", file: docx("Letter.docx") },
+      ],
+    });
+    expect(fileName(p, "ad")).toBe("Letter.docx");
+  });
+
   it("never puts another upload in the resume's input when its own label isn't found (#1030)", async () => {
     const p = page(`<div><label>Resume/CV</label><input type="file" id="cv"></div><div><span>Attach a file</span><input type="file" id="pf"></div>`);
     const log = await p.fill({
