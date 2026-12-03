@@ -60,8 +60,24 @@ export const answerKey = (q: string) =>
 const qualifier = (q: string) =>
   [...q.toLowerCase().matchAll(/\((.*?)\)/g)]
     .map((m) => m[1].replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())
-    .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t))
+    .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t) && !HINT.test(t))
     .join("|");
+
+// How to type the answer, not a different question: "(include country code)", "(e.g. 555-555-5555)", "(with area code)",
+// "(digits only)", "(MM/DD/YYYY)", "(approximate)", "(mobile preferred)" (#2036). Matched on the cleaned text, so
+// "MM/DD/YYYY" is "mm dd yyyy". A place, "(United States)" or "(US roles)", is none of these and stays a qualifier.
+const DATE_PART = "(?:mm|dd|yy|yyyy|month|day|year)";
+const HINT = new RegExp(
+  [
+    String.raw`^(?:e g|eg|i e|ex|example|examples|for example|such as)\b`,
+    String.raw`^(?:include|includes|including|with|without|no)\b`,
+    String.raw`^(?:\d+ )?(?:digits?|numbers?|numerals?|characters?|letters?)(?: only)?$`,
+    String.raw`\b(?:digits?|numbers?|numerals?|characters?|letters?) only$`,
+    `^${DATE_PART}(?: ${DATE_PART})+$`,
+    String.raw`^(?:approx|approximate|approximately|estimate|estimated|if any|if known|if so|if yes|please specify|specify|format)$`,
+    String.raw`\bpreferred$`,
+  ].join("|"),
+);
 
 /** Is this question one we should remember the answer to? */
 // Work authorization and sponsorship don't change with the role: "authorized to work in the United States for this
