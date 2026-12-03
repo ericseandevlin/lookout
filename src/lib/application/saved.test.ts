@@ -371,6 +371,40 @@ describe("moving to the employer's site or for this one job (#1814)", () => {
   });
 });
 
+describe("a hint in parentheses is the same question (#2036)", () => {
+  it("reuses the plain question's answer when the form adds a format hint", () => {
+    const phone = upsert([], "Phone number", "+1 212 555 0100");
+    for (const q of [
+      "Phone number (include country code)",
+      "Phone number (e.g. 555-555-5555)",
+      "Phone Number (with area code)",
+      "Phone number (digits only)",
+      "Phone number (10 digits)",
+      "Phone number (mobile preferred)",
+      "Phone number (no spaces)",
+    ])
+      expect(match(phone, q), q).toBe("+1 212 555 0100");
+    const start = upsert([], "Earliest start date", "Two weeks after an offer");
+    expect(match(start, "Earliest start date (MM/DD/YYYY)")).toBe("Two weeks after an offer");
+    expect(match(start, "Earliest start date (approximate)")).toBe("Two weeks after an offer");
+    expect(match(upsert([], "Zip code", "10001"), "Zip code (5 digits)")).toBe("10001");
+  });
+
+  it("keeps one answer when two hinted wordings are saved", () => {
+    let list = upsert([], "Mobile phone (e.g. +1 555 555 5555)", "+1 212 555 0100");
+    list = upsert(list, "Mobile phone (e.g. 555-555-5555)", "212 555 0100");
+    expect(list).toHaveLength(1);
+    expect(match(list, "Mobile phone")).toBe("212 555 0100");
+  });
+
+  it("still keeps places apart", () => {
+    const us = upsert([], "Are you authorized to work? (United States)", "Yes");
+    expect(match(us, "Are you authorized to work? (Canada)")).toBeNull();
+    expect(match(upsert([], "Will you require visa sponsorship? (US roles)", "No"), "Will you require visa sponsorship? (UK roles)")).toBeNull();
+    expect(match(upsert([], "Phone (mobile)", "555"), "Phone (home)")).toBeNull();
+  });
+});
+
 describe("one question asked for two places (#1941)", () => {
   it("keeps each place's answer when the other is saved", () => {
     let list = upsert([], "Are you authorized to work? (United States)", "Yes");
