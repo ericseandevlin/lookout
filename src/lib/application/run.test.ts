@@ -505,6 +505,34 @@ describe("cover letter strategies written once (#1484)", () => {
     expect(letterCalls()).toBe(2);
   });
 
+  it("keeps the other strategies and counts their spend when the first letter comes back empty (#2024)", async () => {
+    replies["apply-letter"] = byStrategy;
+    // The answers call fills the "Why" question but sends no entry for the cover letter.
+    replies["apply-answers"] = (c) => {
+      const lines = [...c.user.matchAll(/^(\d+)\. \[([a-z_]+)\]/gm)];
+      return { items: lines.filter((m) => m[2] !== "cover_letter").map((m) => ({ index: Number(m[1]), content: "I have built design systems for 40 teams.", sources: ["resume"], question: "", note: "" })) };
+    };
+    const { app } = await seedApp();
+    await processApplication(app.id);
+    const drafted = await getApp(app.id);
+    expect(drafted.status).toBe("needs_review");
+    const letter = await letterOf(app.id);
+    expect(letter.versions[0].content).toBe("");
+    const set = drafted.report.letters![letter.id];
+    expect(set.current).toBe("proof");
+    expect(set.drafts.proof).toBeUndefined();
+    expect(set.drafts.match?.content).toBe("Dear team, match the asks.");
+    expect(set.drafts.why?.content).toBe("Dear team, why this team.");
+    // Every call is paid for in the report: the two letters are not lost after it is written.
+    expect(drafted.report.usd).toBeCloseTo(0.01 * completeJSON.mock.calls.length);
+
+    // A pick shows a stored letter, with no model call.
+    completeJSON.mockClear();
+    await redraftLetter(app.id, "match", letter.id);
+    expect(completeJSON).not.toHaveBeenCalled();
+    expect((await letterOf(app.id)).versions.map((v) => v.content)).toEqual(["", "Dear team, match the asks."]);
+  });
+
   it("switches to a stored strategy with no model call and clears the approval", async () => {
     replies["apply-letter"] = byStrategy;
     const { app } = await seedApp();
