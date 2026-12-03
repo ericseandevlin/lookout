@@ -14,7 +14,12 @@ export type Block =
   | { t: "bullet"; text: string }
   | { t: "text"; text: string };
 
-const DATE = /((jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(\d{1,2}\/)?\d{4}\s*(–|-|to)\s*((jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?((\d{1,2}\/)?\d{4}|present|current|now)|\b(19|20)\d{2}\b$/i;
+// A month, then a four-digit year or a short one with its apostrophe ("Jan '19", "Mar’21"); the open end is also "Today",
+// "Ongoing", "to date", "till date" and "until now", the spellings the master rebuild reads (#1730, #1844, #1997).
+const MON = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?(?:\s+|(?=['’‘]))`;
+const YR = String.raw`(?:\d{1,2}\/)?\d{4}|['’‘]\d{2}\b`;
+const OPEN = String.raw`(?:present|current|now|today|ongoing|date|(?:to|till|til|until)\s+(?:date|now|present))\b`;
+const DATE = new RegExp(String.raw`(${MON})?(?:${YR})(?:\s*(?:–|-|to)\s*|\s+(?=(?:till|til|until)\b))(${MON})?(?:${YR}|${OPEN})|\b(19|20)\d{2}\b$`, "i");
 
 /** Em dashes read as machine-written; people use commas, pipes and en dashes in date ranges. */
 export function humanize(s: string) {
