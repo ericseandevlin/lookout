@@ -1138,7 +1138,7 @@ describe("extension probe and submit watch", () => {
     expect(p.value("#c")).toBe("us");
   });
 
-  for (const legend of ["How did you hear about us? (required)", "How did you hear about us?✱"])
+  for (const legend of ["How did you hear about us? (required)", "How did you hear about us?✱", "How did you hear about us? (optional)"])
     it(`radio group "${legend}" beats the "If other" text box (#1150)`, async () => {
       const p = page(`<fieldset><legend>${legend}</legend>
           <label><input type="radio" name="src" id="li"> LinkedIn</label><label><input type="radio" name="src" id="ot"> Other</label></fieldset>
@@ -1148,6 +1148,14 @@ describe("extension probe and submit watch", () => {
       expect((p.doc.getElementById("li") as HTMLInputElement).checked).toBe(true);
       expect(p.value("#o")).toBe("");
     });
+
+  it('radio group "... (optional)" beats an "If other" text box placed before it (#2120)', async () => {
+    const p = page(`<label for="o">If other, how did you hear about us?</label><input id="o">
+        <fieldset><legend>How did you hear about us? (optional)</legend>
+        <label><input type="radio" name="src" id="li"> LinkedIn</label><label><input type="radio" name="src" id="rf"> Referral</label></fieldset>`);
+    await p.fill({ steps: [{ prompt: "How did you hear about us?", kind: "choice", content: "LinkedIn", options: ["LinkedIn", "Referral"], required: false }] });
+    expect([(p.doc.getElementById("li") as HTMLInputElement).checked, p.value("#o")]).toEqual([true, ""]);
+  });
 });
 
 describe("extension fill: button inputs are not fields (#1399)", () => {
