@@ -8,8 +8,11 @@
   // match straight ones: "I don't wish to answer" is "I don’t wish to answer" (#1255). An en or em dash, spaced or not, is
   // a hyphen: "Yes - I am authorized" is "Yes – I am authorized" (#ISSUE).
   const norm = (t) => (t || "").replace(/[*✱]/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
-  /** A heading without a trailing "(required)": "How did you hear about us? (required)" is that question (#1150). */
-  const bare = (t) => t.replace(/\s*\(required\)$/, "");
+  /**
+   * A heading without a trailing "(required)" or "(optional)": "How did you hear about us? (required)" is that question
+   * (#1150), and so is "... (optional)", as Submit for me's labelIs takes it (#2120).
+   */
+  const bare = (t) => t.replace(/\s*\((?:required|optional)\)$/, "");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const visible = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
   /** Does a sibling branch at any level between `descendant` and `container` have the key text? (#913) */
