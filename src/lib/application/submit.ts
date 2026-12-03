@@ -612,6 +612,8 @@ const fromNow = (iso: (y: number, m: number, d: number) => string, t: string) =>
     const d = new Date(x.getFullYear(), x.getMonth(), day);
     return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
   };
+  const span = spanAnswer(iso, t, now);
+  if (span) return span;
   const m = t.match(
     new RegExp(String.raw`\b${COUNT}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${COUNT_WORDS.slice(1).join("|")})\s*)?(days?|weeks?|wks?|fortnights?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"),
   );
@@ -638,7 +640,93 @@ const fromNow = (iso: (y: number, m: number, d: number) => string, t: string) =>
   if (end === "year") return iso(now.getFullYear(), 12, 31);
   // A month alone, "January" or "Available in March", is its 1st, the next time it comes; this month is today (#2031).
   const mo = t.match(new RegExp(String.raw`\b${NO_YEAR_MONTH}(?![a-z])`, "i"));
-  return mo ? soonest(iso, MONTHS.indexOf(mo[1].slice(0, 3).toLowerCase()) + 1, 1) : "";
+  return mo ? soonest(iso, MONTHS.indexOf(mo[1].slice(0, 3).toLowerCase()) + 1, 1) : yearAnswer(iso, t, now);
+};
+
+type Iso = (y: number, m: number, d: number) => string;
+// "Early", "mid", "late" or "end of" before a quarter, a season or a year (#2088).
+const SPAN_PART = String.raw`(?:(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?)?`;
+
+/**
+ * The first day of a span still ahead (#2088): the day m/d itself, or today when the span from it to the end of month endM
+ * has begun. With no year, the next time it comes: "Q1" on December 3 is January 1, "Q4" is today. With "next" (strict) a
+ * span already under way is skipped. With a year, that year's day.
+ */
+const spanDay = (iso: Iso, now: Date, m: number, d: number, endM: number, y?: number, strict = false) => {
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const fits = (yy: number) => {
+    const from = Date.UTC(yy, m - 1, Math.min(d, new Date(Date.UTC(yy, m, 0)).getUTCDate()));
+    const to = Date.UTC(endM < m ? yy + 1 : yy, endM, 0);
+    return from >= today ? iso(yy, m, d) : !strict && to >= today ? iso(now.getFullYear(), now.getMonth() + 1, now.getDate()) : "";
+  };
+  if (y) return fits(y) || iso(y, m, d);
+  const yr = now.getFullYear();
+  return fits(yr - 1) || fits(yr) || fits(yr + 1);
+};
+
+/** A part of a three-month span starting at month s: the first day, the 15th of the middle month, the third month's 1st, its last. */
+const partOf = (part: string | undefined, s: number): [number, number, number] => {
+  const mo = (k: number) => ((s - 1 + k) % 12) + 1;
+  const p = (part ?? "").toLowerCase();
+  return p.startsWith("mid") ? [mo(1), 15, mo(2)] : p === "late" ? [mo(2), 1, mo(2)] : p.startsWith("end") ? [mo(2), 31, mo(2)] : [s, 1, mo(2)];
+};
+
+const SEASONS: Record<string, number> = { spring: 3, summer: 6, fall: 9, autumn: 9, winter: 12 };
+
+/**
+ * A start date named by a quarter, a season, a holiday or a part of next month (#2088): "Q1 2027" and "Next quarter" are a
+ * quarter's first day, "End of Q1" its last, "Summer" June 1, "Winter 2027" January 1 2027, "After the holidays" January 2,
+ * "Beginning of next month" its 1st and "End of next month" its last day. "" when none is named.
+ */
+const spanAnswer = (iso: Iso, t: string, now: Date) => {
+  const yr = now.getFullYear();
+  let m = t.match(/\b(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?(?:next|coming|following)\s+month\b/i);
+  if (m) {
+    const next = new Date(yr, now.getMonth() + 1, 1);
+    return iso(next.getFullYear(), next.getMonth() + 1, partDay(m[1]));
+  }
+  m = t.match(new RegExp(String.raw`\b${SPAN_PART}q([1-4])(?:\s*(?:of\s+)?((?:19|20)\d{2}))?\b`, "i"));
+  if (m) {
+    const [mo, d, end] = partOf(m[1], 3 * +m[2] - 2);
+    return spanDay(iso, now, mo, d, end, m[3] ? +m[3] : undefined);
+  }
+  m = t.match(new RegExp(String.raw`\b${SPAN_PART}(?:(next|this|coming|current)\s+)?quarter\b`, "i"));
+  if (m && (m[1] || m[2])) {
+    const q = Math.floor(now.getMonth() / 3) + (/^(?:next|coming)$/i.test(m[2] ?? "") ? 1 : 0);
+    const [mo, d, end] = partOf(m[1], (q % 4) * 3 + 1);
+    return spanDay(iso, now, mo, d, end, yr + Math.floor(q / 4));
+  }
+  m = t.match(new RegExp(String.raw`\b${SPAN_PART}(?:(this|next|coming)\s+)?(spring|summer|fall|autumn|winter)(?![a-z])(?:\s+(?:of\s+)?((?:19|20)\d{2}))?`, "i"));
+  if (m) {
+    const y = m[4] ? +m[4] : undefined;
+    // "Winter 2027" is that year's first months, from January; winter with no year starts in December.
+    const [mo, d, end] = partOf(m[1], y && m[3].toLowerCase() === "winter" ? 1 : SEASONS[m[3].toLowerCase()]);
+    return spanDay(iso, now, mo, d, end, y, /^(?:next|coming)$/i.test(m[2] ?? ""));
+  }
+  if (/\b(?:after|following|post)\s+(?:the\s+)?(?:holidays?|new\s+year(?:['’]s)?)(?![a-z])/i.test(t)) return spanDay(iso, now, 1, 2, 1);
+  if (/\b(?:after|following|post)\s+(?:christmas|xmas)\b/i.test(t)) return spanDay(iso, now, 12, 26, 12);
+  if (/\bin\s+the\s+new\s+year\b/i.test(t)) return spanDay(iso, now, 1, 1, 1);
+  return "";
+};
+
+// A year is a date only when it is the whole answer, after a word like "Available" or "Starting": "market 2026",
+// "2026-2027" and "2026-12-011" are not (#1801, #1862).
+const YEAR_LEAD = String.raw`(?:(?:available|availability|starting|start|from|in|by|sometime|around|about)\s+)*`;
+
+/**
+ * A year with no month (#2088): "2027" and "Early 2027" are January 1, "Mid 2027" July 1, "Late 2027" October 1, "End of
+ * 2027" December 31, and "Next year" the same for next year. Only this year and the next five; a span under way is today.
+ * The whole answer only.
+ */
+const yearAnswer = (iso: Iso, t: string, now: Date) => {
+  const m = t.match(new RegExp(String.raw`^\W*${YEAR_LEAD}${SPAN_PART}(next\s+year|(?:19|20)\d{2})\W*$`, "i"));
+  if (!m) return "";
+  const yr = now.getFullYear();
+  const y = /^next/i.test(m[2]) ? yr + 1 : +m[2];
+  if (y < yr || y > yr + 5) return "";
+  const p = (m[1] ?? "").toLowerCase();
+  const [mo, d, end] = p.startsWith("mid") ? [7, 1, 8] : p === "late" ? [10, 1, 12] : p.startsWith("end") ? [12, 31, 12] : p ? [1, 1, 4] : [1, 1, 12];
+  return spanDay(iso, now, mo, d, end, y);
 };
 
 // Whole month names and their short forms; "may" only when no word follows it.

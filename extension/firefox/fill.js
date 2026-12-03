@@ -445,6 +445,51 @@
       const d = new Date(x.getFullYear(), x.getMonth(), Math.min(now.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()) + days);
       return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
     };
+    // A quarter, a season, a holiday, a part of next month or a year, as in the worker (#2088): the span's first day still
+    // ahead, or today when it has begun; "next" skips one under way; a year names that year's day.
+    const yr = now.getFullYear();
+    const spanPart = String.raw`(?:(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?)?`;
+    const spanDay = (mo, d, endM, y, strict) => {
+      const today = Date.UTC(yr, now.getMonth(), now.getDate());
+      const fits = (yy) => {
+        const from = Date.UTC(yy, mo - 1, Math.min(d, new Date(Date.UTC(yy, mo, 0)).getUTCDate()));
+        const to = Date.UTC(endM < mo ? yy + 1 : yy, endM, 0);
+        return from >= today ? iso(yy, mo, d) : !strict && to >= today ? iso(yr, now.getMonth() + 1, now.getDate()) : "";
+      };
+      if (y) return fits(y) || iso(y, mo, d);
+      return fits(yr - 1) || fits(yr) || fits(yr + 1);
+    };
+    const partOf = (part, st) => {
+      const at3 = (k) => ((st - 1 + k) % 12) + 1;
+      const p = (part || "").toLowerCase();
+      return p.startsWith("mid") ? [at3(1), 15, at3(2)] : p === "late" ? [at3(2), 1, at3(2)] : p.startsWith("end") ? [at3(2), 31, at3(2)] : [st, 1, at3(2)];
+    };
+    m = s.match(/\b(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?(?:next|coming|following)\s+month\b/i);
+    if (m) {
+      const nx = new Date(yr, now.getMonth() + 1, 1);
+      return iso(nx.getFullYear(), nx.getMonth() + 1, partDay(m[1]));
+    }
+    m = s.match(new RegExp(String.raw`\b${spanPart}q([1-4])(?:\s*(?:of\s+)?((?:19|20)\d{2}))?\b`, "i"));
+    if (m) {
+      const [mo, d, endM] = partOf(m[1], 3 * +m[2] - 2);
+      return spanDay(mo, d, endM, m[3] ? +m[3] : undefined);
+    }
+    m = s.match(new RegExp(String.raw`\b${spanPart}(?:(next|this|coming|current)\s+)?quarter\b`, "i"));
+    if (m && (m[1] || m[2])) {
+      const q = Math.floor(now.getMonth() / 3) + (/^(?:next|coming)$/i.test(m[2] || "") ? 1 : 0);
+      const [mo, d, endM] = partOf(m[1], (q % 4) * 3 + 1);
+      return spanDay(mo, d, endM, yr + Math.floor(q / 4));
+    }
+    m = s.match(new RegExp(String.raw`\b${spanPart}(?:(this|next|coming)\s+)?(spring|summer|fall|autumn|winter)(?![a-z])(?:\s+(?:of\s+)?((?:19|20)\d{2}))?`, "i"));
+    if (m) {
+      const y = m[4] ? +m[4] : undefined;
+      const season = m[3].toLowerCase();
+      const [mo, d, endM] = partOf(m[1], y && season === "winter" ? 1 : { spring: 3, summer: 6, fall: 9, autumn: 9, winter: 12 }[season]);
+      return spanDay(mo, d, endM, y, /^(?:next|coming)$/i.test(m[2] || ""));
+    }
+    if (/\b(?:after|following|post)\s+(?:the\s+)?(?:holidays?|new\s+year(?:['’]s)?)(?![a-z])/i.test(s)) return spanDay(1, 2, 1);
+    if (/\b(?:after|following|post)\s+(?:christmas|xmas)\b/i.test(s)) return spanDay(12, 26, 12);
+    if (/\bin\s+the\s+new\s+year\b/i.test(s)) return spanDay(1, 1, 1);
     const words = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
     const count = String.raw`(\d{1,2}|(?:a\s+)?couple(?:\s+of)?|next|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
     m = s.match(new RegExp(String.raw`\b${count}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${words.slice(1).join("|")})\s*)?(days?|weeks?|wks?|fortnights?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"));
@@ -469,7 +514,15 @@
     if (end && end.toLowerCase() === "month") return iso(now.getFullYear(), now.getMonth() + 1, 31);
     if (end && end.toLowerCase() === "year") return iso(now.getFullYear(), 12, 31);
     const mo = s.match(new RegExp(String.raw`\b${noYearMonth}(?![a-z])`, "i"));
-    return mo ? soonest(mon(mo[1]), 1) : "";
+    if (mo) return soonest(mon(mo[1]), 1);
+    // A year with no month, "2027", "Early 2027", "Next year": this year and the next five only (#2088).
+    const ym = s.match(new RegExp(String.raw`^\W*(?:(?:available|availability|starting|start|from|in|by|sometime|around|about)\s+)*${spanPart}(next\s+year|(?:19|20)\d{2})\W*$`, "i"));
+    if (!ym) return "";
+    const y = /^next/i.test(ym[2]) ? yr + 1 : +ym[2];
+    if (y < yr || y > yr + 5) return "";
+    const p = (ym[1] || "").toLowerCase();
+    const [ymo, yd, yend] = p.startsWith("mid") ? [7, 1, 8] : p === "late" ? [10, 1, 12] : p.startsWith("end") ? [12, 31, 12] : p ? [1, 1, 4] : [1, 1, 12];
+    return spanDay(ymo, yd, yend, y);
   }
 
   /** Set a value the way typing would, so React and friends notice. */
