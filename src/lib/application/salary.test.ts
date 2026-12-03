@@ -565,6 +565,20 @@ describe("a negated period is not the ask's period (#974)", () => {
   });
 });
 
+describe("a period negated with a word between is not the ask's period (#2058)", () => {
+  it.each([
+    "What are your salary expectations? This is a salaried role, not paid hourly.",
+    "Desired salary (this position is not paid hourly)",
+    "Expected salary (this is not an hourly role)",
+    "Desired annual salary, rather than hourly",
+  ])("%s is a year", (q) => {
+    expect(askPer(q)).toBeNull();
+  });
+  it("still reads an hourly ask that rules out a salary", () => {
+    expect(askPer("Desired hourly rate (not a monthly salary)")).toBe("hour");
+  });
+});
+
 describe("words about hours or contract length are not the pay period (#1002)", () => {
   it.each([
     ["What are your salary expectations for this full-time, 40 hours per week role?", null],

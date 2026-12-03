@@ -223,8 +223,9 @@ function periodIn(prompt: string): "year" | Per | null {
     .replace(/(?<![a-z])p\.\s?h\b\.?/gi, " per hour ")
     .replace(/(?<![a-z])p\s?[./]\s?d\b\.?/gi, " per day ")
     .replace(/(?<![a-z])p\s?[./]\s?w\b\.?/gi, " per week ");
-  // "This role is salaried, not hourly" and "(non-hourly)" rule a period out, not in (#974).
-  prompt = prompt.replace(/\b(not|non)[\s-]+(hourly|daily|weekly|monthly|(per|an|a|each) (hour|hr|day|week|wk|month|mo|mth))\b/gi, " ");
+  // "This role is salaried, not hourly" and "(non-hourly)" rule a period out, not in (#974). So do "not paid hourly", "not
+  // an hourly role" and "rather than hourly" (#2058).
+  prompt = prompt.replace(/\b(?:not|non|rather than|instead of)[\s-]+(?:(?:paid|compensated|on|an?)\s+){0,2}(hourly|daily|weekly|monthly|(per|an|a|each) (hour|hr|day|week|wk|month|mo|mth))\b/gi, " ");
   // Working hours ("40 hours per week", "37.5 hrs/week") and a contract's length ("expected to last a year") are not
   // the pay period (#1002), nor is "2,080 hours per year" (#1156).
   prompt = prompt.replace(/\b(hours?|hrs?|days?)\s*(per|a|each|\/)\s*(week|wk|month|day|year|yr)\b/gi, " ");
