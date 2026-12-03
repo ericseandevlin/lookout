@@ -155,6 +155,26 @@ describe("save", () => {
     expect(await db.select().from(schema.opportunities)).toHaveLength(0);
   });
 
+  it("adds a different job whose lookalike this run cut under the floor or as a dealbreaker (#2114)", async () => {
+    const r = await save(
+      ctx({ floor: 180000 }),
+      [
+        find({ title: "Director of Design (Payments)", url: "https://job-boards.greenhouse.io/acme/jobs/4001111001", comp_min: 120000, comp_max: 150000 }),
+        find({ title: "Director of Design (Identity)", url: "https://job-boards.greenhouse.io/acme/jobs/4002222002", comp_min: 200000, comp_max: 240000 }),
+        find({ title: "Director of Design (Growth)", url: "https://job-boards.greenhouse.io/acme/jobs/4003333003", dealbreaker: true }),
+        find({ title: "Director of Design (Ads)", url: "https://job-boards.greenhouse.io/acme/jobs/4004444004", comp_min: 200000, comp_max: 240000 }),
+      ],
+      "agent",
+    );
+    expect(r).toMatchObject({ postings: 4, belowFloor: 1, dealbreaker: 1, added: 2 });
+    expect((await board()).map((b) => b.title).sort()).toEqual(["Director of Design (Ads)", "Director of Design (Identity)"]);
+  });
+
+  it("adds a posting in another country whose lookalike this run cut (#2114)", async () => {
+    const r = await save(ctx({ floor: 180000 }), [find({ location: "Remote, US", comp_min: 120000, comp_max: 150000 }), find({ location: "Remote, Canada", url: "https://jobs.example.com/acme/456", comp_min: null, comp_max: null })], "agent");
+    expect(r).toMatchObject({ postings: 2, belowFloor: 1, added: 1 });
+  });
+
   it("drops dealbreakers on a search but keeps them when the person adds the link", async () => {
     expect(await save(ctx(), [find({ dealbreaker: true })], "agent")).toMatchObject({ dealbreaker: 1, added: 0 });
     const manual = await save(ctx({ knownUrls: ["https://jobs.example.com/acme/123"] }), [find({ dealbreaker: true })], "manual");
