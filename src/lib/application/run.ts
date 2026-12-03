@@ -189,6 +189,22 @@ export async function scanPosting(postingUrl: string, usage: Usage): Promise<Sca
   return { ats: ref.ats, route, applyUrl, source: "page", ...fromPage(r), ...(r.hasForm ? {} : { howToApply: r.howToApply }) } as ScanResult;
 }
 
+/**
+ * The ATS's full posting description for a redraft, or undefined so the drafter reads the page itself. Only Greenhouse
+ * gives one; scanPosting would also read the form, and off Greenhouse that is a paid model call a redraft throws away (#2067).
+ */
+async function postingHtmlFor(postingUrl: string): Promise<string | undefined> {
+  const ref = detectAts(postingUrl);
+  if (ref.ats !== "greenhouse") return undefined;
+  try {
+    const { job } = await ghEmbedOrJob(ref.board, ref.id, postingUrl);
+    return parseGreenhouse(job).postingHtml;
+  } catch {
+    // The posting page still works without the ATS's full description.
+    return undefined;
+  }
+}
+
 async function setStatus(id: string, status: ApplicationStatus, report?: ApplicationReport) {
   await db
     .update(schema.applications)
@@ -542,12 +558,7 @@ export async function redraftLetter(appId: string, strategy?: LetterStrategy, it
   const [opp] = await db.select().from(schema.opportunities).where(eq(schema.opportunities.id, a.opportunityId));
   traceAs("redraft", a.userId, a.id);
   const usage = emptyUsage();
-  let postingHtml: string | undefined;
-  try {
-    postingHtml = (await scanPosting(opp.sourceUrl!, usage)).postingHtml;
-  } catch {
-    // The posting page still works without the ATS's full description.
-  }
+  const postingHtml = await postingHtmlFor(opp.sourceUrl!);
   const inp = await loadInputs(a.userId, opp, usage, postingHtml);
   // The strategy the letter already uses, else Lookout's suggestion.
   const using = set?.current ?? a.report.letterStrategy ?? suggestStrategy(inp.posting, inp.stories ?? []).strategy;
@@ -600,12 +611,7 @@ export async function redraftResume(appId: string, itemId?: string) {
   const [opp] = await db.select().from(schema.opportunities).where(eq(schema.opportunities.id, a.opportunityId));
   traceAs("redraft", a.userId, a.id);
   const usage = emptyUsage();
-  let postingHtml: string | undefined;
-  try {
-    postingHtml = (await scanPosting(opp.sourceUrl!, usage)).postingHtml;
-  } catch {
-    // The posting page still works without the ATS's full description.
-  }
+  const postingHtml = await postingHtmlFor(opp.sourceUrl!);
   const inp = await loadInputs(a.userId, opp, usage, postingHtml);
   // Only the list the person said go to, worked out again from today's resume and notes (#121).
   // From the posting text they approved it against, not a fresh read of the page: a job page that
