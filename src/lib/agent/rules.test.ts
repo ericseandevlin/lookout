@@ -555,6 +555,20 @@ describe("no em dashes in match reasons (#1531)", () => {
     expect(noDashes("Heavy mobile focus – check fit")).toBe("Heavy mobile focus, check fit");
   });
 
+  it("reads a spaced em dash to a smaller number as a sentence break, not a range (#2061)", () => {
+    const cases: [string, string][] = [
+      ["Top of the range is $170k — $10k under your floor", "Top of the range is $170k, $10k under your floor"],
+      ["Series B, founded 2019 — 120 employees", "Series B, founded 2019, 120 employees"],
+      ["Pays $150k — $180k", "Pays $150k-$180k"],
+      ["Pays $150,000 — $180,000", "Pays $150,000-$180,000"],
+      ["Pays $1.2M — $1.5M", "Pays $1.2M-$1.5M"],
+      ["Shift 9am — 5pm", "Shift 9am-5pm"],
+      ["Salary £110,000 – £90,000", "Salary £110,000-£90,000"],
+      ["Founded 2019—120 employees", "Founded 2019-120 employees"],
+    ];
+    for (const [raw, want] of cases) expect(noDashes(raw), raw).toBe(want);
+  });
+
   it("keeps an hourly range or a time span a range (#1807)", () => {
     const r = applyRules({ score: 4, reasonsMatch: ["Pays $90/hr – $110/hr", "$60 an hour – $75 an hour", "Core hours 10am–6pm", "Shift 9 a.m. – 5 p.m."], reasonsGap: ["Contract, $50 per hour – $65 per hour", "Team of 5 designers — 3 open roles"], locationFit: true, dealbreaker: false, compMin: 90, compMax: 110 }, null)!;
     expect(r.reasonsMatch).toEqual(["Pays $90/hr-$110/hr", "$60 an hour-$75 an hour", "Core hours 10am-6pm", "Shift 9 a.m.-5 p.m."]);

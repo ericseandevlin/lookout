@@ -20,16 +20,26 @@ const PAY_GAP = /\b(comp|compensation|pay|salary|salaries|wages?)\b/i;
  * a time of day after the first number keeps it a range too: "$90/hr–$110/hr", "$60 an hour – $75", "10am–6pm" (#1807).
  * An en dash with no space between two letters or digits is a range in words: "Mon–Fri", "L5–L6", "Series A–B" (#1840).
  * Either end may carry a currency the pay reader knows: "US$150k – US$180k", "CHF 150k – CHF 170k", "¥8M – ¥10M",
- * "150k USD – 180k USD" (#1921).
+ * "150k USD – 180k USD" (#1921). A spaced em dash is often a sentence break, so it stays a range only when the second number
+ * is not smaller than the first or the first is a time of day: "$170k — $10k under your floor" is "$170k, $10k under your
+ * floor" and "founded 2019 — 120 employees" is "founded 2019, 120 employees", but "$150k — $180k" is "$150k-$180k" (#2061).
  */
 const CURRENCY_CODE = "USD|CAD|AUD|SGD|NZD|HKD|MXN|TWD|GBP|EUR|CHF|JPY|INR|PLN|SEK|NOK|DKK|BRL|KRW|ZAR|CNY";
 const RANGE_START = new RegExp(
-  String.raw`(\d[\d,.]*(?:[kKmMbBL%]|\s?[ap]\.?m\.?|\s?(?:\/\s?|an? |per )(?:hr|hour|yr|year|mo|month|wk|week)\b)?(?:\s?(?:${CURRENCY_CODE})\b)?)\s*[\u2014\u2013]\s*(?=(?:[A-Z]{1,2}\$|[$€£¥₹₩]|(?:${CURRENCY_CODE})\s?)?\d)`,
+  String.raw`(\d[\d,.]*(?:[kKmMbBL%]|\s?[ap]\.?m\.?|\s?(?:\/\s?|an? |per )(?:hr|hour|yr|year|mo|month|wk|week)\b)?(?:\s?(?:${CURRENCY_CODE})\b)?)(\s*[\u2014\u2013]\s*)(?=(?:[A-Z]{1,2}\$|[$€£¥₹₩]|(?:${CURRENCY_CODE})\s?)?(\d[\d,.]*[kKmMbBL]?))`,
   "g",
 );
+const MULT: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9, l: 1e5 };
+const amount = (n: string) => {
+  const m = /^([\d,.]+?)\.?([kKmMbBL])?$/.exec(n.trim());
+  if (!m) return NaN;
+  return parseFloat(m[1].replace(/,/g, "")) * (m[2] ? MULT[m[2].toLowerCase()] : 1);
+};
+const sentenceBreak = (first: string, dash: string, second: string) =>
+  dash.includes("\u2014") && /\s/.test(dash) && !/\d\s?[ap]\.?m/.test(first) && amount(second) < amount(first.match(/^\d[\d,.]*[kKmMbBL]?/)![0]);
 export const noDashes = (s: string) =>
   s
-    .replace(RANGE_START, "$1-")
+    .replace(RANGE_START, (all, first: string, dash: string, second: string) => (sentenceBreak(first, dash, second) ? all : `${first}-`))
     .replace(/(?<=[\p{L}\p{N}])\u2013(?=[\p{L}\p{N}])/gu, "-")
     .replace(/\s*[\u2014\u2013]\s*/g, ", ")
     .replace(/,\s*,/g, ",")
