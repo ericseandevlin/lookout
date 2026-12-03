@@ -114,6 +114,23 @@ Design Systems Lead
     }
   });
 
+  it("doesn't read 0-to-1, 24/7 or 360-degree as a number, but keeps real scale (#1999)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of [
+      "Led 0-to-1 design of the payments app.",
+      "Led 0→1 work on onboarding.",
+      "Took the product from 0 to 1.",
+      "Led zero-to-one product discovery.",
+      "Ran 24/7 on-call support for the design system.",
+      "Kept a 24x7 status page.",
+      "Designed the 360-degree customer view.",
+      "Ran 360 feedback for the team.",
+    ])
+      expect(bareOf(line), line).toBe(true);
+    for (const line of ["Grew the app from 0 to 1M users.", "Took 0-to-1 work to 40% adoption.", "Managed 360 accounts.", "Ran 24/7 support for 3 regions."]) expect(bareOf(line), line).toBe(false);
+  });
+
   it("doesn't read a year or a version as a number, but keeps real scale (#1653)", () => {
     const bareOf = (line: string) =>
       recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);

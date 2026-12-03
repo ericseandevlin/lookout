@@ -85,7 +85,11 @@ const ONE_ON_ONE = /(?<![\w:])(?:1|one)(?:\s*:\s*|-on-|\s+on\s+)(?:1|one)(?:['�
 const YEAR = /(?<![$£€\d.,])\b(?:19[89]\d|20[0-3]\d)(?:['’]?s)?\b(?![.,]\d|\s*[%+]|\s*[kmb]\b|\s+(?:[a-z]+s|people|staff)\b)/gi;
 const VERSION =
   /\b(?:wcag|aria|section|react|angular|vue|next(?:\.js)?|node(?:\.js)?|ios|ipados|android|macos|windows|python|java|php|ruby|rails|swift|kotlin|html|css|es|ecmascript|http|oauth|web|industry|covid)[\s-]?v?\d+(?:\.\d+)*\b(?!\s*[%+x×]|\s*[kmb]\b)|\bv\d+(?:\.\d+)*\b/gi;
-const hasNumber = (l: string) => HAS_NUMBER.test(l.replace(ONE_ON_ONE, " ").replace(VERSION, " ").replace(YEAR, " "));
+// Stock phrases, not a scale: "0-to-1", "0→1", "zero to one", "24/7", "360-degree", "360 feedback" (#1999). "From 0 to 1M users"
+// and "360 accounts" still are.
+const STOCK =
+  /(?<![\w.])(?:0|zero)(?:\s*(?:-|–|→|->)\s*|\s*-?to-?\s*)(?:1|one)(?![\w%]|[.,]\d|-\w)|(?<![\w./])24\s*[/x×]\s*7(?:\s*\/\s*365)?(?![\w./])|\b360(?:\s*°|[\s-]?degrees?)(?!\w)|\b360[\s-]+(?:view|feedback|reviews?)\b/gi;
+const hasNumber = (l: string) => HAS_NUMBER.test(l.replace(STOCK, " ").replace(ONE_ON_ONE, " ").replace(VERSION, " ").replace(YEAR, " "));
 
 /** Checks on a resume draft's markdown. */
 function resumeChecks(md: string): Finding[] {
