@@ -697,13 +697,14 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
   const letters: Record<string, LetterSet> = {};
   for (const [itemId, job] of extra) {
     const main = out.get(itemId);
-    if (!main?.content) continue;
-    const drafts: LetterSet["drafts"] = { [strategy]: { ...main, author: "ai" } };
+    // Every job is awaited, so its spend is in the report. A first letter that came back empty still keeps the other
+    // strategies: dropped, their buttons waited for good and only a redraft got the person out (#2024).
+    const drafts: LetterSet["drafts"] = main?.content ? { [strategy]: { ...main, author: "ai" } } : {};
     (await job).forEach((g, i) => {
       if (g.status === "fulfilled") drafts[others[i]] = g.value;
       else console.error("[apply] letter strategy", others[i], g.reason);
     });
-    letters[itemId] = { current: strategy, gen: randomUUID(), drafts };
+    if (Object.keys(drafts).length) letters[itemId] = { current: strategy, gen: randomUUID(), drafts };
   }
   return { keywordPlan, keywords: undefined, keywordsApproved: undefined, postingText: inp.posting.text, traps: inp.traps ?? [], letterStrategy: items.some((i) => i.kind === "cover_letter") ? inp.letterStrategy : undefined, letters: Object.keys(letters).length ? letters : undefined };
 }
