@@ -355,7 +355,7 @@ function MasterResumeSection() {
       {m && !m.md && (
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button onClick={build} disabled={busy} style={btn("solid")}>Build master resume</button>
-          {busy && <span aria-live="polite" style={{ fontSize: font.base, color: color.t2 }}>Reading your resume… this takes about a minute.</span>}
+          {busy && <span aria-live="polite" style={{ fontSize: font.base, color: color.t2 }}>Reading your resume…</span>}
         </div>
       )}
       {m?.stale && !editing && (

@@ -12,6 +12,7 @@ import { CurrentCompField } from "./CurrentComp";
 import { useCounts } from "./Shell";
 import { useStore } from "./store";
 import { color, font } from "@/lib/tokens";
+import { nextStep } from "@/lib/nextStep";
 
 const inputBase: React.CSSProperties = {
   border: `1.5px solid ${color.border}`, background: "#fff", borderRadius: 10, fontSize: font.base, outline: "none", color: color.ink,
@@ -76,24 +77,14 @@ export function NextStep({ here }: { here: "materials" | "finds" }) {
       setBusy(false);
     }
   };
-  let text = "";
-  let action: { label: string; run: () => Promise<unknown> } | null = null;
-  if (answered < total) {
-    const left = total - answered;
-    text = `Answer ${left === 1 ? "the last question" : `the ${left} questions left`} so Lookout knows what to look for.`;
-    action = { label: "Go to your answers", run: async () => router.push("/profile") };
-  } else if (rs !== "done") {
-    text = rs === "scanning" ? "Reading your resume. This takes about a minute." : rs === "failed" ? "Lookout couldn't read your resume. Try a PDF or Word file." : "Next, add your resume. Lookout reads it to know what you've done.";
-    if (here !== "materials" && rs !== "scanning")
-      action = { label: "Next: add your resume", run: async () => router.push("/profile/materials") };
-  } else if (state.finds.length === 0) {
-    if (state.running) text = "Your first search is running. Finds show up on your board as they come in.";
-    else {
-      text = "You're set. Run your first search now; after that Lookout searches on your schedule.";
-      action = { label: "Run my first search", run: async () => { await searchNow(); if (here !== "finds") router.push("/finds"); } };
-    }
-  }
-  if (!text) return null;
+  const step = nextStep({ answered, total, resume: rs, finds: state.finds.length, running: !!state.running, searched: !!state.lastRunAt, here });
+  if (!step) return null;
+  const { text } = step;
+  const action: { label: string; run: () => Promise<unknown> } | null =
+    step.kind === "answers" ? { label: "Go to your answers", run: async () => router.push("/profile") }
+    : step.kind === "resume" ? { label: "Next: add your resume", run: async () => router.push("/profile/materials") }
+    : step.kind === "search" ? { label: state.lastRunAt ? "Search again" : "Run my first search", run: async () => { await searchNow(); if (here !== "finds") router.push("/finds"); } }
+    : null;
   return (
     <div role="status" style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "14px 16px", borderRadius: 12, background: "#FFF4F1", border: "1.5px solid #F0C9BF" }}>
       <div style={{ flex: "1 1 240px", fontSize: font.base, lineHeight: 1.45, color: "#3B362C" }}>{text}</div>

@@ -66,7 +66,7 @@ const completeJSON = vi.fn(async (c: Call) => {
 });
 vi.mock("@/lib/ai/llm", async (orig) => ({ ...(await orig<typeof import("@/lib/ai/llm")>()), completeJSON }));
 
-const { discover, addByUrl, isRunning, replacements } = await import("./discover");
+const { discover, addByUrl, isRunning, replacements, topUpPicks } = await import("./discover");
 const { FetchError } = await import("@/lib/ai/fetchPage");
 
 /** Per URL, what the scorer says about the page; unlisted pages score as a good open posting. */
@@ -147,10 +147,22 @@ describe("discover (#379)", () => {
 
     const r = await discover(searchId, "manual");
 
-    // The 3 dead picks, then the first 3 unpicked results in search order: as many as failed, no more.
-    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([...dead.map((h) => h.url), "https://jobs.example.com/p0", "https://jobs.example.com/p1", "https://jobs.example.com/p2"]);
-    expect(r).toMatchObject({ found: 3, added: 3 });
-    expect((await runRow()).report).toMatchObject({ picked: 3, read: 3, unopened: 3 });
+    // The 3 dead picks topped up to 8, then the next 3 unpicked results in search order: as many as failed, no more.
+    const jobs = (ns: number[]) => ns.map((n) => `https://jobs.example.com/p${n}`);
+    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([...dead.map((h) => h.url), ...jobs([0, 1, 2, 3, 4]), ...jobs([5, 6, 7])]);
+    expect(r).toMatchObject({ found: 8, added: 8 });
+    expect((await runRow()).report).toMatchObject({ picked: 8, read: 8, unopened: 3 });
+  });
+
+  it("fills a short pick list from the results nobody picked, other sites first (#1662)", () => {
+    const hits = ["https://agg.example.com/1", "https://agg.example.com/2", "https://agg.example.com/3", "https://agg.example.com/4", "https://a.example.com/1", "https://agg.example.com/5", "https://b.example.com/1", "https://c.example.com/1", "https://a.example.com/2", "https://d.example.com/1"].map((url) => ({ url }));
+    const picked = hits.slice(0, 4);
+    const out = topUpPicks(hits, picked).map((h) => h.url);
+    expect(out).toHaveLength(8);
+    expect(out.slice(0, 4)).toEqual(picked.map((h) => h.url));
+    expect(out.slice(4)).toEqual(["https://a.example.com/1", "https://b.example.com/1", "https://c.example.com/1", "https://a.example.com/2"]);
+    // Enough picks stay as they are.
+    expect(topUpPicks(hits, hits.slice(0, 9))).toHaveLength(9);
   });
 
   it("does not read a second result from a site where every pick failed (#1662)", () => {
@@ -458,7 +470,8 @@ describe("discover (#379)", () => {
     results.set("design systems lead site:greenhouse.io", []);
     replies.picks = () => ({ picks: [3, 3, 7, 99] });
     await discover(searchId);
-    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual(["https://jobs.example.com/p3", "https://jobs.example.com/p7"]);
+    // The model's 2 picks first, then the top results up to 8 (#1662).
+    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([3, 7, 0, 1, 2, 4, 5, 6].map((n) => `https://jobs.example.com/p${n}`));
 
     fetchPage.mockClear();
     await db.delete(schema.runs);

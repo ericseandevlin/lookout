@@ -87,7 +87,7 @@ describe("the question only (#1449)", () => {
   it("knows a question back from an answer", () => {
     for (const a of ["Why do you ask?", "what do you mean?", "How is that relevant?", "Sorry, which part?"]) expect(isQuestionBack(a)).toBe(true);
     // A lead-in before the question (#1662).
-    for (const a of ["Quick question first: does CFS say if the role is hybrid?", "Hang on. Is this for the CFS role?"]) expect(isQuestionBack(a), a).toBe(true);
+    for (const a of ["Quick question first: does CFS say if the role is hybrid?", "Hang on. Is this for the CFS role?", "Quick question first: do any of these finds say whether the regional role is in the Twin Cities?", "Wait, have you seen the posting?"]) expect(isQuestionBack(a), a).toBe(true);
     expect(isQuestionBack("ok I think that is enough for today, can we stop here?")).toBe(false);
     // A lead-in clause and a second question (walkthrough 11-29, #1662).
     expect(isQuestionBack("Before I answer, why does that matter for an Accounting Manager role? Will this go on my resume?")).toBe(true);
