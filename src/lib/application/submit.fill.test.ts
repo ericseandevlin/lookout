@@ -19,7 +19,7 @@ vi.mock("@/lib/db", () => ({ db, schema }));
  * A fake application form in place of Chromium (#385). It answers the Playwright calls submit.ts
  * makes: controls found by label or role, a Submit button, and what the page shows after Submit.
  */
-type El = { kind: "control" | "file" | "button" | "option" | "confirm" | "captcha" | "group" | "wrapper"; label: string; tag?: string; type?: string; role?: string; after?: boolean; options?: string[]; children?: El[]; multi?: boolean; maxLength?: number };
+type El = { kind: "control" | "file" | "button" | "option" | "confirm" | "captcha" | "group" | "wrapper"; label: string; tag?: string; type?: string; role?: string; after?: boolean; before?: boolean; options?: string[]; children?: El[]; multi?: boolean; maxLength?: number };
 type Page = ReturnType<typeof fakePage>;
 
 /** The full text content of an element: its own label plus all descendants' labels. */
@@ -28,12 +28,15 @@ function textOf(e: El): string {
   return [e.label, ...e.children.flatMap((c) => textOf(c))].join(" ");
 }
 
-function fakePage(els: El[]) {
+function fakePage(els: El[], { navigates = false } = {}) {
   const did: string[] = [];
   let submitted = false;
+  // The page's window, for page.evaluate. Submit on a site that opens a new page gives it a new one (#2003).
+  let win: Record<string, unknown> = {};
   /** All descendant elements, flat for discovery. */
   const allEls = (el: El): El[] => [el, ...(el.children ?? []).flatMap(allEls)];
-  const shown = () => els.flatMap(allEls).filter((e) => !e.after || submitted);
+  // "before" elements are on the page Submit leaves, so they're gone after it on a site that opens a new page.
+  const shown = () => els.flatMap(allEls).filter((e) => (!e.after || submitted) && !(e.before && submitted && navigates));
   // One stand-in DOM element per El, the same object each time, so in-page code can compare them (#1505).
   const nodes = new Map<El, FakeNode>();
   const doc = { querySelectorAll: () => shown().filter((c) => c.kind === "control" || c.kind === "file").map(node), getElementById: () => null };
@@ -97,7 +100,10 @@ function fakePage(els: El[]) {
       click: async () => {
         const e = one();
         did.push(`click ${e.label}`);
-        if (e.kind === "button" && /submit/i.test(e.label)) submitted = true;
+        if (e.kind === "button" && /submit/i.test(e.label)) {
+          submitted = true;
+          if (navigates) win = {};
+        }
       },
       fill: async (v) => void did.push(`fill ${one().label}=${v}`),
       press: async (k) => void did.push(`press ${one().label} ${k}`),
@@ -117,6 +123,18 @@ function fakePage(els: El[]) {
   const page = {
     did,
     setDefaultTimeout: () => {},
+    // Runs in-page code against this page's window.
+    evaluate: async <T, A>(fn: (a: A) => T, arg: A) => {
+      const g = globalThis as { window?: unknown };
+      const prev = g.window;
+      g.window = win;
+      try {
+        return fn(arg);
+      } finally {
+        g.window = prev;
+      }
+    },
+    waitForTimeout: async () => {},
     goto: async (u: string) => void did.push(`goto ${u}`),
     url: () => "https://jobs.example.com/apply/thanks",
     screenshot: async ({ path: p }: { path: string }) => void did.push(`screenshot ${path.basename(p)}`),
@@ -1103,6 +1121,24 @@ describe("startFill submit (#385)", () => {
     const a = await settled(id);
     expect(a.status).toBe("submitted");
     expect(a.confirmation).toMatchObject({ text: "Thank you for applying to Acme!" });
+  });
+
+  it("a posting that said thanks, then a thank-you on the new page Submit opens, is submitted (#2003)", async () => {
+    const id = await seed("approved", ITEMS);
+    page = fakePage([...FORM, { kind: "confirm", label: "Thanks for applying to Acme!", before: true }, { kind: "confirm", label: "Thank you for your application.", after: true }], { navigates: true });
+    await startFill(id, "submit");
+    const a = await settled(id);
+    expect(a.status).toBe("submitted");
+    expect(a.confirmation).toMatchObject({ text: "Thank you for your application." });
+  });
+
+  it("the same posting text with no new page and nothing new after Submit is not submitted (#784)", async () => {
+    const id = await seed("approved", ITEMS);
+    page = fakePage([...FORM, { kind: "confirm", label: "Thanks for applying to Acme!" }]);
+    await startFill(id, "submit");
+    const a = await settled(id);
+    expect(a.status).toBe("manual");
+    expect(a.report.fill?.stopped).toMatch(/didn't see a confirmation/);
   });
 
   it("no confirmation after Submit ends in manual with a warning not to send twice", async () => {
