@@ -548,6 +548,19 @@ describe("hourly and monthly salary questions (#949)", () => {
     expect(suggestSalary({ target: "156k", per: "week" })?.amount).toBe("$3,000");
   });
 
+  it("never rounds a rate under the floor or over their max (#2077)", () => {
+    const atFloor = suggestSalary({ floor: "150000", min: 120000, max: 150000, per: "hour" });
+    expect(atFloor?.amount).toBe("$73");
+    expect(atFloor?.note).toContain("rounded up to stay at or above your floor ($150,000)");
+    const atMax = suggestSalary({ target: "185000", min: 100000, max: 185000, per: "hour" });
+    expect(atMax?.amount).toBe("$88");
+    expect(atMax?.note).toContain("rounded down to stay within their max ($185,000)");
+    // Weekly, and the floor with no posted range.
+    expect(suggestSalary({ floor: "150010", per: "week" })?.amount).toBe("$2,885");
+    // Nothing to fix: plain rounding stays.
+    expect(suggestSalary({ floor: "150k", min: 160000, max: 200000, per: "hour" })?.note).not.toContain("rounded");
+  });
+
   it("keeps a blank answer blank and a yearly question yearly", () => {
     expect(suggestSalary({ floor: "250k", min: 160000, max: 200000, per: "hour" })?.amount).toBeNull();
     expect(suggestSalary({ floor: "150k", min: 160000, max: 200000 })?.amount).toBe("$190,000");
