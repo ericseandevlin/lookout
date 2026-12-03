@@ -5,7 +5,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { draftToDocx } from "./docx";
-import { answersBox, checksBox, CONFIRMATION, pickOne, pickOptions, planFill, uploadLabels, type FillStep } from "./fillPlan";
+import { answersBox, checksBox, CONFIRMATION, pickOne, pickOptions, placeName, planFill, uploadLabels, type FillStep } from "./fillPlan";
 import { letterHeaderFrom, type Template } from "./resumeLayout";
 import { getAutoApplySettings } from "@/lib/apply";
 import { resolve } from "./eeo";
@@ -287,7 +287,8 @@ async function letterBox(page: Page, prompt: string) {
  */
 async function pickLine(page: Page, field: ReturnType<Page["getByLabel"]>, line: string, options?: string[]) {
   const i = options?.length ? pickOne(line, options) : -1;
-  const want = i >= 0 ? options![i] : line;
+  // A list that loads as you type finds "United States", not "USA" (#2032).
+  const want = i >= 0 ? options![i] : (placeName(line) ?? line);
   await field.click();
   const multi =
     (await field.evaluate((e) => e.getAttribute("aria-multiselectable") === "true" || !!e.closest?.("[aria-multiselectable=true], [class*=--is-multi]")).catch(() => false)) ||

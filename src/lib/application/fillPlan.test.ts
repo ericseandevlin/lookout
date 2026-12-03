@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, pickOne, pickOptions, planFill, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, pickOne, pickOptions, placeName, placeOf, planFill, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -415,5 +415,40 @@ describe("options with a required mark (#1061)", () => {
   it("matches \"Yes*\" the way the extension does", () => {
     expect(pickOne("Yes, I am authorized", ["Yes*", "No*"])).toBe(0);
     expect(pickOptions("Spanish\nFrench", ["English*", "Spanish*", "French*"])).toEqual(["Spanish*", "French*"]);
+  });
+});
+
+describe("country and state short forms (#2032)", () => {
+  it("picks the full name for a short form, and the short form for a full name", () => {
+    expect(pickOne("USA", ["Canada", "United States", "United Kingdom"])).toBe(1);
+    expect(pickOne("US", ["Canada", "United States of America"])).toBe(1);
+    expect(pickOne("U.S.", ["Canada", "United States"])).toBe(1);
+    expect(pickOne("United States", ["USA", "Canada", "UK"])).toBe(0);
+    expect(pickOne("UK", ["United States", "Ukraine", "United Kingdom"])).toBe(2);
+    expect(pickOne("NY", ["New Jersey", "New York", "Nevada"])).toBe(1);
+    expect(pickOne("New York", ["NJ", "NY", "CA"])).toBe(1);
+    expect(pickOne("Washington, D.C.", ["Washington", "District of Columbia"])).toBe(1);
+    expect(pickOne("The Netherlands", ["Germany", "Netherlands"])).toBe(1);
+  });
+
+  it("exact text still wins, and a short form only in capitals or with dots", () => {
+    expect(pickOne("Washington", ["District of Columbia", "Washington"])).toBe(1);
+    expect(pickOne("us", ["United States", "Canada"])).toBe(-1);
+    expect(pickOne("in", ["Indiana", "India"])).toBe(-1);
+    expect(pickOne("IN", ["India", "Indiana"])).toBe(1);
+    expect(pickOne("Me", ["Maine", "Someone else"])).toBe(-1);
+  });
+
+  it("a draft or saved answer of 'USA' lands on the form's 'United States'", () => {
+    expect(sameOption("USA", ["Canada", "United States"])).toBe("United States");
+    expect(sameOption("Paris", ["Canada", "United States"])).toBeUndefined();
+  });
+
+  it("types the full name into a list that loads as you type", () => {
+    expect(placeName("USA")).toBe("United States");
+    expect(placeName("NY")).toBe("New York");
+    expect(placeName("DC")).toBe("District of Columbia");
+    expect(placeName("Paris")).toBeNull();
+    expect(placeOf("ny")).toBeNull();
   });
 });
