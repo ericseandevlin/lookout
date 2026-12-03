@@ -73,16 +73,23 @@ export function classify(prompt: string): EeoCategory | null {
   // "currently" only about service: "Do you currently have a disability?" is still the disability question (#1683).
   const serving = /\bcurrently (?:serving|enlisted|a member of|in the (?:military|armed forces|reserves?|national guard|service))\b/;
   if (!/veteran/.test(p) && (serving.test(p) || /\b(active duty|now serving|reservists?|national guard)\b/.test(p))) return null;
-  if (/disabilit/.test(first) && !/veteran|armed forces|military/.test(first)) return "disability";
+  // The first sentence names the question; the whole prompt only when it names none. "What is your gender? We do not
+  // discriminate on the basis of veteran status or disability." is the gender question, not the veteran one (#2050).
+  const named = topic(first);
+  return named === undefined ? (topic(p) ?? null) : named;
+}
+
+/** The category a piece of question text names; null for one it names but Lookout must ask; undefined for none. */
+function topic(t: string): EeoCategory | null | undefined {
+  if (/disabilit/.test(t) && !/veteran|armed forces|military/.test(t)) return "disability";
   // "Are you a military spouse?" is about family, not the person's own service (#909).
-  if (/veteran|armed forces|military/.test(p)) return /spouse|dependent|family member/.test(p) ? null : "veteran";
-  if (/disabilit/.test(p)) return "disability";
-  if (/\brace\b|racial|ethnic/.test(p)) return "race";
-  if (/hispanic|latin[oax]/.test(p)) return "hispanic";
+  if (/veteran|armed forces|military/.test(t)) return /spouse|dependent|family member/.test(t) ? null : "veteran";
+  if (/\brace\b|racial|ethnic/.test(t)) return "race";
+  if (/hispanic|latin[oax]/.test(t)) return "hispanic";
   // "Sex" alone asks gender; "sexual orientation" was caught above (#816). So do "What is your sex?" and "Please select
   // your legal sex", but not "convicted of a sex offense" (#1275) or "Sex offender registry" (#1512).
-  if (/gender|^\W*sex\b(?! offen)|\byour (\w+ )?sex\b(?! offen)/.test(p)) return "gender";
-  return null;
+  if (/gender|^\W*sex\b(?! offen)|\byour (\w+ )?sex\b(?! offen)/.test(t)) return "gender";
+  return undefined;
 }
 
 // "Prefer to not answer", "Opt out", "Undisclosed" and "Not specified" decline too (#754).
