@@ -89,6 +89,32 @@ describe("suggestSalary", () => {
     expect(r.note).toMatch(/Minimum question/);
   });
 
+  it("asks the target, not the starting pay, when the posting gives only a starting pay (#2026)", () => {
+    const r = suggestSalary({ floor: "140000", target: "180000", min: 150000, max: null, currency: "USD" })!;
+    expect(r.amount).toBe("$180,000");
+    expect(r.note).toContain("their pay starts at $150,000+, with no top posted");
+    expect(r.note).not.toMatch(/max|\$150,000 – \$150,000/);
+    // A floor above the starting pay is no reason to leave it blank: there is no max to be above.
+    const f = suggestSalary({ floor: "160000", min: 150000, max: null })!;
+    expect(f.amount).toBe("$160,000");
+    expect(f.question).toBeUndefined();
+    // Never below where their pay starts, and their number when the person gave none.
+    expect(suggestSalary({ floor: "120000", target: "130000", min: 150000, max: null })!.amount).toBe("$150,000");
+    expect(suggestSalary({ min: 150000, max: null })!.amount).toBe("$150,000");
+    // Per-period asks divide the same yearly number.
+    expect(suggestSalary({ target: "180000", min: 150000, max: null, per: "month" })!.amount).toBe("$15,000");
+    // Base or total cash still gets checked.
+    expect(suggestSalary({ target: "180000", min: 150000, max: null, asksBase: true })!.question).toMatch(/base or total cash/);
+    expect(suggestSalary({ target: "180000", min: 150000, max: null, basis: "total", asksBase: true })!.amount).toBeNull();
+  });
+
+  it("caps the ask at a lone top and words it 'up to' (#2026)", () => {
+    const r = suggestSalary({ floor: "140000", target: "200000", min: null, max: 180000 })!;
+    expect(r.amount).toBe("$180,000");
+    expect(r.note).toContain("their range: up to $180,000");
+    expect(suggestSalary({ floor: "190000", min: null, max: 180000 })!.note).toContain("above their posted max (up to $180,000)");
+  });
+
   it("states one number without a range, and never invents one", () => {
     const r = suggestSalary({ floor: "220000", target: "260000" })!;
     expect(r.amount).toBe("$260,000");
