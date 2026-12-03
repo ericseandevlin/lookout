@@ -264,6 +264,13 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Your application is received.",
       "Your submission is received",
       "Your application is successfully submitted.",
+      // #1992
+      "Your application to Acme is complete.",
+      "Thanks! Your application for Product Designer has been completed.",
+      "Your application with Acme was completed successfully.",
+      "Done! You applied to Acme.",
+      "You applied for Product Designer",
+      "Thanks, Jane.\nYou applied to Acme!",
     ])
       expect(CONFIRMATION.test(t), t).toBe(true);
   });
@@ -359,6 +366,19 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Make sure your application is submitted by Friday.",
       "Please check that your application is received.",
       "Your application is submitted only after the last step.",
+      // #1992
+      "Make sure your application to Acme is complete.",
+      "Please check that your application for this role is complete.",
+      "Your application to Acme is incomplete.",
+      "Your application to Acme is not complete.",
+      "Once your application to Acme is complete, click Submit.",
+      "Your application to Acme is complete only after the last step.",
+      "Have you applied to Acme before?",
+      "When you applied to Acme, did you use a referral?",
+      "You applied to this job before.",
+      "You applied for this role previously.",
+      "Jobs you applied to",
+      "If you applied for this role, check your email.",
     ])
       expect(CONFIRMATION.test(t), t).toBe(false);
   });
