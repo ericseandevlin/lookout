@@ -558,12 +558,16 @@ const decades = (t: string) =>
     return String(+n * 1000 + (p.startsWith("mid") ? 5000 : /^(?:high|upper)/.test(p) ? 8000 : 0));
   });
 
+const DECIMAL_COMMA = /(?<![\d.,])(\d+),(\d{1,2})(?![\d.,])/g;
+
 export const numberAnswer = (t: string) => {
   t = decades(bigUnits(t));
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
   t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
   t = t.replace(SPACE_THOUSANDS, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""));
+  // A lone comma before one or two digits is a decimal point: "7,5" is 7.5 and "$85,50" is 85.50, not 75 or 8550 (#2118).
+  t = t.replace(DECIMAL_COMMA, "$1.$2");
   const m = t.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?\d[\d,]*(?:\.\d+)?((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b))?/);
   if (!m) return "";
   const n = m[1].replace(/,/g, "");
