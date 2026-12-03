@@ -19,7 +19,10 @@ export type Block =
 const MON = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?(?:\s+|(?=['’‘]))`;
 const YR = String.raw`(?:\d{1,2}\/)?\d{4}|['’‘]\d{2}\b`;
 const OPEN = String.raw`(?:present|current|now|today|ongoing|date|(?:to|till|til|until)\s+(?:date|now|present))\b`;
-const DATE = new RegExp(String.raw`(${MON})?(?:${YR})(?:\s*(?:–|-|to)\s*|\s+(?=(?:till|til|until)\b))(${MON})?(?:${YR}|${OPEN})|\b(19|20)\d{2}\b$`, "i");
+// A lone year may have a whole month name or a season before it: "May 2020", "Sept. 2019", "Summer 2019" (#2048). Whole
+// names only, so "Head of Marketing 2019" is not split at "Marketing".
+const MONTH_NAME = String.raw`(?:\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?|\b(?:spring|summer|fall|autumn|winter))\s+`;
+const DATE = new RegExp(String.raw`(${MON})?(?:${YR})(?:\s*(?:–|-|to)\s*|\s+(?=(?:till|til|until)\b))(${MON})?(?:${YR}|${OPEN})|(?:${MONTH_NAME})?\b(19|20)\d{2}\b$`, "i");
 
 /** Em dashes read as machine-written; people use commas, pipes and en dashes in date ranges. */
 export function humanize(s: string) {

@@ -54,6 +54,17 @@ describe("parseDraft", () => {
     expect(splitRole("Designer, Acme | 2019 – Nowhere Labs")).toEqual({ text: "Designer, Acme | 2019 – Nowhere Labs" });
   });
 
+  it("keeps a month or season with a lone year (#2048)", () => {
+    expect(splitRole("B.A., New York University, May 2020")).toEqual({ text: "B.A., New York University", right: "May 2020" });
+    expect(splitRole("Design Intern, Acme, Summer 2019")).toEqual({ text: "Design Intern, Acme", right: "Summer 2019" });
+    expect(splitRole("Designer, Acme, June 2021")).toEqual({ text: "Designer, Acme", right: "June 2021" });
+    expect(splitRole("Designer, Acme Sept. 2019")).toEqual({ text: "Designer, Acme", right: "Sept. 2019" });
+    expect(splitRole("M.S., Stanford University, 2018")).toEqual({ text: "M.S., Stanford University", right: "2018" });
+    // Only whole month names: "Marketing" is not March.
+    expect(splitRole("Head of Marketing 2019")).toEqual({ text: "Head of Marketing", right: "2019" });
+    expect(splitRole("B.A. | NYU | May 2020")).toEqual({ text: "B.A. | NYU", right: "May 2020" });
+  });
+
   it("gives plain text with no markup", () => {
     const t = toPlain(md);
     expect(t).not.toMatch(/[#*]/);
