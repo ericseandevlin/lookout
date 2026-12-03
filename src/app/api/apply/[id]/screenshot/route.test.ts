@@ -37,7 +37,7 @@ let theirs = "";
 
 async function application(userId: string, n: number) {
   const [opp] = await db.insert(schema.opportunities).values({ company: `Venue ${n}`, title: "Director of Events", fingerprint: `fp-${n}` }).returning();
-  return (await db.insert(schema.applications).values({ userId, opportunityId: opp.id, status: "ready" }).returning())[0].id;
+  return (await db.insert(schema.applications).values({ userId, opportunityId: opp.id, status: "needs_review" }).returning())[0].id;
 }
 
 async function writeShots(id: string, files: Record<string, Buffer>) {
