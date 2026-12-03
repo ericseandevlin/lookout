@@ -170,8 +170,16 @@ async function settleStatus(appId: string) {
   if (!a || LOCKED.includes(a.status)) return a?.status;
   const items = await db.select().from(schema.applicationItems).where(eq(schema.applicationItems.applicationId, appId));
   const status = settledStatus(a.route, items, canAutoSubmit(), submitClicked(a.report.fill));
-  if (status !== a.status) await db.update(schema.applications).set({ status, updatedAt: new Date() }).where(eq(schema.applications.id, appId));
-  return status;
+  if (status === a.status) return status;
+  // Only from the status read above: Submit for me may have claimed it meanwhile, and "submitting" must stay (#2064).
+  const [row] = await db
+    .update(schema.applications)
+    .set({ status, updatedAt: new Date() })
+    .where(and(eq(schema.applications.id, appId), eq(schema.applications.status, a.status)))
+    .returning({ status: schema.applications.status });
+  if (row) return status;
+  const [cur] = await db.select({ status: schema.applications.status }).from(schema.applications).where(eq(schema.applications.id, appId));
+  return cur?.status;
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -358,11 +366,13 @@ export async function sentRecord(appId: string) {
 export async function markSubmitted(userId: string, appId: string, via?: { how: "extension"; url?: string; text?: string }) {
   const a = await ownApplication(userId, appId);
   if (a.status === "submitted") return a.status;
-  if (a.status !== "manual" && a.status !== "approved") throw new HttpError(409, "Approve every required item first.");
+  if (a.status !== "manual" && a.status !== "approved") throw new HttpError(409, a.status === "submitting" ? "It's already sending." : "Approve every required item first.");
   const sent = await sentRecord(appId);
   const now = new Date();
   await db.transaction(async (tx) => {
-    await tx
+    // Only from the status checked above: Submit for me may have claimed it since, and then it must not be marked
+    // sent by hand while Lookout is sending it (#2064).
+    const [row] = await tx
       .update(schema.applications)
       .set({
         status: "submitted",
@@ -370,7 +380,13 @@ export async function markSubmitted(userId: string, appId: string, via?: { how: 
         updatedAt: now,
         confirmation: { how: via?.how ?? "manual", at: now.toISOString(), applyUrl: a.report.applyUrl ?? null, ...(via?.url ? { url: via.url } : {}), ...(via?.text ? { text: via.text } : {}), sent },
       })
-      .where(eq(schema.applications.id, appId));
+      .where(and(eq(schema.applications.id, appId), inArray(schema.applications.status, ["manual", "approved"])))
+      .returning({ id: schema.applications.id });
+    if (!row) {
+      const [cur] = await tx.select({ status: schema.applications.status }).from(schema.applications).where(eq(schema.applications.id, appId));
+      if (cur?.status === "submitted") return;
+      throw new HttpError(409, cur?.status === "submitting" ? "It's already sending." : "Approve every required item first.");
+    }
     await tx
       .update(schema.userOpportunities)
       .set({ stage: "Applied" })
