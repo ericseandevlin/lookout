@@ -408,12 +408,12 @@ describe("runFill (#385)", () => {
   });
 
   it("a date field with no date in the answer is not filled (#1242)", async () => {
-    const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Two weeks after an offer" }]);
+    const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Open to discuss" }]);
     page = fakePage([{ kind: "control", label: "Earliest start date", type: "date" }]);
     const r = await runFill(id, "test");
     expect(r.log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
     expect(
-      ["December 1, 2026", "Dec. 1st 2026", "1 December 2026", "2026-12-01", "Available 3/5/2027", "13/01/2026", "ASAP"].map(dateAnswer),
+      ["December 1, 2026", "Dec. 1st 2026", "1 December 2026", "2026-12-01", "Available 3/5/2027", "13/01/2026", "Open to discuss"].map(dateAnswer),
     ).toEqual(["2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2027-03-05", "2026-01-13", ""]);
   });
 
@@ -439,7 +439,7 @@ describe("runFill (#385)", () => {
       "2026-12-01",
       "2026-12-01",
       "2026-12-01",
-      "",
+      "2026-02-28",
       "",
     ]);
   });
@@ -472,10 +472,10 @@ describe("runFill (#385)", () => {
         "2026-11-27",
         "2027-11-26",
         "2027-03-15",
-        "",
-        "",
-        "",
-        "",
+        "2027-02-28",
+        "2027-02-28",
+        "2026-12-11",
+        "2026-12-11",
         "",
         "",
       ]);
@@ -484,16 +484,52 @@ describe("runFill (#385)", () => {
     }
   });
 
-  it("a date answered year first with slashes or with a two-digit year is read; an impossible day is not (#1295)", () => {
+  it("a date answered year first with slashes or with a two-digit year is read; a day past the month's end is its last day (#1295, #2021)", () => {
     expect(["2026/12/01", "12/15/26", "12-15-26", "Available 3/5/27", "2026-02-30", "02/29/2027", "02/29/2028"].map(dateAnswer)).toEqual([
       "2026-12-01",
       "2026-12-15",
       "2026-12-15",
       "2027-03-05",
-      "",
-      "",
+      "2026-02-28",
+      "2027-02-28",
       "2028-02-29",
     ]);
+  });
+
+  it("a start date given as a time from now counts from today; an answer that names no time is no date (#2021)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["ASAP", "2026-12-03"],
+        ["Immediately", "2026-12-03"],
+        ["Available now", "2026-12-03"],
+        ["Today", "2026-12-03"],
+        ["Tomorrow", "2026-12-04"],
+        ["2 weeks", "2026-12-17"],
+        ["Two weeks after an offer", "2026-12-17"],
+        ["two-week notice", "2026-12-17"],
+        ["2-3 weeks", "2026-12-17"],
+        ["a couple of weeks", "2026-12-17"],
+        ["Within a week", "2026-12-10"],
+        ["10 days", "2026-12-13"],
+        ["1 month notice", "2027-01-03"],
+        ["Three months after signing", "2027-03-03"],
+        ["Next month", "2027-01-03"],
+        ["I have 5 years experience and need 4 weeks notice", "2026-12-31"],
+        ["5 years in marketing", ""],
+        ["6 months of experience", ""],
+        ["Open to discuss", ""],
+        ["Augmented 3", ""],
+        ["15/13/2027", ""],
+        ["", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+      // A month from January 31 is the last day of February.
+      vi.setSystemTime(new Date(2027, 0, 31, 12));
+      expect(dateAnswer("1 month")).toBe("2027-02-28");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a one-choice <select> with several lines takes the first and reports the rest not filled (#1132)", async () => {
