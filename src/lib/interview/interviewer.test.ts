@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, nameFinds, noDashes, plainQuestion, shortWhy, STORY_RULES, trueFindCount } from "./interviewer";
+import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, nameFinds, namesTopic, noDashes, plainQuestion, shortWhy, STORY_RULES, trueFindCount } from "./interviewer";
 import { asksToStop, isBareNo, isBareYes, isQuestionBack } from "./rules";
 
 describe("shortWhy (#1449)", () => {
@@ -183,5 +183,16 @@ describe("trueFindCount (#1662)", () => {
   });
   it("drops a count-based reason with one find or none", () => {
     expect(trueFindCount("2 of your top finds ask for it.", 1)).toBe("");
+  });
+});
+
+describe("namesTopic", () => {
+  it("passes a question that names its topic, singular or plural", () => {
+    expect(namesTopic("Tell me about a design-tool plugin you built.", "design-tool plugins")).toBe(true);
+    expect(namesTopic("Where have you used AI to prototype?", "AI-assisted prototyping")).toBe(true);
+  });
+  it("fails a question that leans on 'it'", () => {
+    expect(namesTopic("What did it do, who used it, and what changed for them?", "design-tool plugins")).toBe(false);
+    expect(namesTopic("What did you build or change yourself, and what came of it?", "AI-assisted prototyping")).toBe(false);
   });
 });

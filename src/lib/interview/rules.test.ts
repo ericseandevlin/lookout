@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { factKey, factsBlock, LOCK, lockReason, showsStopNote, topicKey, withPlace } from "./rules";
+import { factKey, factsBlock, isNothing, LOCK, lockReason, showsStopNote, topicKey, withPlace } from "./rules";
+import { readSetupAnswer, setupFact } from "./setup";
 
 describe("lockReason", () => {
   it("leaves a plain fact shareable", () => {
@@ -156,5 +157,21 @@ describe("withPlace (#1662)", () => {
     expect(withPlace(none)).toEqual(none);
     const out = withPlace([f("At Lakeline Software, ran AP"), f("Moved Lakeline Software from QuickBooks to NetSuite"), f("Wants a team of 4 or more", "next_role"), f("My manager was skeptical", "background")]);
     expect(out.map((x) => x.text)).toEqual(["At Lakeline Software, ran AP", "Moved Lakeline Software from QuickBooks to NetSuite", "Wants a team of 4 or more", "My manager was skeptical"]);
+  });
+});
+
+describe("isNothing", () => {
+  it("reads an answer that says there is nothing", () => {
+    for (const a of ["nothing for now", "None.", "n/a", "No", "nothing right now", "no dealbreakers"]) expect(isNothing(a)).toBe(true);
+  });
+  it("leaves a real answer alone", () => {
+    for (const a of ["No relocation", "Nothing below director", "None of the big banks"]) expect(isNothing(a)).toBe(false);
+  });
+  it("keeps the setup answer but makes no fact of it", () => {
+    const q = { key: "q5", label: "Off the table" } as unknown as Parameters<typeof setupFact>[0];
+    expect(setupFact(q, { q5: "nothing for now" })).toBeNull();
+    const r = readSetupAnswer(q, "nothing for now");
+    expect(r.answers).toEqual({ q5: "nothing for now" });
+    expect(r.fact).toBeNull();
   });
 });

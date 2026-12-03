@@ -91,6 +91,10 @@ export const STOP_NOTE = "Stopped. Your answers are saved. Come back any time an
  */
 export const showsStopNote = (t: { outcome: string; answer: string | null }, later: boolean) => later && t.outcome === "answered" && asksToStop(t.answer);
 
+/** "Nothing for now", "none", "n/a": an answer that says there is nothing to note, so it is never a fact. */
+export const isNothing = (answer: string | null | undefined) =>
+  /^(nothing|none|nada|n\/?a|no|nope|not really|nothing really|nothing (for|right) now|none (for|right) now|not (at the moment|right now)|no dealbreakers?|-)[\s.!]*$/i.test((answer ?? "").trim());
+
 /** "Yes" with no story: it backs nothing, so Lookout asks where and how (#1485). */
 export const isBareYes = (answer: string) => /^(yes|yeah|yep|yup|sure|definitely|absolutely|of course|correct|i have|i did|i do)\b[\s.!,]*(i have|i did)?[\s.!]*$/i.test(answer.trim());
 

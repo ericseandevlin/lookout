@@ -56,6 +56,20 @@ export function applyRules(s: Scored, floor: number | null) {
 }
 
 /**
+ * A stored find the board leaves off: its USD pay tops out under the floor (#1963). The search already cuts these when it
+ * adds them (#740), but a find stored before that, or before the floor went up, is still there. Kept: no pay posted, pay
+ * in another currency (the floor isn't converted, #1095), a link the person added, and a find they acted on.
+ */
+export function hiddenByFloor(
+  f: { compMin: number | null; compMax: number | null; currency: string | null; addedVia: string; pinned: boolean; stage: string; applied: boolean },
+  floor: number | null,
+) {
+  const top = f.compMax ?? f.compMin; // One number counts as the top, as in applyRules (#877).
+  if (!floor || !top || top >= floor || (f.currency ?? "USD") !== "USD") return false;
+  return f.addedVia !== "manual" && !f.pinned && f.stage === "Not applied" && !f.applied;
+}
+
+/**
  * Letters and digits from scripts other than Latin (Japanese, Cyrillic, Greek, Arabic and so on), which the a-z/0-9 key
  * drops. Latin letters (accented ones too) and ASCII digits are removed here, so text in Latin script alone adds nothing
  * and every key stored before #1075 stays the same.
