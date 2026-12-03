@@ -209,8 +209,10 @@ export const isPhoneCountry = (e: Element) => {
 };
 
 /** The control whose label is the question. Of two "Country" controls, the one that isn't the phone's picker (#1505). */
-async function exactControl(page: Page, prompt: string) {
+async function exactControl(page: Page, prompt: string, nth = 0) {
   const exact = page.getByLabel(labelIs(prompt));
+  // The second "If yes, please explain" is the second box with that label (#2084).
+  if (nth) return exact.nth(nth);
   const n = /^\s*country\s*$/i.test(prompt) ? await exact.count() : 0;
   for (let i = 0; n > 1 && i < n; i++) if (!(await exact.nth(i).evaluate(isPhoneCountry).catch(() => false))) return exact.nth(i);
   return exact.first();
@@ -348,7 +350,7 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
       return { ok: true, how: "uploaded .docx" };
     }
     // The label that is the question first, then any label holding it: "Website" is not the earlier "Portfolio Website" (#698).
-    const exact = await exactControl(page, s.prompt);
+    const exact = await exactControl(page, s.prompt, s.nth);
     // "Select any that apply" (#165) and one-of radio questions (#694) are a group of boxes under one legend, with no single labeled control.
     const boxes = page.locator("input[type=checkbox], input[type=radio]");
     // The group named by the question itself first: "Do you require sponsorship?" is not the later group
@@ -358,7 +360,7 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
     // is not "If other, how did you hear about us?" (#952).
     const hasExact = (await exact.count()) > 0;
     const groupFirst = !hasExact && s.kind === "choice" && (await named.count()) > 0;
-    const field = hasExact ? exact : page.getByLabel(labelHas(s.prompt)).first();
+    const field = hasExact ? exact : page.getByLabel(labelHas(s.prompt)).nth(s.nth ?? 0);
     const tag = !groupFirst && (await field.count()) ? await field.evaluate((e) => `${e.tagName.toLowerCase()}:${e.getAttribute("type") ?? ""}:${e.getAttribute("role") ?? ""}`) : "";
     // A [role=radiogroup] named by aria-labelledby is the labeled control itself.
     const labeledGroup = /:(radio)?group$/.test(tag);

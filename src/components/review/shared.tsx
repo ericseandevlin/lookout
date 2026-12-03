@@ -15,6 +15,8 @@ export type Item = {
   id: string;
   kind: string;
   prompt: string;
+  /** A repeated follow-up ("If yes, please explain"): the question it follows on the form (#2084). */
+  follows?: string | null;
   required: boolean;
   fieldType: string | null;
   options: string[] | null;

@@ -43,7 +43,7 @@ import {
   type DraftItem,
   type Drafted,
 } from "./draft";
-import { ASHBY_QUERY, PAGE_SYSTEM, PageItems, applyUrlFor, ashbyOrgFromHtml, boardFromHtml, boardGuesses, detectAts, fromPage, parseAshby, parseGreenhouse, routeFor, withBasics, type ScanResult } from "./scan";
+import { ASHBY_QUERY, PAGE_SYSTEM, PageItems, applyUrlFor, ashbyOrgFromHtml, boardFromHtml, boardGuesses, detectAts, followsOf, fromPage, parseAshby, parseGreenhouse, routeFor, withBasics, type ScanResult } from "./scan";
 import { addUsd, patchReport } from "./reportStore";
 import { autoApproveField } from "./flowRules";
 import { compLabel } from "@/lib/digestComp";
@@ -644,6 +644,7 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
   }
 
   const rest: (DraftItem & { id: string })[] = [];
+  const follows = followsOf(items);
   for (const [index, it] of items.entries()) {
     // EEO answers come only from the person's consented profile, filled in code; never drafted (#122).
     if (it.kind === "resume" || it.kind === "eeo") continue;
@@ -652,12 +653,13 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
       out.set(it.id, { content: "", note: "This question looks planted to catch automated applications, so Lookout left it to you.", sources: [], question: `Answer this one yourself: "${it.prompt.slice(0, 200)}"` });
       continue;
     }
-    const savedHit = match(inp.saved ?? [], it.prompt, it.options, it.fieldType === "multiselect");
+    // A saved answer to "If yes, please explain" belongs to one question, not every copy of the label (#2084).
+    const savedHit = follows[index] ? null : match(inp.saved ?? [], it.prompt, it.options, it.fieldType === "multiselect");
     const saved = savedHit ? { content: savedHit, note: "From your saved answers. Edit them on your profile.", sources: ["saved answer"], question: null } : null;
     // A preferred name they typed once ("Bob") beats the account's first name ("Robert") (#1048).
     const fact = saved && PREFERRED_NAME.test(it.prompt) ? saved : ((it.kind === "field" ? fillField(it.prompt, inp) : null) ?? saved);
     if (fact) out.set(it.id, fact);
-    else rest.push({ id: it.id, index, kind: it.kind, prompt: it.prompt, required: it.required, options: it.options, multi: it.fieldType === "multiselect" });
+    else rest.push({ id: it.id, index, kind: it.kind, prompt: it.prompt, required: it.required, options: it.options, multi: it.fieldType === "multiselect", follows: follows[index] });
   }
   // All three letter strategies are written in the draft, so a pick on the review page only swaps stored text (#1484).
   // The other two run beside the answers call, so the draft takes about as long as before.

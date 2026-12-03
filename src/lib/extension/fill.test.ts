@@ -10,7 +10,7 @@ import { answersBox, checksBox, pickOne, pickOptions } from "@/lib/application/f
  */
 const SOURCE = readFileSync(path.resolve(__dirname, "../../../extension/firefox/fill.js"), "utf8");
 
-type Step = { prompt: string; kind: string; content?: string; options?: string[]; required?: boolean; itemKind?: string; file?: { name: string; base64: string } };
+type Step = { prompt: string; kind: string; nth?: number; content?: string; options?: string[]; required?: boolean; itemKind?: string; file?: { name: string; base64: string } };
 type Packet = { steps: Step[]; phoneCountry?: string };
 type LogRow = { prompt: string; required?: boolean; ok: boolean; how: string };
 type Listener = (msg: unknown) => Promise<unknown>;
@@ -79,6 +79,15 @@ describe("extension fill: text fields", () => {
       [true, "typed"],
     ]);
     expect([p.value("#fn"), p.value("#em"), p.value("#li"), p.value("#why")]).toEqual(["Pat", "pat@example.com", "https://linkedin.com/in/pat", "Because."]);
+  });
+
+  it("puts a repeated follow-up into its own box, not the first one (#2084)", async () => {
+    const p = page(`
+      <label for="e1">If yes, please explain</label><textarea id="e1"></textarea>
+      <label for="e2">If yes, please explain</label><textarea id="e2"></textarea>`);
+    const log = await p.fill({ steps: [text("If yes, please explain", "First."), { ...text("If yes, please explain", "Second."), nth: 1 }] });
+    expect(log.map((r) => r.ok)).toEqual([true, true]);
+    expect([p.value("#e1"), p.value("#e2")]).toEqual(["First.", "Second."]);
   });
 
   it("counts Greenhouse's double label (label for plus aria-labelledby) once", async () => {

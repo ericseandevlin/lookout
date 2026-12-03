@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyUrlFor, ashbyOrgFromHtml, boardFromHtml, boardGuesses, detectAts, fromPage, kindFor, parseAshby, parseGreenhouse, routeFor, withBasics } from "./scan";
+import { applyUrlFor, ashbyOrgFromHtml, boardFromHtml, boardGuesses, copyIndex, detectAts, followsOf, fromPage, isFollowUp, kindFor, parseAshby, parseGreenhouse, routeFor, withBasics } from "./scan";
 
 describe("detectAts", () => {
   it("reads Greenhouse, Lever and Ashby URLs", () => {
@@ -335,5 +335,46 @@ describe("kindFor: legal name, surname and postal code labels (#1489)", () => {
     expect(kindFor("Legal name of your current employer", "text")).toBe("answer");
     expect(kindFor("Surname: have you worked here under another name?", "text")).toBe("answer");
     expect(kindFor("Legal first name", "textarea")).toBe("answer");
+  });
+});
+
+describe("repeated follow-ups (#2084)", () => {
+  const gh = parseGreenhouse({
+    questions: [
+      { label: "Have you been convicted of a felony?", required: true, fields: [{ type: "multi_value_single_select", values: [{ label: "Yes" }, { label: "No" }] }] },
+      { label: "If yes, please explain", required: false, fields: [{ type: "textarea" }] },
+      { label: "Are you bound by a non-compete?", required: true, fields: [{ type: "multi_value_single_select", values: [{ label: "Yes" }, { label: "No" }] }] },
+      { label: "If yes, please explain", required: true, fields: [{ type: "textarea" }] },
+      { label: "Website", required: false, fields: [{ type: "input_text" }] },
+      { label: "Website", required: false, fields: [{ type: "input_text" }] },
+    ],
+  });
+
+  it("keeps every copy of a follow-up and still drops a repeated plain field", () => {
+    const items = withBasics(gh.items);
+    expect(items.filter((i) => i.prompt === "If yes, please explain").map((i) => i.required)).toEqual([false, true]);
+    expect(items.filter((i) => i.prompt === "Website")).toHaveLength(1);
+  });
+
+  it("ties each repeated follow-up to the question before it", () => {
+    const items = withBasics(gh.items);
+    const follows = followsOf(items);
+    expect(items.map((i, n) => [i.prompt, follows[n]]).filter(([, f]) => f)).toEqual([
+      ["If yes, please explain", "Have you been convicted of a felony?"],
+      ["If yes, please explain", "Are you bound by a non-compete?"],
+    ]);
+  });
+
+  it("leaves a follow-up that appears once alone", () => {
+    expect(followsOf([{ kind: "answer", prompt: "Sponsorship?" }, { kind: "answer", prompt: "If yes, please explain" }])).toEqual([null, null]);
+  });
+
+  it("counts copies per kind and label", () => {
+    expect(copyIndex([{ kind: "answer", prompt: "If yes, please explain" }, { kind: "field", prompt: "Location" }, { kind: "answer", prompt: "If Yes, please explain" }, { kind: "answer", prompt: "Location" }])).toEqual([0, 0, 1, 0]);
+  });
+
+  it("knows a follow-up from a question", () => {
+    for (const p of ["If yes, please explain", "If so, explain", "If other, please specify", "Please explain", "Please provide details", "Details", "Explanation", "Please explain:", "Please explain below *"]) expect(isFollowUp(p), p).toBe(true);
+    for (const p of ["Why do you want to work here?", "Website", "Describe a project you are proud of", "Explain your interest in this role"]) expect(isFollowUp(p), p).toBe(false);
   });
 });

@@ -228,6 +228,13 @@ describe("newNumbers", () => {
   });
 });
 
+describe("repeated follow-ups (#2084)", () => {
+  it("names the question a follow-up belongs to, in the draft and in the question back", () => {
+    const item = { index: 4, kind: "answer" as const, prompt: "If yes, please explain", required: true, follows: "Are you bound by a non-compete?" };
+    expect(checkAnswer(item, undefined).question).toBe('What should go in "If yes, please explain (after "Are you bound by a non-compete?")"?');
+  });
+});
+
 describe("checkAnswer", () => {
   const sel = { index: 3, kind: "answer" as const, prompt: "Will you require sponsorship?", required: true, options: ["Yes", "No"] };
 

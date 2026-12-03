@@ -6,6 +6,27 @@ import { checksBox, CONFIRMATION, pickOne, pickOptions, placeName, placeOf, plan
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
 describe("planFill", () => {
+  it("numbers a repeated follow-up so it fills its own box, counting unapproved copies too (#2084)", () => {
+    const steps = planFill(
+      [
+        item({ id: "1", prompt: "Felony?", options: ["Yes", "No"], approvedVersionId: "v1" }),
+        item({ id: "2", prompt: "If yes, please explain", required: false, approvedVersionId: null }),
+        item({ id: "3", prompt: "Non-compete?", options: ["Yes", "No"], approvedVersionId: "v3" }),
+        item({ id: "4", prompt: "If yes, please explain", required: false, approvedVersionId: "v4" }),
+      ],
+      [
+        { id: "v1", content: "No" },
+        { id: "v3", content: "Yes" },
+        { id: "v4", content: "A 6-month non-compete." },
+      ],
+    );
+    expect(steps.map((s) => [s.prompt, s.nth])).toEqual([
+      ["Felony?", undefined],
+      ["Non-compete?", undefined],
+      ["If yes, please explain", 1],
+    ]);
+  });
+
   it("uploads resume and cover letter, picks choices, types the rest, skips unapproved and outreach", () => {
     const steps = planFill(
       [

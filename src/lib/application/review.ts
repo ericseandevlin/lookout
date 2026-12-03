@@ -16,6 +16,7 @@ import { draftableFacts, draftFactsBlock } from "@/lib/interview/facts";
 import { getAutoApplySettings } from "@/lib/apply";
 import { bullets } from "./notes";
 import { resolve } from "./eeo";
+import { followsOf } from "./scan";
 import { askCurrency, askPer, asksBase, asksMinimum, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
 import { getActiveSearch } from "@/lib/searches";
 import { loadEeo, saveEeo } from "./eeoStore";
@@ -125,6 +126,8 @@ export async function getApplicationDetail(userId: string, id: string) {
     answers ? suggestSalary({ floor: answers.floor, target: answers.target, min: o?.compMin, max: o?.compMax, currency: o?.currency, basis: rangeBasis(postingText), asksBase: asksBase(prompt), asksMinimum: asksMinimum(prompt), per: askPer(prompt), thousands: asksThousands(prompt), asksIn: askCurrency(prompt) }) : null;
   // EEO answers are matched here from the encrypted profile, only with consent; they're never stored on the application (#122).
   const eeo = items.some((i) => i.kind === "eeo") ? await loadEeo(userId) : null;
+  // A repeated "If yes, please explain" shows the question it follows, or the copies read the same (#2084).
+  const follows = followsOf(items);
   return {
     ...(await getAutoApplySettings(userId).then((s) => ({ template: s.template ?? "modern", accent: s.accent ?? null }))),
     eeoConsent: !!eeo?.consent,
@@ -146,10 +149,11 @@ export async function getApplicationDetail(userId: string, id: string) {
     role: o?.title ?? "",
     url: o?.sourceUrl ?? null,
     posting: stripHtml(a.report.postingText || o?.description || ""),
-    items: items.map((i) => ({
+    items: items.map((i, n) => ({
       id: i.id,
       kind: i.kind,
       prompt: i.prompt,
+      follows: follows[n],
       required: i.required,
       fieldType: i.fieldType,
       options: i.options,
@@ -291,13 +295,16 @@ export async function reviseItem(userId: string, appId: string, itemId: string, 
   const [o] = await db.select().from(schema.opportunities).where(eq(schema.opportunities.id, a.opportunityId));
   // Experience notes count as facts, same as the resume (#121).
   const { facts: master } = await draftFacts(userId);
+  // A repeated "If yes, please explain" is revised for the question it follows (#2084).
+  const all = await db.select({ id: schema.applicationItems.id, kind: schema.applicationItems.kind, prompt: schema.applicationItems.prompt }).from(schema.applicationItems).where(eq(schema.applicationItems.applicationId, appId)).orderBy(asc(schema.applicationItems.position));
+  const follows = followsOf(all)[all.findIndex((x) => x.id === it.id)] ?? null;
   traceAs("revise", userId, appId);
   const usage = emptyUsage();
   const r = await completeJSON({
     name: "apply-revise",
     schema: Revision,
     system: REVISE_SYSTEM,
-    user: `Posting: ${o?.title} at ${o?.company}\n<posting>\n${stripHtml(a.report.postingText || o?.description || "").slice(0, 8000)}\n</posting>\n\n<resume>\n${master.slice(0, 12000)}\n</resume>\n\nApplication item: ${it.prompt}${it.options?.length ? `\nOptions: ${it.options.join(" | ")}` : ""}\n<current>\n${cur?.content ?? ""}\n</current>\n\nApplicant's instruction: ${instruction}`,
+    user: `Posting: ${o?.title} at ${o?.company}\n<posting>\n${stripHtml(a.report.postingText || o?.description || "").slice(0, 8000)}\n</posting>\n\n<resume>\n${master.slice(0, 12000)}\n</resume>\n\nApplication item: ${it.prompt}${follows ? `\nIt follows the question: ${follows}` : ""}${it.options?.length ? `\nOptions: ${it.options.join(" | ")}` : ""}\n<current>\n${cur?.content ?? ""}\n</current>\n\nApplicant's instruction: ${instruction}`,
     maxTokens: 8000,
     usage,
   });

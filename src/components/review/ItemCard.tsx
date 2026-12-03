@@ -82,6 +82,7 @@ export function ItemCard({ appId, item, locked, act, interview = false, template
           {item.prompt}
           {item.required ? <span style={{ color: color.brick }}> *</span> : !outreach && <span style={{ ...muted, fontWeight: 400 }}> (optional)</span>}
         </label>
+        {item.follows && <div style={{ ...muted, flexBasis: "100%", marginTop: -6 }}>After: {item.follows}</div>}
         {isApproved && <span style={{ fontSize: font.base, fontWeight: 600, color: color.greenText }}>{item.kind === "field" ? "✓ Will be filled" : `✓ Approved v${shown.version}`}</span>}
       </div>
       {doc && item.question && !locked && (

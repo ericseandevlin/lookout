@@ -284,6 +284,20 @@ describe("runFill (#385)", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it("a repeated follow-up goes into its own box, not the first one again (#2084)", async () => {
+    const id = await seed("approved", [
+      { kind: "answer", prompt: "If yes, please explain", content: "First.", required: false, fieldType: "textarea" },
+      { kind: "answer", prompt: "If yes, please explain", content: "Second.", fieldType: "textarea" },
+    ]);
+    page = fakePage([
+      { kind: "control", label: "If yes, please explain (optional)", tag: "textarea" },
+      { kind: "control", label: "If yes, please explain *", tag: "textarea" },
+    ]);
+    const r = await runFill(id, "test");
+    expect(r.log.map((l) => l.ok)).toEqual([true, true]);
+    expect(page.did.filter((d) => d.startsWith("fill "))).toEqual(["fill If yes, please explain (optional)=First.", "fill If yes, please explain *=Second."]);
+  });
+
   it("stops before Submit when a required field isn't on the page", async () => {
     const id = await seed("approved", ITEMS);
     page = fakePage([...FORM.filter((e) => e.label !== "Phone"), THANKS]);
