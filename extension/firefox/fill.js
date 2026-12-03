@@ -293,6 +293,34 @@
   }
 
   /**
+   * The full name of the country or US state an answer or option names, lowercase, or null: "USA" and "US" are "united
+   * states", "NY" is "new york". A short form counts only in capitals or with dots. Same list as fillPlan.ts (#2032).
+   */
+  function placeOf(t) {
+    const groups = [
+      "united states|us|usa|united states of america", "united kingdom|uk|great britain|britain|gb", "united arab emirates|uae", "south korea|korea republic of|republic of korea|korea south",
+      "netherlands|holland", "czechia|czech republic", "russia|russian federation", "vietnam|viet nam", "turkey|turkiye|türkiye",
+      "alabama|al", "alaska|ak", "arizona|az", "arkansas|ar", "california|ca", "colorado|co", "connecticut|ct", "delaware|de", "florida|fl", "georgia|ga", "hawaii|hi",
+      "idaho|id", "illinois|il", "indiana|in", "iowa|ia", "kansas|ks", "kentucky|ky", "louisiana|la", "maine|me", "maryland|md", "massachusetts|ma", "michigan|mi",
+      "minnesota|mn", "mississippi|ms", "missouri|mo", "montana|mt", "nebraska|ne", "nevada|nv", "new hampshire|nh", "new jersey|nj", "new mexico|nm", "new york|ny",
+      "north carolina|nc", "north dakota|nd", "ohio|oh", "oklahoma|ok", "oregon|or", "pennsylvania|pa", "rhode island|ri", "south carolina|sc", "south dakota|sd",
+      "tennessee|tn", "texas|tx", "utah|ut", "vermont|vt", "virginia|va", "washington|wa", "west virginia|wv", "wisconsin|wi", "wyoming|wy",
+      "district of columbia|dc|washington dc",
+    ];
+    const raw = String(t || "").replace(/[*✱]/g, "").trim();
+    const key = raw.toLowerCase().replace(/\./g, "").replace(/[,()]/g, " ").replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+    if (key.length <= 3 && !raw.includes(".") && raw !== raw.toUpperCase()) return null;
+    const group = groups.find((g) => g.split("|").includes(key));
+    return group ? group.split("|")[0] : null;
+  }
+
+  /** The full name to type into a list that loads its options as you type: "USA" is "United States" (#2032). */
+  function placeName(t) {
+    const p = placeOf(t);
+    return p && p.replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
+  }
+
+  /**
    * The index of the one option a dropdown answer means: exact text, then the pickOptions rule, then the long-label
    * match (first 80 characters). A plain prefix put "No" on "None of the above" (#644). Same rule as pickOne in fillPlan.ts (#695).
    */
@@ -300,6 +328,10 @@
     const a = norm(answer);
     const exact = labels.findIndex((l) => norm(l) === a);
     if (exact >= 0) return exact;
+    // "USA" is "United States", "NY" is "New York", "United States" is "USA": whole options only (#2032).
+    const place = placeOf(answer);
+    const named = place ? labels.findIndex((l) => placeOf(l) === place) : -1;
+    if (named >= 0) return named;
     const [hit] = pickOptions(answer, labels);
     if (hit != null) return labels.indexOf(hit);
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
@@ -470,7 +502,8 @@
       let option = await waitFor(find, 1500);
       const multi = multiSelect(el);
       if (!option && el.tagName === "INPUT") {
-        setValue(el, line.slice(0, 40));
+        // A list that loads as you type finds "United States", not "USA" (#2032).
+        setValue(el, (placeName(line) || line).slice(0, 40));
         option = await waitFor(find, 1500);
       }
       if (!option) {

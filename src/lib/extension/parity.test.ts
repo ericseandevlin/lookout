@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {}, schema: {} }));
-import { answersBox, checksBox, pickOne, pickOptions } from "@/lib/application/fillPlan";
+import { answersBox, checksBox, pickOne, pickOptions, placeName, placeOf } from "@/lib/application/fillPlan";
 import { dateAnswer, numberAnswer } from "@/lib/application/submit";
 
 /**
@@ -31,12 +31,14 @@ type Rules = {
   numberAnswer: (t: string) => string;
   dateAnswer: (t: string) => string;
   pickOne: (a: string, labels: string[]) => number;
+  placeOf: (t: string) => string | null;
+  placeName: (t: string) => string | null;
   pickOptions: (c: string, o: string[]) => string[];
   checksBox: (a: string) => boolean;
   answersBox: (a: string) => boolean;
 };
-const NAMES = ["norm", "startsWord", "compact", "sameText", "pickOptions", "checksBox", "answersBox", "pickOne", "numberAnswer", "dateAnswer"];
-const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, dateAnswer, pickOne, pickOptions, checksBox, answersBox };`)() as Rules;
+const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "pickOne", "numberAnswer", "dateAnswer"];
+const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
 
 describe("fill.js answer rules match the worker's (#1541)", () => {
   it("reads the same number", () => {
@@ -129,9 +131,20 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["LinkedIn", "Company website", "Referral from an employee"],
       ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years", "10+ years"],
       ["0-1", "1-2", "1.5", "12+"],
+      ["United States", "United Kingdom", "Ukraine", "Australia", "India"],
+      ["USA", "UK", "Canada"],
+      ["New Jersey", "New York", "Nevada", "Indiana", "District of Columbia"],
+      ["NY", "NJ", "IN", "DC"],
     ];
-    const answers = ["No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", ""];
+    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", ""];
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
+  it("reads the same place names (#2032)", () => {
+    for (const t of ["USA", "U.S.A.", "Usa", "us", "The Netherlands", "Korea, Republic of", "NY", "ny", "Me", "ME", "Washington, D.C.", "District of Columbia", "Paris", "", "GB"]) {
+      expect(ext.placeOf(t), t).toBe(placeOf(t));
+      expect(ext.placeName(t), t).toBe(placeName(t));
+    }
   });
 
   it("ticks the same boxes on a select-all question", () => {
