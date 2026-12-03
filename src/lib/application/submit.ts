@@ -13,7 +13,7 @@ import { fileSafe } from "./fileName";
 import { loadEeo } from "./eeoStore";
 import { autoSubmitOn, CAPTCHA_STOP } from "./submitMode";
 import { patchReport } from "./reportStore";
-import { statusAfterFill } from "./flowRules";
+import { statusAfterFill, submitClicked } from "./flowRules";
 import { countryOption, phoneCountryOf } from "./phoneCountry";
 
 /**
@@ -672,6 +672,7 @@ export async function startFill(appId: string, mode: "test" | "submit"): Promise
     if (!claimed.length) return false;
   }
   void (async () => {
+    const started = new Date().toISOString();
     let fill: FillReport;
     try {
       fill = await runFill(appId, mode);
@@ -681,9 +682,11 @@ export async function startFill(appId: string, mode: "test" | "submit"): Promise
     const [a] = await db.select().from(schema.applications).where(eq(schema.applications.id, appId));
     if (!a) return;
     if (mode === "test") {
-      // A submit that started and finished while this test ran keeps its record: dropping "clicked" would offer
-      // Submit for me again on an application that may have gone out (#923, #865).
-      await patchReport(appId, (r) => (r.fill?.mode === "submit" ? r : { ...r, fill }), { updatedAt: new Date() });
+      // A submit that clicked, or that started and finished while this test ran, keeps its record: dropping "clicked"
+      // would offer Submit for me again on an application that may have gone out (#923, #865). An older submit that
+      // stopped before the click gives way, or the review page waits forever for this test's result (#2065).
+      const keep = (f: FillReport | undefined) => f?.mode === "submit" && (submitClicked(f) || f.at >= started);
+      await patchReport(appId, (r) => (keep(r.fill) ? r : { ...r, fill }), { updatedAt: new Date() });
       return;
     }
     // Read before the transaction: a query on `db` inside it needs a second connection while the first is held.

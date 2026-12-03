@@ -1135,6 +1135,22 @@ describe("startFill test (#923)", () => {
     expect(a.report.fill).toEqual(submitted);
   });
 
+  it("a test fill after an older submit that stopped before the click records its result (#2065)", async () => {
+    const id = await seed("approved", ITEMS);
+    const stopped = { mode: "submit" as const, at: "2026-11-13T09:00:00.000Z", log: [], missing: ["Phone"], stopped: "Couldn't fill: Phone" };
+    const before = new Date("2026-11-13T09:00:00.000Z");
+    await db.update(schema.applications).set({ report: { applyUrl: "https://jobs.example.com/apply", fill: stopped }, updatedAt: before }).where(eq(schema.applications.id, id));
+    page = fakePage(FORM);
+    await startFill(id, "test");
+    const a = await vi.waitFor(async () => {
+      const a = await app(id);
+      if (a.updatedAt.getTime() === before.getTime()) throw new Error("still filling");
+      return a;
+    });
+    expect(a.report.fill?.mode).toBe("test");
+    expect(a.report.fill?.stopped).toBeUndefined();
+  });
+
   it("a test fill with no submit before it records its result", async () => {
     const id = await seed("approved", ITEMS);
     page = fakePage(FORM);
