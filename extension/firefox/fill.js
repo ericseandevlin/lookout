@@ -443,8 +443,6 @@
       const d = new Date(x.getFullYear(), x.getMonth(), Math.min(now.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()) + days);
       return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
     };
-    if (/\b(?:asap|a\.s\.a\.p|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(s)) return at(0);
-    if (/\btomorrow\b/i.test(s)) return at(1);
     const words = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
     const count = String.raw`(\d{1,2}|(?:a\s+)?couple(?:\s+of)?|next|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
     m = s.match(new RegExp(String.raw`\b${count}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${words.slice(1).join("|")})\s*)?(days?|weeks?|wks?|fortnights?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"));
@@ -454,6 +452,9 @@
       const unit = m[2].toLowerCase();
       return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : unit.startsWith("f") ? at(14 * n) : at(0, n);
     }
+    // After the count, as in the worker: "Two weeks from today" is two weeks on (#2052).
+    if (/\b(?:asap|a\.s\.a\.p|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(s)) return at(0);
+    if (/\btomorrow\b/i.test(s)) return at(1);
     // A weekday is the next one to come, "This Monday" today; "end of the week" the coming Friday; "end of the month" and
     // "end of the year" their last day; a month alone its 1st, the next time it comes. Same as the worker (#2031).
     const wd = s.match(/\b(?:(this|next|coming|following)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);

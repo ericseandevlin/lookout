@@ -513,6 +513,13 @@ describe("runFill (#385)", () => {
         ["Within a week", "2026-12-10"],
         ["10 days", "2026-12-13"],
         ["1 month notice", "2027-01-03"],
+        // A count anchored on today, or a negated "immediately", is that long from today (#2052).
+        ["Two weeks from today", "2026-12-17"],
+        ["2 weeks from now", "2026-12-17"],
+        ["A month from now", "2027-01-03"],
+        ["I can start 3 weeks from today.", "2026-12-24"],
+        ["Not immediately; I need 4 weeks notice", "2026-12-31"],
+        ["Cannot start right away, 30 days notice", "2027-01-02"],
         ["Three months after signing", "2027-03-03"],
         ["Next month", "2027-01-03"],
         ["I have 5 years experience and need 4 weeks notice", "2026-12-31"],

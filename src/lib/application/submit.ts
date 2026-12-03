@@ -610,8 +610,6 @@ const fromNow = (iso: (y: number, m: number, d: number) => string, t: string) =>
     const d = new Date(x.getFullYear(), x.getMonth(), day);
     return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
   };
-  if (/\b(?:asap|a\.s\.a\.p|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(t)) return at(0);
-  if (/\btomorrow\b/i.test(t)) return at(1);
   const m = t.match(
     new RegExp(String.raw`\b${COUNT}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${COUNT_WORDS.slice(1).join("|")})\s*)?(days?|weeks?|wks?|fortnights?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"),
   );
@@ -621,6 +619,10 @@ const fromNow = (iso: (y: number, m: number, d: number) => string, t: string) =>
     const unit = m[2].toLowerCase();
     return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : unit.startsWith("f") ? at(14 * n) : at(0, n);
   }
+  // Checked after the count: "Two weeks from today", "A month from now" and "Not immediately; 4 weeks notice" name a time
+  // from now, not today (#2052).
+  if (/\b(?:asap|a\.s\.a\.p|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(t)) return at(0);
+  if (/\btomorrow\b/i.test(t)) return at(1);
   // A weekday is the next one to come: "Monday" or "Next Monday" a week on when today is Monday, "This Monday" today (#2031).
   const wd = t.match(/\b(?:(this|next|coming|following)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
   if (wd) {
