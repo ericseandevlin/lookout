@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gt, gte, inArray, lte, max } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, lte, max, not } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { emailShell, escapeHtml, sendMail } from "@/lib/email";
 import { unsubscribeParts } from "@/lib/bulkMail";
@@ -28,11 +28,20 @@ export async function sendDigest(userId: string, runId?: string) {
     .orderBy(desc(schema.userOpportunities.score));
   // A posting two of their searches found is one find, shown with its best score (#657).
   // A posting already on the board from another search before this window isn't new, even if a later search added it (#823).
+  // A row the link check closed doesn't count: a repost brought back on one board is new until the others catch up (#2101).
+  const uo = schema.userOpportunities;
   const earlier = scored.length
     ? await db
-        .select({ id: schema.userOpportunities.opportunityId })
-        .from(schema.userOpportunities)
-        .where(and(eq(schema.userOpportunities.userId, userId), lte(schema.userOpportunities.addedAt, since), inArray(schema.userOpportunities.opportunityId, scored.map((r) => r.opportunities.id))))
+        .select({ id: uo.opportunityId })
+        .from(uo)
+        .where(
+          and(
+            eq(uo.userId, userId),
+            lte(uo.addedAt, since),
+            inArray(uo.opportunityId, scored.map((r) => r.opportunities.id)),
+            not(and(eq(uo.stage, "Closed"), isNotNull(uo.closedFrom))!),
+          ),
+        )
     : [];
   // Only finds a search added count (#1127): links they added by hand or imported are already on their board, even if a search found them too.
   const own = scored.filter((r) => r.user_opportunities.addedVia !== "agent").map((r) => r.opportunities.id);
