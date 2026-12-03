@@ -652,7 +652,7 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
       out.set(it.id, { content: "", note: "This question looks planted to catch automated applications, so Lookout left it to you.", sources: [], question: `Answer this one yourself: "${it.prompt.slice(0, 200)}"` });
       continue;
     }
-    const savedHit = match(inp.saved ?? [], it.prompt, it.options);
+    const savedHit = match(inp.saved ?? [], it.prompt, it.options, it.fieldType === "multiselect");
     const saved = savedHit ? { content: savedHit, note: "From your saved answers. Edit them on your profile.", sources: ["saved answer"], question: null } : null;
     // A preferred name they typed once ("Bob") beats the account's first name ("Robert") (#1048).
     const fact = saved && PREFERRED_NAME.test(it.prompt) ? saved : ((it.kind === "field" ? fillField(it.prompt, inp) : null) ?? saved);

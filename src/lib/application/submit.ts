@@ -68,7 +68,7 @@ export async function preparePacket(appId: string) {
     const { consent, profile } = await loadEeo(a.userId);
     if (consent)
       for (const i of items.filter((x) => x.kind === "eeo")) {
-        const answer = resolve(profile, i.prompt, i.options);
+        const answer = resolve(profile, i.prompt, i.options, i.fieldType === "multiselect");
         // The options go along (#1093): radios labeled "question + option" need them to find the answer's radio.
         if (answer) steps.push({ prompt: i.prompt, required: false, itemKind: "eeo", kind: "choice", content: answer, ...(i.options?.length ? { options: i.options } : {}) });
       }

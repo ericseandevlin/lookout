@@ -1,4 +1,4 @@
-import { answerKey } from "./saved";
+import { answerKey, sameOptions } from "./saved";
 
 /**
  * Voluntary EEO questions (#122). The person's answers live only in their profile, encrypted, and
@@ -182,10 +182,13 @@ const VETERAN_KIND =
   /^\W*(?:are you|do you (?:identify|consider yourself)(?: as)?|would you describe yourself as)\s+(?:an?\s+)?(?:special\s+)?(?:disabled|recently[\s-]+separated|active[\s-]+duty\s+wartime|campaign[\s-]+badge|armed\s+forces\s+service\s+medal)\b/i;
 
 /** The answer to fill for one EEO question: the exact wording first, then the category answer. */
-export function resolve(profile: EeoProfile, prompt: string, options: string[] | null): string | null {
+export function resolve(profile: EeoProfile, prompt: string, options: string[] | null, multi = false): string | null {
   const opts = options ?? [];
   const saved = profile.exact[answerKey(prompt)];
   if (saved && (!opts.length || opts.includes(saved))) return saved;
+  // A remembered select-all answer ("Asian" and "White", one per line) is theirs too, not only a single option (#2076).
+  const several = saved && multi ? sameOptions(saved, opts) : null;
+  if (several) return several;
   const cat = categoryOf(prompt, opts);
   const choice = cat ? profile.answers[cat] : undefined;
   if (!choice) return null;
