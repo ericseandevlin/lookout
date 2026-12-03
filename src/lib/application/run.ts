@@ -617,7 +617,9 @@ export async function redraftResume(appId: string, itemId?: string) {
     const [{ n }] = await tx.select({ n: max(schema.itemVersions.version) }).from(schema.itemVersions).where(eq(schema.itemVersions.itemId, item.id));
     await tx.insert(schema.itemVersions).values({ itemId: item.id, version: (n ?? 0) + 1, content: draft.content, note: `- Redrafted from the posting\n${draft.note}`, author: "ai", sources: draft.sources });
     await tx.update(schema.applicationItems).set({ approvedVersionId: null, question: draft.question }).where(eq(schema.applicationItems.id, item.id));
-    await patchReport(appId, (r) => ({ ...addUsd(usage.usd)(r), keywords, postingText: inp.posting.text, traps: inp.traps ?? [] }), { status: reviewAgain(now), updatedAt: new Date() }, tx);
+    // Keep the posting text the keywords were approved against: a fresh read here would refuse the next redraft and
+    // show the keywords as unapproved (#2066).
+    await patchReport(appId, (r) => ({ ...addUsd(usage.usd)(r), keywords, postingText: r.postingText || inp.posting.text, traps: inp.traps ?? [] }), { status: reviewAgain(now), updatedAt: new Date() }, tx);
   });
 }
 

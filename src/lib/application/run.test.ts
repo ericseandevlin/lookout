@@ -806,8 +806,11 @@ describe("resume redraft with approved keywords (#438)", () => {
       pages.set(GH_API, JSON.stringify({ ...JSON.parse(ghJob(FORM)), content: "&lt;p&gt;Sign in to see this job.&lt;/p&gt;" }));
       replies["apply-resume"] = () => ({ keywords: ["design system"], resume: RESUME, changes: [], notes: [] });
       await expect(redraftResume(app.id)).resolves.toBeUndefined();
+      // A second redraft with no keyword change keeps the go too (#2066).
+      expect((await getApp(app.id)).report.postingText).toBe(drafted.report.postingText);
+      await expect(redraftResume(app.id)).resolves.toBeUndefined();
       const resume = (await itemsOf(app.id)).find((i) => i.kind === "resume")!;
-      expect(resume.versions.map((v) => v.version)).toEqual([1, 2]);
+      expect(resume.versions.map((v) => v.version)).toEqual([1, 2, 3]);
     } finally {
       delete process.env.FEATURE_INTERVIEW;
     }
