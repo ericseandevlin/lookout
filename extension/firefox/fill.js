@@ -609,6 +609,8 @@
       const box = controlFor(step.prompt);
       if (box && (box.tagName === "TEXTAREA" || (box.tagName === "INPUT" && /^(text)?$/.test(box.getAttribute("type") || "")))) {
         setValue(box, step.content);
+        // A value set from script skips maxlength, like any typed answer (#1421): the person shortens the letter (#2104).
+        if (box.maxLength > 0 && box.value.length > box.maxLength) return { ok: false, how: `answer is ${box.value.length} characters, the field takes ${box.maxLength}` };
         return { ok: true, how: "typed the letter" };
       }
     }
