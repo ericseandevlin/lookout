@@ -1042,6 +1042,18 @@ describe("extension probe and submit watch", () => {
     expect(log[0]).toMatchObject({ ok: true, how: "typed" });
   });
 
+  for (const [content, want] of [
+    ["7,5", "7.5"],
+    ["1,5 years", "1.5"],
+    ["$85,50 per hour", "85.50"],
+    ["$150,000", "150000"],
+  ])
+    it(`a decimal comma is a decimal point: "${content}" goes in as ${want} (#2118)`, async () => {
+      const p = page(`<label for="y">Years of experience</label><input id="y" type="number">`);
+      await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content, required: true }] });
+      expect(p.value("#y")).toBe(want);
+    });
+
   it("a number field with no number in the answer is not filled (#1140)", async () => {
     const p = page(`<label for="y">Years of experience</label><input id="y" type="number">`);
     const log = await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "Over a decade", required: true }] });

@@ -368,6 +368,10 @@ describe("runFill (#385)", () => {
     expect(["$2.3K", "$1.2M", "7.5 years", "165000", "5 months", "$165,000 base"].map(numberAnswer)).toEqual(["2300", "1200000", "7.5", "165000", "5", "165000"]);
   });
 
+  it("reads a lone decimal comma as a decimal point (#2118)", () => {
+    expect(["7,5", "1,5 years", "$85,50 per hour", "€ 1,5k", "$150,000", "90.000,00 €", "$120,000 - 150k"].map(numberAnswer)).toEqual(["7.5", "1.5", "85.50", "1500", "150000", "90000", "120000"]);
+  });
+
   it("pay said by its decade is thousands (#2090)", () => {
     expect(["Low 200s", "$200s", "Mid 170s", "mid-170s", "High 150s", "Upper 150's", "the low $200s", "Mid $90s", "Around the mid 170s, flexible"].map(numberAnswer)).toEqual([
       "200000", "200000", "175000", "175000", "158000", "158000", "200000", "95000", "175000",
