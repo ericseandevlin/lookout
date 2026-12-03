@@ -120,19 +120,18 @@ export async function runFill(appId: string, mode: "test" | "submit"): Promise<F
     if (mode === "test") return report;
 
     const submit = page.getByRole("button", { name: /submit( application)?|send application|apply/i }).last();
-    // Posting text beside the form can already match ("once your application has been received..."), so only a
-    // match past the ones on the page before the click counts (#784).
-    const seen = await page.getByText(CONFIRMATION).count().catch(() => 0);
-    const confirmation = page.getByText(CONFIRMATION).nth(seen);
+    const seen = await beforeSubmit(page);
     await submit.click();
     report.clicked = true;
     // From here the form may have gone out: an error now (the page navigating away under the screenshot) must keep
     // "clicked", or Submit for me is offered again on an application that may be sent (#1117, #865).
     try {
+      const wait = { over: false };
       const outcome = await Promise.race([
-        confirmation.waitFor({ timeout: 25000 }).then(() => "done" as const),
+        newConfirmation(page, seen, wait).then((c) => c ?? ("unknown" as const)),
         page.locator("iframe[src*='recaptcha'][title*='challenge'], iframe[src*='hcaptcha'], iframe[title*='captcha' i]").first().waitFor({ state: "visible", timeout: 25000 }).then(() => "captcha" as const),
       ]).catch(() => "unknown" as const);
+      wait.over = true;
       await page.screenshot({ path: path.join(dir, "after-submit.png"), fullPage: true });
       report.finalUrl = page.url();
       if (outcome === "captcha") {
@@ -140,7 +139,7 @@ export async function runFill(appId: string, mode: "test" | "submit"): Promise<F
         report.captcha = true;
       }
       else if (outcome === "unknown") report.stopped = "Lookout clicked Submit but didn't see a confirmation. Check the screenshot and your email before sending again.";
-      else report.confirmation = (await confirmation.innerText().catch(() => "")).slice(0, 300);
+      else report.confirmation = (await outcome.innerText().catch(() => "")).slice(0, 300);
     } catch (e) {
       const why = e instanceof Error ? e.message.split("\n")[0] : "an error";
       report.stopped = `Lookout clicked Submit, then hit an error (${why}). Check your email before sending again.`;
@@ -153,6 +152,42 @@ export async function runFill(appId: string, mode: "test" | "submit"): Promise<F
 }
 
 type Page = import("playwright-core").Page;
+
+/** What the confirmation wait uses of a page, so a test can stand in for the browser. */
+type ConfirmPage = Pick<Page, "evaluate" | "getByText" | "waitForTimeout">;
+
+/** Set on the page before Submit. Gone after the click means Submit opened a new page. */
+const BEFORE_SUBMIT = "__lookoutBeforeSubmit";
+
+/**
+ * Mark the page, then count the confirmation lines it already shows. Posting text beside the form can already match
+ * ("Thanks for applying to Acme!"), so on this page only a line past these counts (#784).
+ */
+export async function beforeSubmit(page: ConfirmPage) {
+  await page.evaluate((m) => void ((window as unknown as Record<string, boolean>)[m] = true), BEFORE_SUBMIT).catch(() => {});
+  return page.getByText(CONFIRMATION).count().catch(() => 0);
+}
+
+/**
+ * The confirmation that is new since beforeSubmit, or null when none shows in time. When Submit opened a new page (the
+ * mark is gone), every line there is new: Greenhouse's thank-you page has one, and waiting for a line past the posting's
+ * count read a sent application as unconfirmed (#2003). Stops early once `wait.over` is set.
+ */
+export async function newConfirmation(page: ConfirmPage, seen: number, wait: { over: boolean } = { over: false }, timeout = 25000, every = 250) {
+  const end = Date.now() + timeout;
+  while (!wait.over) {
+    // null while the page is between documents: look again.
+    const samePage = await page.evaluate((m) => !!(window as unknown as Record<string, boolean>)[m], BEFORE_SUBMIT).catch(() => null);
+    if (samePage !== null) {
+      const at = samePage ? seen : 0;
+      const n = await page.getByText(CONFIRMATION).count().catch(() => 0);
+      if (n > at) return page.getByText(CONFIRMATION).nth(at);
+    }
+    if (Date.now() >= end) break;
+    await page.waitForTimeout(every).catch(() => {});
+  }
+  return null;
+}
 
 /**
  * In the page: is this the "Country" picker beside a phone input? Greenhouse's phone field has its own, which is not a
