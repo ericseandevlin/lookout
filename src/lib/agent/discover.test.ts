@@ -384,6 +384,39 @@ describe("save", () => {
       expect(await mine()).toMatchObject({ stage: "Closed", notes: "Not for me." });
     });
 
+    it("brings it back on every board, not only the first that saves the repost (#2070)", async () => {
+      const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+      await save(ctx({ searchId: other.id }), [find()], "agent");
+      await closeIt("Not applied");
+      expect(await save(ctx(), [repost()], "agent")).toMatchObject({ added: 1 });
+      // The shared posting now has the new link and no gone check; the other board still reads it as new.
+      const c = await loadContext(other.id);
+      expect(c.knownUrls).not.toContain("https://jobs.example.com/acme/456");
+      const r = await save({ ...ctx({ searchId: other.id }), knownUrls: c.knownUrls }, [repost()], "agent");
+      expect(r).toMatchObject({ added: 1, known: 0 });
+      const rows = await db.select().from(schema.userOpportunities);
+      expect(rows.map((x) => [x.stage, x.archived])).toEqual([
+        ["Not applied", false],
+        ["Not applied", false],
+      ]);
+    });
+
+    it("keeps a closed find on the board's known links while its posting is still gone (#2070)", async () => {
+      await closeIt("Not applied");
+      expect((await loadContext(searchId)).knownUrls).toEqual(["https://jobs.example.com/acme/123"]);
+    });
+
+    it("keeps one closed after they applied closed on the other board too, with one note (#2070)", async () => {
+      const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+      await save(ctx({ searchId: other.id }), [find()], "agent");
+      await closeIt("Ghosted");
+      await save(ctx(), [repost()], "agent");
+      const r = await save(ctx({ searchId: other.id }), [repost()], "agent");
+      expect(r).toMatchObject({ added: 0, known: 1 });
+      const [uo] = await db.select().from(schema.userOpportunities).where(eq(schema.userOpportunities.searchId, other.id));
+      expect(uo).toMatchObject({ stage: "Closed", archived: true });
+    });
+
     it("does nothing when it is found again at the same link", async () => {
       await closeIt("Not applied");
       const r = await save(ctx(), [find()], "agent");

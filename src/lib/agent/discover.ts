@@ -64,7 +64,15 @@ export async function loadContext(searchId: string): Promise<Context> {
   const raw = await loadRawInputs(searchId);
   const userId = raw.stored!.userId;
   const rows = await db
-    .select({ url: schema.opportunities.sourceUrl, title: schema.opportunities.title, company: schema.opportunities.company, feedback: schema.userOpportunities.feedback })
+    .select({
+      url: schema.opportunities.sourceUrl,
+      title: schema.opportunities.title,
+      company: schema.opportunities.company,
+      feedback: schema.userOpportunities.feedback,
+      stage: schema.userOpportunities.stage,
+      closedFrom: schema.userOpportunities.closedFrom,
+      attributes: schema.opportunities.attributes,
+    })
     .from(schema.userOpportunities)
     .innerJoin(schema.opportunities, eq(schema.opportunities.id, schema.userOpportunities.opportunityId))
     .where(eq(schema.userOpportunities.searchId, searchId));
@@ -84,7 +92,12 @@ export async function loadContext(searchId: string): Promise<Context> {
     searchProfile: raw.stored?.searchProfile ?? null,
     rejected,
     floor: parseMoney(raw.answers.floor),
-    knownUrls: rows.map((k) => k.url).filter((u): u is string => !!u),
+    // A find Lookout closed whose posting is live again (another board saved the repost) isn't "already on the board":
+    // the run has to reach save() to bring it back here too (#2070).
+    knownUrls: rows
+      .filter((k) => !repostedHere(k))
+      .map((k) => k.url)
+      .filter((u): u is string => !!u),
     answers: raw.answers,
     hasResume: raw.sources.resume || raw.sources.linkedin,
   };
@@ -489,6 +502,15 @@ const site = (key: string) => key.slice(0, key.indexOf(":"));
 const REOPENABLE = ["Not applied", "Auto-applying"];
 
 /**
+ * This board's find was closed by the link check before they applied, but the shared posting is no longer marked gone:
+ * another board saved the repost first, which moved the shared row to the new link and dropped the check (#2070).
+ */
+function repostedHere(r: { stage: string; closedFrom: string | null; attributes: unknown }) {
+  if (r.stage !== "Closed" || !r.closedFrom || !REOPENABLE.includes(r.closedFrom)) return false;
+  return (r.attributes as { linkCheck?: { state?: string } } | null)?.linkCheck?.state !== "gone";
+}
+
+/**
  * A job the link check closed came back at a new link (#922). On this board, a find closed before they applied is back as
  * "Not applied", unarchived and without Lookout's closed line; returns its score, or null. One closed after they applied
  * (Ghosted, Not selected) stays closed with a note of the new link.
@@ -633,13 +655,14 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     }
     if (stored) {
       const [mine] = await db
-        .select({ id: schema.userOpportunities.opportunityId })
+        .select({ id: schema.userOpportunities.opportunityId, stage: schema.userOpportunities.stage, closedFrom: schema.userOpportunities.closedFrom })
         .from(schema.userOpportunities)
         .where(and(eq(schema.userOpportunities.searchId, ctx.searchId), eq(schema.userOpportunities.opportunityId, stored.id)));
       if (mine) {
         // Same test as `reposted` in the upsert, read before the upsert drops the old check (#922).
         const lc = (stored.attributes as { linkCheck?: { state?: string } } | null)?.linkCheck;
-        const isRepost = lc?.state === "gone" && stored.sourceUrl !== f.url.slice(0, 1000);
+        // Or another board already saved the repost, so only this board's own closed row still says so (#2070).
+        const isRepost = (lc?.state === "gone" && stored.sourceUrl !== f.url.slice(0, 1000)) || repostedHere({ ...mine, attributes: stored.attributes });
         await upsert();
         const score = isRepost ? await reopenReposted(ctx.searchId, stored.id, f.url.slice(0, 1000)) : null;
         if (score != null) {
