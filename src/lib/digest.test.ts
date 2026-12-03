@@ -167,6 +167,28 @@ describe("sendDigest", () => {
     expect(sent()).toEqual([]);
   });
 
+  it("counts a repost as new when another search's row of it is still closed by the link check (#2101)", async () => {
+    const id = await find("Back at a new link", { score: 5 });
+    const [s2] = await db.insert(schema.searches).values({ userId, name: "Second search", answers: {} }).returning();
+    await db
+      .insert(schema.userOpportunities)
+      .values({ userId, searchId: s2.id, opportunityId: id, score: 5, stage: "Closed", archived: true, closedFrom: "Not applied", addedAt: new Date(Date.now() - 14 * DAY) });
+    await sendDigest(userId);
+    const [m] = sent();
+    expect(m.subject).toBe("Lookout: 1 new find");
+    expect(m.text).toContain("Back at a new link");
+  });
+
+  it("still leaves out a posting the person closed on another board before the window (#2101)", async () => {
+    const id = await find("Closed by them", { score: 5 });
+    const [s2] = await db.insert(schema.searches).values({ userId, name: "Second search", answers: {} }).returning();
+    await db
+      .insert(schema.userOpportunities)
+      .values({ userId, searchId: s2.id, opportunityId: id, score: 5, stage: "Closed", archived: true, addedAt: new Date(Date.now() - 14 * DAY) });
+    await sendDigest(userId);
+    expect(sent()).toEqual([]);
+  });
+
   it("lists the best 15 and says how many more are on the board (#931)", async () => {
     for (let i = 1; i <= 18; i++) await find(`Role ${String(i).padStart(2, "0")}`, { score: i <= 15 ? 4 : 2 });
     await sendDigest(userId);
