@@ -532,6 +532,46 @@ describe("runFill (#385)", () => {
     }
   });
 
+  it("a weekday, part of a month, a month alone, a fortnight or a month and day with no year is a date (#2031)", () => {
+    // Thursday, December 3, 2026.
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["Next Monday", "2026-12-07"],
+        ["Monday", "2026-12-07"],
+        ["This Wednesday", "2026-12-09"],
+        ["Thursday", "2026-12-10"],
+        ["This Thursday", "2026-12-03"],
+        ["End of the week", "2026-12-04"],
+        ["End of the month", "2026-12-31"],
+        ["end of year", "2026-12-31"],
+        ["Early January", "2027-01-01"],
+        ["Beginning of February", "2027-02-01"],
+        ["Mid-January", "2027-01-15"],
+        ["the middle of May", "2027-05-15"],
+        ["End of January", "2027-01-31"],
+        ["Late Feb 2028", "2028-02-29"],
+        ["End of January 2027", "2027-01-31"],
+        ["Early December", "2026-12-03"],
+        ["January", "2027-01-01"],
+        ["Available in March", "2027-03-01"],
+        ["A fortnight", "2026-12-17"],
+        ["12/15", "2026-12-15"],
+        ["1/15", "2027-01-15"],
+        ["15/1", "2027-01-15"],
+        ["12/1", "2027-12-01"],
+        ["24/7", ""],
+        ["50/50", ""],
+        ["2 weeks from Monday", "2026-12-17"],
+        ["Maybe later", ""],
+        ["5 years in marketing", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a one-choice <select> with several lines takes the first and reports the rest not filled (#1132)", async () => {
     const id = await seed("approved", [{ kind: "field", prompt: "Which office?", content: "Boston\nRemote" }]);
     page = fakePage([{ kind: "control", label: "Which office?", tag: "select", options: ["Boston", "Denver", "Remote"] }]);

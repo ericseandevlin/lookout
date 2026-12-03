@@ -559,6 +559,10 @@ export const dateAnswer = (t: string) => {
   // "1-Dec-2026" and "1st of December 2026" too (#1774).
   m = t.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${MON}(?:,?\s+|-)(\d{4})\b`, "i"));
   if (m) return iso(+m[3], mon(m[2]), +m[1]);
+  // Part of a month: "Early January" is the 1st, "Mid-January" the 15th, "End of January 2027" its last day. With no year,
+  // the next time it comes; this month's start that has passed is today (#2031).
+  m = t.match(new RegExp(String.raw`\b${MONTH_PART}[\s-]+(?:the\s+)?${NO_YEAR_MONTH}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
+  if (m) return m[3] ? iso(+m[3], mon(m[2]), partDay(m[1])) : soonest(iso, mon(m[2]), partDay(m[1]));
   // A month and year with no day, "January 2027", "Jan. 2027", "01/2027" or "2027-01", is the first of that month (#1801).
   // Whole month names only, so "market 2026" is no date. A dash may join them: "Dec-2026" (#1862).
   m = t.match(new RegExp(String.raw`\b${MONTH_WORD}(?:,?\s+|-)(\d{4})\b`, "i"));
@@ -573,8 +577,21 @@ export const dateAnswer = (t: string) => {
   if (m) return nextDay(iso, mon(m[1]), +m[2]);
   m = t.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${NO_YEAR_MONTH}(?![a-z])`, "i"));
   if (m) return nextDay(iso, mon(m[2]), +m[1]);
+  // A month and day with no year, "12/1" or "1/15", is the next time that day comes, month first as US forms ask, day first
+  // when the first number can't be a month. "1/2 a month" and "24/7" are no date (#2031).
+  m = t.match(/(?<![\d/.])(\d{1,2})\/(\d{1,2})(?![\d/])(?!\s*(?:a\s+)?(?:days?|weeks?|wks?|months?|mos?|years?|yrs?|hours?|hrs?)\b)/i);
+  if (m && `${+m[1]}/${+m[2]}` !== "24/7") {
+    const dayFirst = +m[1] > 12 && +m[2] <= 12;
+    const d = nextDay(iso, dayFirst ? +m[2] : +m[1], dayFirst ? +m[1] : +m[2]);
+    if (d) return d;
+  }
   return fromNow(iso, t);
 };
+
+const MONTH_PART = String.raw`(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)`;
+/** The day a part of a month names: early is the 1st, mid the 15th, late or end the last (iso caps 31 at the month's end). */
+const partDay = (part: string) => (/^(?:early|beginning|start)/i.test(part) ? 1 : /^mid/i.test(part) ? 15 : 31);
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 const COUNT_WORDS = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const COUNT = String.raw`(\d{1,2}|(?:a\s+)?couple(?:\s+of)?|next|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
@@ -595,13 +612,28 @@ const fromNow = (iso: (y: number, m: number, d: number) => string, t: string) =>
   if (/\b(?:asap|a\.s\.a\.p|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(t)) return at(0);
   if (/\btomorrow\b/i.test(t)) return at(1);
   const m = t.match(
-    new RegExp(String.raw`\b${COUNT}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${COUNT_WORDS.slice(1).join("|")})\s*)?(days?|weeks?|wks?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"),
+    new RegExp(String.raw`\b${COUNT}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${COUNT_WORDS.slice(1).join("|")})\s*)?(days?|weeks?|wks?|fortnights?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"),
   );
-  if (!m) return "";
-  const w = m[1].toLowerCase();
-  const n = /^\d/.test(w) ? +w : /couple/.test(w) ? 2 : w === "next" || w === "an" ? 1 : COUNT_WORDS.indexOf(w) || 1;
-  const unit = m[2].toLowerCase();
-  return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : at(0, n);
+  if (m) {
+    const w = m[1].toLowerCase();
+    const n = /^\d/.test(w) ? +w : /couple/.test(w) ? 2 : w === "next" || w === "an" ? 1 : COUNT_WORDS.indexOf(w) || 1;
+    const unit = m[2].toLowerCase();
+    return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : unit.startsWith("f") ? at(14 * n) : at(0, n);
+  }
+  // A weekday is the next one to come: "Monday" or "Next Monday" a week on when today is Monday, "This Monday" today (#2031).
+  const wd = t.match(/\b(?:(this|next|coming|following)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+  if (wd) {
+    const ahead = (WEEKDAYS.indexOf(wd[2].toLowerCase()) - now.getDay() + 7) % 7;
+    return at(ahead === 0 && wd[1]?.toLowerCase() !== "this" ? 7 : ahead);
+  }
+  // "End of the week" is the coming Friday, "end of the month" this month's last day, "end of the year" December 31 (#2031).
+  const end = t.match(/\bend\s+of\s+(?:the\s+|this\s+)?(week|month|year)\b/i)?.[1].toLowerCase();
+  if (end === "week") return at((5 - now.getDay() + 7) % 7);
+  if (end === "month") return iso(now.getFullYear(), now.getMonth() + 1, 31);
+  if (end === "year") return iso(now.getFullYear(), 12, 31);
+  // A month alone, "January" or "Available in March", is its 1st, the next time it comes; this month is today (#2031).
+  const mo = t.match(new RegExp(String.raw`\b${NO_YEAR_MONTH}(?![a-z])`, "i"));
+  return mo ? soonest(iso, MONTHS.indexOf(mo[1].slice(0, 3).toLowerCase()) + 1, 1) : "";
 };
 
 // Whole month names and their short forms; "may" only when no word follows it.
@@ -614,6 +646,13 @@ const nextDay = (iso: (y: number, m: number, d: number) => string, m: number, d:
   // "Feb 30" is the month's last day, so compare that day, not March 2 (#2021).
   const day = Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate());
   return Date.UTC(y, m - 1, day) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, m, d) : iso(y, m, d);
+};
+
+/** As nextDay, but a day already past in this month is today: "Early December" on December 3 is not next year (#2031). */
+const soonest = (iso: (y: number, m: number, d: number) => string, m: number, d: number) => {
+  const now = new Date();
+  const y = now.getFullYear();
+  return m === now.getMonth() + 1 && Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate()) < now.getDate() ? iso(y, m, now.getDate()) : nextDay(iso, m, d);
 };
 
 /**

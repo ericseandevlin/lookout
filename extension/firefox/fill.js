@@ -358,6 +358,23 @@
     // "1-Dec-2026" and "1st of December 2026" too (#1774).
     m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+|-)(\d{4})\b/i);
     if (m) return iso(+m[3], mon(m[2]), +m[1]);
+    // Part of a month: "Early January" is the 1st, "Mid-January" the 15th, "End of January 2027" its last day. With no year,
+    // the next time it comes; this month's start that has passed is today. Same as the worker (#2031).
+    const noYearMonth = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?!\s+[a-z])|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
+    const nextOf = (mo, d) => {
+      const now = new Date();
+      const y = now.getFullYear();
+      const day = Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate());
+      return Date.UTC(y, mo - 1, day) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, mo, d) : iso(y, mo, d);
+    };
+    const soonest = (mo, d) => {
+      const now = new Date();
+      const y = now.getFullYear();
+      return mo === now.getMonth() + 1 && Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate()) < now.getDate() ? iso(y, mo, now.getDate()) : nextOf(mo, d);
+    };
+    const partDay = (part) => (/^(?:early|beginning|start)/i.test(part) ? 1 : /^mid/i.test(part) ? 15 : 31);
+    m = s.match(new RegExp(String.raw`\b(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?${noYearMonth}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
+    if (m) return m[3] ? iso(+m[3], mon(m[2]), partDay(m[1])) : soonest(mon(m[2]), partDay(m[1]));
     // A month and year with no day, "January 2027", "01/2027" or "2027-01", is the first of that month (#1801).
     m = s.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:,?\s+|-)(\d{4})\b/i);
     if (m) return iso(+m[2], mon(m[1]), 1);
@@ -378,6 +395,14 @@
     if (m) return next(mon(m[1]), +m[2]);
     m = s.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${month}(?![a-z])`, "i"));
     if (m) return next(mon(m[2]), +m[1]);
+    // A month and day with no year, "12/1" or "1/15", is the next time that day comes, month first, day first when the
+    // first number can't be a month. "1/2 a month" and "24/7" are no date. Same as the worker (#2031).
+    m = s.match(/(?<![\d/.])(\d{1,2})\/(\d{1,2})(?![\d/])(?!\s*(?:a\s+)?(?:days?|weeks?|wks?|months?|mos?|years?|yrs?|hours?|hrs?)\b)/i);
+    if (m && `${+m[1]}/${+m[2]}` !== "24/7") {
+      const dayFirst = +m[1] > 12 && +m[2] <= 12;
+      const d = next(dayFirst ? +m[2] : +m[1], dayFirst ? +m[1] : +m[2]);
+      if (d) return d;
+    }
     // A time from now: "ASAP" is today, "Tomorrow" tomorrow, "2 weeks", "two-week notice" or "1 month notice" that long
     // from today; "5 years in marketing" is no date (#2021).
     const now = new Date();
@@ -390,12 +415,26 @@
     if (/\btomorrow\b/i.test(s)) return at(1);
     const words = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
     const count = String.raw`(\d{1,2}|(?:a\s+)?couple(?:\s+of)?|next|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
-    m = s.match(new RegExp(String.raw`\b${count}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${words.slice(1).join("|")})\s*)?(days?|weeks?|wks?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"));
-    if (!m) return "";
-    const w = m[1].toLowerCase();
-    const n = /^\d/.test(w) ? +w : /couple/.test(w) ? 2 : w === "next" || w === "an" ? 1 : words.indexOf(w) || 1;
-    const unit = m[2].toLowerCase();
-    return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : at(0, n);
+    m = s.match(new RegExp(String.raw`\b${count}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${words.slice(1).join("|")})\s*)?(days?|weeks?|wks?|fortnights?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"));
+    if (m) {
+      const w = m[1].toLowerCase();
+      const n = /^\d/.test(w) ? +w : /couple/.test(w) ? 2 : w === "next" || w === "an" ? 1 : words.indexOf(w) || 1;
+      const unit = m[2].toLowerCase();
+      return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : unit.startsWith("f") ? at(14 * n) : at(0, n);
+    }
+    // A weekday is the next one to come, "This Monday" today; "end of the week" the coming Friday; "end of the month" and
+    // "end of the year" their last day; a month alone its 1st, the next time it comes. Same as the worker (#2031).
+    const wd = s.match(/\b(?:(this|next|coming|following)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+    if (wd) {
+      const ahead = (["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(wd[2].toLowerCase()) - now.getDay() + 7) % 7;
+      return at(ahead === 0 && (wd[1] || "").toLowerCase() !== "this" ? 7 : ahead);
+    }
+    const end = (s.match(/\bend\s+of\s+(?:the\s+|this\s+)?(week|month|year)\b/i) || [])[1];
+    if (end && end.toLowerCase() === "week") return at((5 - now.getDay() + 7) % 7);
+    if (end && end.toLowerCase() === "month") return iso(now.getFullYear(), now.getMonth() + 1, 31);
+    if (end && end.toLowerCase() === "year") return iso(now.getFullYear(), 12, 31);
+    const mo = s.match(new RegExp(String.raw`\b${noYearMonth}(?![a-z])`, "i"));
+    return mo ? soonest(mon(mo[1]), 1) : "";
   }
 
   /** Set a value the way typing would, so React and friends notice. */
