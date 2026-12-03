@@ -502,12 +502,16 @@ function merge(group: Entry[], free: boolean): Entry {
   const lead = group.find((e) => e.kids.length);
   const r0 = roleOf((lead ?? group[0]).head);
   const name = free ? "Freelance" : lead ? r0.first : r0.company;
-  const city = group.map((e) => roleOf(e.head).city).find(Boolean) ?? "";
+  // Titles in different cities keep their own city on the title line, and the employer names none: one city on the
+  // heading put a London promotion under New York and dropped London (#2080).
+  const cities = new Set(group.map((e) => roleOf(e.head).city).filter(Boolean));
+  const city = cities.size === 1 ? [...cities][0] : "";
   const kids = group.flatMap((e) => {
     if (e.kids.length) return e.kids;
     const r = roleOf(e.head);
     const title = free ? r.first.replace(/^freelance\s+/i, "").replace(/\s*\(freelance\)/i, "").replace(/,\s*freelance$/i, "") : r.title;
-    return [{ head: `#### ${title}${r.right ? ` | ${r.right}` : ""}`, body: e.body }];
+    const own = cities.size > 1 && r.city ? ` | ${r.city}` : "";
+    return [{ head: `#### ${title}${own}${r.right ? ` | ${r.right}` : ""}`, body: e.body }];
   });
   const merged: Entry = { head: "", body: group.flatMap((e) => (e.kids.length ? e.body : [])), kids: byLatest(kids, (k) => span(roleOf(k.head).right)) };
   const sp = entrySpan(merged);

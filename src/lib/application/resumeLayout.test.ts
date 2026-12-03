@@ -259,3 +259,17 @@ describe("headline or contact line (#1651)", () => {
       expect(head(line)[1].t).toBe("contact");
   });
 });
+
+describe("titles at one employer in different cities (#2080)", () => {
+  it("keeps each title's city on its line, and the employer names none", () => {
+    const { md } = shapeResume("# Ann\n\n## Experience\n### Senior Designer, Acme | London | 2019 – 2021\n- Led A\n### Designer, Acme | New York | 2016 – 2019\n- Did B\n");
+    expect(md).toContain("#### Senior Designer | London | 2019 – 2021");
+    expect(md).toContain("#### Designer | New York | 2016 – 2019");
+    expect(md).toMatch(/^### Acme \| 2016 – 2021$/m);
+  });
+  it("keeps one shared city on the employer", () => {
+    const { md } = shapeResume("# Ann\n\n## Experience\n### Senior Designer, Acme | London | 2019 – 2021\n- Led A\n### Designer, Acme | London | 2016 – 2019\n- Did B\n");
+    expect(md).toMatch(/^### Acme \| London \| 2016 – 2021$/m);
+    expect(md).toContain("#### Senior Designer | 2019 – 2021");
+  });
+});
