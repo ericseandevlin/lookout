@@ -9,6 +9,10 @@ import { dueLabel, pickDueSoon, stillDue } from "./digestDue";
 import { compLabel } from "./digestComp";
 import { color } from "@/lib/tokens";
 import { scheduleLabel } from "./firstWeek";
+import { kinds } from "./kinds";
+
+/** Every kind's ended stages: a find at one of them is over, so it is never a new find. */
+const ENDED = new Set(Object.values(kinds).flatMap((k) => k.endedStages));
 
 /** Email the finds a search added in the last day, plus pinned finds due in the next week (#304), if the user has the summary turned on. Links go through /go so clicks count (#34).
  * Due-soon finds alone send it too, but at most once a day, since this runs after every scheduled search. */
@@ -45,7 +49,9 @@ export async function sendDigest(userId: string, runId?: string) {
     : [];
   // Only finds a search added count (#1127): links they added by hand or imported are already on their board, even if a search found them too.
   const own = scored.filter((r) => r.user_opportunities.addedVia !== "agent").map((r) => r.opportunities.id);
-  const seen = new Set<string>([...earlier.map((r) => r.id), ...own]);
+  // A find they already passed on (Nope) or that ended (Not selected, Ghosted, Closed by hand) isn't new, on any board (#2123).
+  const passed = scored.filter((r) => ENDED.has(r.user_opportunities.stage)).map((r) => r.opportunities.id);
+  const seen = new Set<string>([...earlier.map((r) => r.id), ...own, ...passed]);
   const rows = scored.filter((r) => r.user_opportunities.addedVia === "agent" && !seen.has(r.opportunities.id) && !!seen.add(r.opportunities.id));
   const pinned = await db
     .select()
