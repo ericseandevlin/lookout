@@ -44,8 +44,8 @@ const CLOSED = [
   // available to remote candidates" stays open (#1271). "Has been archived" and "was archived" too (#1279).
   // Deleted, withdrawn, unpublished, cancelled and taken down too, but not "taken down to three days a week" (#1451).
   // "No longer available" and "has been filled", but not "has been available since October 1" or "no longer filled by a
-  // contractor": those describe a live job (#1935).
-  /(?<!\b(?:(?:until|till|til)(?: such time as)?|once|when|after|if|before|unless|for|of|to|on|with|in|about) (?:the |this |a |our )?(?:(?:job|role|position) )?)(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)(job|position|posting|role|requisition|opening|vacancy|opportunity|listing)( ad)? ((is )?no longer (available|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)|(is )?has (?:already |now )?been (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)|was (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)\b)(?! to\b)/i,
+  // contractor": those describe a live job (#1935). "This job post has been filled" and "This job advert was removed" too (#1995).
+  /(?<!\b(?:(?:until|till|til)(?: such time as)?|once|when|after|if|before|unless|for|of|to|on|with|in|about) (?:the |this |a |our )?(?:(?:job|role|position) )?)(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)(job|position|posting|role|requisition|opening|vacancy|opportunity|listing)( ad| advert| post)? ((is )?no longer (available|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)|(is )?has (?:already |now )?been (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)|was (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)\b)(?! to\b)/i,
   // Ending there too, as below (#1516).
   /(job|posting|position|page) (was )?not found(?=\s*(?:[.!?,;:|)\n-]|$))/i,
   /(?<!\b(?:until|till|til|once|when|after|if|before|unless) )this (job|position|posting|role)( ad)? (is |has )?(now )?(expired|closed|been filled)\b(?! to\b|[- ]?date\b|-)/i,
@@ -56,7 +56,7 @@ const CLOSED = [
   // expired items" are duties (#1516).
   /\b(job|posting|position|listing|vacancy|opportunity|role|advert|opening|requisition)( ad| advert| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
-  /(job|position|posting|role|page) you(['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open)) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired)|is no longer (available|active|open))\b/i,
+  /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you(['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open)) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
   // available anymore": the job must be the subject, as above (#1864).
   /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (is not|isn['’]t) (available|open|active|live) (anymore|any longer)\b/i,
@@ -116,9 +116,13 @@ const CLOSED = [
   // closed", "Hiring is on hold for this role" (#1864). The job must be named, so "hiring is paused for our Berlin office" or
   // "we paused hiring last year" stays open.
   /\b(hiring|recruiting|recruitment|the search) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity) (is |has )?(now |currently )?(been )?(paused|on hold|suspended|ended|concluded|closed|complete|completed)\b(?! to\b)/i,
-  /\b(hiring|recruiting|recruitment) (is|has been) (now |currently )?(paused|on hold|suspended) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity)\b/i,
+  /\b(hiring|recruiting|recruitment) (?:(is|has been) (now |currently )?(paused|on hold|suspended)|has (now )?(ended|closed|concluded)) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity)\b/i,
   // "This role is on hold", only as the end of the sentence (#1864).
   /\b(this|the) (job|position|posting|role|opening|vacancy|requisition)( posting| post| ad)? is (currently |now )?on hold\s*(?:[.!?\n]|$)/i,
+  // "This posting has ended", "This job listing has now ended", "This position is filled", "This role is now filled",
+  // only as the end of the sentence and with the job as the subject, so "the position is filled on a rolling basis" and
+  // "our contract for the role has ended" stay open (#1995). "Until the position is filled" is a condition, as above.
+  /(?<!\b(?:for|of|to|on|with|in|about) )\b(this|the) (job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad| advert)? (?:has (now |already )?ended|is (now |already )?(?:filled|ended))\s*(?:[.!?\n]|$)/i,
   // "The application window has closed", "The application period for this job is over", "The window to apply has
   // closed" (#1887). "The application window closes Friday" is a deadline still ahead and stays open.
   /\b(?:application|applications|submission|hiring) (?:window|period)(?: for (?:this|the) (?:job|role|position|posting|vacancy|opening|opportunity))? (?:has |is )?(?:now |already )?(?:closed|ended|over|expired)\b(?! to\b)|\bwindow to apply(?: for (?:this|the) (?:job|role|position|posting|vacancy|opening|opportunity))? (?:has |is )?(?:now |already )?(?:closed|ended|over)\b(?! to\b)/i,

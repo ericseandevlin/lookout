@@ -847,6 +847,39 @@ describe("classifyPage: application window closed, closed to applications, no lo
   });
 });
 
+describe("classifyPage: job post, job advert, ended and filled (#1995)", () => {
+  it.each([
+    "This job post has been filled.",
+    "This job post has been removed.",
+    "This job post was removed by the employer.",
+    "This job post has been deleted",
+    "This job advert has been removed.",
+    "The job post you are looking for has been removed.",
+    "This posting has ended.",
+    "This job posting has now ended.",
+    "This job has ended.",
+    "This listing has ended.",
+    "This job is filled.",
+    "This position is filled.",
+    "This role is now filled.",
+    "Hiring has ended for this position.",
+  ])("reads %j as closed", (text) => {
+    expect(classifyPage(200, `Acme Careers\n${text}\nSee all jobs`).state).toBe("gone");
+  });
+  it.each([
+    "This position will stay open until the position is filled.",
+    "Apply soon, before the role is filled.",
+    "Once the role is filled, the posting comes down.",
+    "Each job post was filled by a recruiter on your team.",
+    "The position is filled on a rolling basis.",
+    "Our contract for the role has ended and we are hiring it in house.",
+    "You will review every job post that has been filled this quarter.",
+    "Hiring has ended for this year's interns, and this role is open now.",
+  ])("keeps %j open", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+});
+
 describe("sentToBoardHome (#1928)", () => {
   it.each([
     ["https://breezy-hr.breezy.hr/p/0123456789ab-product-designer", "https://breezy-hr.breezy.hr/"],
