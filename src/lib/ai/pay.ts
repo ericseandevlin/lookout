@@ -34,10 +34,14 @@ function annual(min: number, max: number, unit: string, currency: string, source
 /**
  * A structured-data currency as a 3-letter code (#1130). Pages write "usd", "US$" or "$"; a lowercase "usd" read as a
  * foreign currency skipped the pay floor. Anything that isn't a code reads as USD, so page text never reaches the find.
+ * The country-prefixed dollars the text reader knows, "CA$", "C$", "A$", "NZ$", are their own currency (#2046).
  */
 export function currencyCode(x: unknown): string {
   const s = typeof x === "string" ? x.trim().toUpperCase() : "";
-  const sym: Record<string, string> = { $: "USD", US$: "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", R$: "BRL" };
+  const sym: Record<string, string> = {
+    $: "USD", US$: "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", R$: "BRL",
+    CA$: "CAD", C$: "CAD", A$: "AUD", AU$: "AUD", NZ$: "NZD", S$: "SGD", SG$: "SGD", HK$: "HKD", MX$: "MXN", NT$: "TWD",
+  };
   return sym[s] ?? (/^[A-Z]{3}$/.test(s) ? s : "USD");
 }
 

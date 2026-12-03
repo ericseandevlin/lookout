@@ -39,6 +39,16 @@ describe("findPay", () => {
     ["£", "GBP"],
     ["<b>GBP</b>", "USD"],
     [42, "USD"],
+    // Country-prefixed dollars (#2046).
+    ["CA$", "CAD"],
+    ["c$", "CAD"],
+    ["A$", "AUD"],
+    ["AU$", "AUD"],
+    ["NZ$", "NZD"],
+    ["S$", "SGD"],
+    ["HK$", "HKD"],
+    ["MX$", "MXN"],
+    ["NT$", "TWD"],
   ])("reads a structured-data currency %j as %s (#1130)", (currency, want) => {
     const ld = { "@type": "JobPosting", baseSalary: { currency, value: { minValue: 150000, maxValue: 180000, unitText: "YEAR" } } };
     expect(findPay(`<script type="application/ld+json">${JSON.stringify(ld)}</script>`)?.currency).toBe(want);
