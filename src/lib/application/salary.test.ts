@@ -1038,3 +1038,17 @@ describe("asksOnlyPay (#2112)", () => {
     expect(asksOnlyPay(q)).toBe(false);
   });
 });
+
+describe("askCurrency: lakhs, LPA, crores and Rs. are rupees (#2159)", () => {
+  it.each(["Expected CTC (in LPA)", "Expected CTC in lakhs per annum", "Expected salary (Rs.)", "Current CTC in lacs", "Expected CTC (Rs. in lakhs)", "Expected package in crores"])(
+    "%s asks in INR and leaves the dollar target out",
+    (q) => {
+      expect(askCurrency(q)).toBe("INR");
+      expect(suggestSalary({ target: "$165,000", asksIn: askCurrency(q) })?.amount).toBeNull();
+    },
+  );
+
+  it.each(["Desired salary (USD)", "Years of experience with HR systems", "Expected salary"])("%s is not INR", (q) => {
+    expect(askCurrency(q)).not.toBe("INR");
+  });
+});

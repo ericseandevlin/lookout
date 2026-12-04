@@ -284,7 +284,8 @@ const ASK_CURRENCY: [RegExp, string][] = [
   [/\bnzd\b|\bnz\$/i, "NZD"],
   [/\bsgd\b|\bs\$/i, "SGD"],
   [/\bhkd\b|\bhk\$/i, "HKD"],
-  [/₹|\binr\b|\brupees?\b/i, "INR"],
+  // Lakhs, LPA, crores and "Rs." are rupees too, as parseMoney reads them (#2159).
+  [/₹|\binr\b|\brupees?\b|\brs\b\.?|\blakhs?\b|\blacs?\b|\blpa\b|\bcrores?\b/i, "INR"],
   [/¥|\bjpy\b|\byen\b/i, "JPY"],
   [/\b(sek|nok|dkk|pln|czk|huf|mxn|brl|zar|cny|ils|aed)\b/i, ""],
   // More currencies by code, symbol or name (#1907). Codes and names that are also words ("try", "PHP developer", "Ron",
