@@ -35,9 +35,13 @@ export const POST = agentRoute<Ctx>(async (req, { params }) => {
   if (!run) throw new HttpError(409, "That job isn't running");
   const usage = { ...emptyUsage(), searches: p.searches ?? 0 };
   const type = (run.request as { type?: string } | null)?.type ?? "discover";
+  // A scheduled search that failed still sends pinned finds due soon, as the in-process scheduler does (#1685): the next
+  // run day may be past the deadline. The email's own 20-hour rule keeps a retry from sending them twice (#2124).
+  const dueSoon = () => (run.trigger === "scheduled" ? sendDigest(run.userId).catch(() => {}) : Promise.resolve());
 
   if (p.error) {
     await finishRun(id, usage, { error: p.error });
+    await dueSoon();
     return json({ ok: true });
   }
   if (type === "resume") {
@@ -53,6 +57,7 @@ export const POST = agentRoute<Ctx>(async (req, { params }) => {
   const searchId = run.searchId ?? (await getActiveSearch(run.userId))?.id;
   if (!searchId) {
     await finishRun(id, usage, { error: "No search to save finds to" });
+    await dueSoon();
     throw new HttpError(409, "No search to save finds to");
   }
   const ctx = await loadContext(searchId);
