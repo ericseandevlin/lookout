@@ -907,3 +907,27 @@ describe("sentToBoardHome (#1928)", () => {
     expect(sentToBoardHome(job, landed)).toBe(false);
   });
 });
+
+describe("classifyPage: a limit on who may apply is not a closed job (#2130)", () => {
+  it.each([
+    "Acme is not currently accepting candidates who require visa sponsorship now or in the future.",
+    "We are not currently accepting applicants who require visa sponsorship.",
+    "At this time we are not currently accepting candidates in Colorado, Hawaii or Alaska.",
+    "We are not accepting applications at this time for candidates who require sponsorship.",
+    "This role is not accepting applicants who need visa sponsorship.",
+    "We have stopped accepting candidates who require sponsorship for this role.",
+    "We are not currently accepting candidates located outside the United States.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Senior Product Designer\nTEXT: ${text} Apply now.`).state).toBe("open");
+  });
+
+  it.each([
+    "This position is not currently accepting applications.",
+    "We are not accepting applications at this time.",
+    "This job is not accepting new applications.",
+    "We have stopped accepting applications for this job.",
+    "We are not currently accepting applications for this role.",
+  ])("still reads %s as closed", (text) => {
+    expect(classifyPage(200, `TITLE: Senior Product Designer\nTEXT: ${text}`).state).toBe("gone");
+  });
+});

@@ -20,6 +20,11 @@ export const LOOKOUT_NOTES_SQL = `${CLOSED_NOTE.source}|${REPOSTED_NOTE.source}`
 /** A find's notes without Lookout's own closed and reposted lines: what the person wrote (#792, #1362). */
 export const ownNotes = (notes: string) => notes.replace(CLOSED_NOTE, "").replace(REPOSTED_NOTE, "").trim();
 
+// Not "from agencies" or "by email" (#1083), and not a limit on who may apply: "not currently accepting candidates who require
+// visa sponsorship", "in Colorado", or "at this time for candidates who need a visa" (#2130). The job is still open.
+const WHO = String.raw`(?!,? (?:from|via|by|through)\b|,?\s+(?:who|that|in|outside|located|residing|living|based|requiring|needing)\b|,?\s+for\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens)\b)`;
+const limited = (re: RegExp) => new RegExp(re.source + WHO, re.flags);
+
 // Phrases job boards use for a posting that's no longer live. Checked against the start of the page text only.
 const CLOSED = [
   // Not "no longer open to candidates requiring sponsorship" (#903), "no longer accepting candidates from agencies" (#933),
@@ -85,7 +90,7 @@ const CLOSED = [
   // not to one group as in "closed to contractors" above, and not from agencies or by email (#1754).
   /\b(job|posting|position|role|vacancy|opportunity|listing|advert|opening|requisition)( posting| post| ad| advert| opening)? (is |has )?(now )?(been )?closed to (all )?(new|further|additional|any more|more) (applicants|applications|candidates|submissions)\b(?!,? (from|via|by|through)\b)/i,
   // Not "not accepting applications at this time from third-party recruiters" (#1083).
-  /not accepting applications (for this (job|role|position)|at this time)(?!,? (from|via|by|through)\b)/i,
+  limited(/not accepting applications (for this (job|role|position)|at this time)/i),
   // Only as the page's own message, ending the line, sentence or title: "Own our 404 page not found experience" and "Page
   // not found errors are something you'll debug" are duties (#1516).
   /(?:\bpage not found|\b404\b.{0,40}(not found|doesn.t exist))(?=\s*(?:[.!?,;:|)\n-]|$))/i,
@@ -98,11 +103,11 @@ const CLOSED = [
   // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
   /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? is (currently |now )?unavailable\s*(?:[.!?\n]|$)/i,
   // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
-  /\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b(?!,? (from|via|by|through)\b)/i,
+  limited(/\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b/i),
   // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800).
   /(?:^|\n)\s*(?:(?:this )?(?:job|position|role|posting|vacancy) (?:has been )?filled|not (?:currently )?accepting (?:new )?applications)\s*[.!]?\s*(?:\n|$)/i,
   // "This position is not currently accepting applications", but not from agencies or by email, as above.
-  /\b(is|are) not currently accepting (applications|applicants|candidates)\b(?!,? (from|via|by|through)\b)/i,
+  limited(/\b(is|are) not currently accepting (applications|applicants|candidates)\b/i),
   // "Applications closed" on its own line, "Closed for applications" too (#1887), and "The application deadline has passed".
   /(?:^|\n)\s*(?:applications? (?:are )?closed|closed (?:to|for) (?:new )?applications)\s*[.!]?\s*(?:\n|$)/i,
   /\b(application|applications|submission) deadline (has|have) (now )?passed\b/i,
@@ -132,7 +137,7 @@ const CLOSED = [
   // "Applications are no longer open", ending the sentence, so "no longer open to agencies" stays open (#1887).
   /\bapplications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (open|available)\s*(?:[.!?\n]|$)/i,
   // "We have stopped accepting applications for this job", but not from agencies or by email, as above (#1458).
-  /\b(have|has|we['’]ve) (now )?stopped accepting (applications|applicants|candidates)\b(?!,? (from|via|by|through)\b)/i,
+  limited(/\b(have|has|we['’]ve) (now )?stopped accepting (applications|applicants|candidates)\b/i),
 ];
 // Pages that prove nothing either way.
 // Only a maintenance page's own wording: "the creation and maintenance of our design system" is a live posting (#933).
