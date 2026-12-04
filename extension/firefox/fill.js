@@ -379,11 +379,14 @@
       .replace(/(?<![\d.,'\u2019])\d{1,3}(?:[ \u00a0\u202f'\u2019]\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,'\u2019])/g, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""))
       // A lone comma before one or two digits is a decimal point: "7,5" is 7.5, same as the worker (#2118).
       .replace(/(?<![\d.,])(\d+),(\d{1,2})(?![\d.,])/g, "$1.$2");
-    const m = s.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?\d[\d,]*(?:\.\d+)?((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b))?/);
+    const m = s.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?)?/);
     if (!m) return "";
     const n = m[1].replace(/,/g, "");
-    const unit = m[2] || (Number(n) < 1000 ? m[3] : undefined);
-    return unit ? String(Math.round(Number(n) * (unit.trim()[0].toLowerCase() === "m" ? 1e6 : 1e3))) : n;
+    const unit = m[2] || (Number(n) < 1000 ? m[4] : undefined);
+    if (unit) return String(Math.round(Number(n) * (unit.trim()[0].toLowerCase() === "m" ? 1e6 : 1e3)));
+    // A range's second end written out covers a bare first end, as its k does: "$120-150,000" is 120000, same as the worker (#2131).
+    const top = m[3] ? Number(m[3].replace(/,/g, "")) : 0;
+    return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
   }
 
   /**
