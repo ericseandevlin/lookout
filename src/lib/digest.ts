@@ -50,8 +50,21 @@ export async function sendDigest(userId: string, runId?: string) {
   // Only finds a search added count (#1127): links they added by hand or imported are already on their board, even if a search found them too.
   const own = scored.filter((r) => r.user_opportunities.addedVia !== "agent").map((r) => r.opportunities.id);
   // A find they already passed on (Nope) or that ended (Not selected, Ghosted, Closed by hand) isn't new, on any board (#2123).
-  const passed = scored.filter((r) => ENDED.has(r.user_opportunities.stage)).map((r) => r.opportunities.id);
-  const seen = new Set<string>([...earlier.map((r) => r.id), ...own, ...passed]);
+  // Ending a find in the app also archives it, so this reads every row, archived or not; the link check's closes don't count (#2128).
+  const passed = scored.length
+    ? await db
+        .select({ id: uo.opportunityId })
+        .from(uo)
+        .where(
+          and(
+            eq(uo.userId, userId),
+            inArray(uo.opportunityId, scored.map((r) => r.opportunities.id)),
+            inArray(uo.stage, [...ENDED]),
+            not(and(eq(uo.stage, "Closed"), isNotNull(uo.closedFrom))!),
+          ),
+        )
+    : [];
+  const seen = new Set<string>([...earlier.map((r) => r.id), ...own, ...passed.map((r) => r.id)]);
   const rows = scored.filter((r) => r.user_opportunities.addedVia === "agent" && !seen.has(r.opportunities.id) && !!seen.add(r.opportunities.id));
   const pinned = await db
     .select()
