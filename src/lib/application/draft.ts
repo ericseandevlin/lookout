@@ -296,7 +296,7 @@ export function resumeNote(report: KeywordReport, d: z.infer<typeof ResumeDraft>
   const a = report.filter((r) => r.after).length;
   const added = report.filter((r) => r.after && !r.before).map((r) => (r.where ? `${r.term} (${r.where})` : r.term));
   return bullets([
-    `Keyword match ${b}/${report.length} → ${a}/${report.length}`,
+    `Approved keywords in the resume ${b}/${report.length} → ${a}/${report.length}`,
     added.length > 0 && { text: "Added:", sub: added },
     ...d.notes.map((n) => n.trim()).filter(Boolean),
     invented.length > 0 && `Check these numbers, they aren't in your master resume: ${invented.join(", ")}`,
