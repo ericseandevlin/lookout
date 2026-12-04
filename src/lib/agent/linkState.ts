@@ -173,9 +173,13 @@ const thenCondition = (after: string) => THEN_CONDITION.test(after) && !/^[ \t]*
 
 const lastOf = (s: string, marks: string[]) => Math.max(...marks.map((c) => s.lastIndexOf(c)));
 
+// A repost's note about the earlier posting: "Previous posting expired, this is a new one", "the original listing was
+// removed by mistake", "our last opening closed fast". The phrase is about another posting, not this page (#2154).
+const OTHER_POSTING = /\b(?:previous|prior|earlier|original|former|old|older|last|other)\s+(?:[a-z-]+\s+)?$/i;
+
 /**
- * A closed phrase counts unless it is led into with a condition (#980), reported, followed by a condition (#1591), or
- * quoted as an example (#1620).
+ * A closed phrase counts unless it is led into with a condition (#980), reported, followed by a condition (#1591),
+ * quoted as an example (#1620), or about an earlier posting (#2154).
  */
 function saysClosed(r: RegExp, text: string) {
   for (const m of text.matchAll(new RegExp(r.source, r.flags.includes("g") ? r.flags : `${r.flags}g`))) {
@@ -184,7 +188,7 @@ function saysClosed(r: RegExp, text: string) {
     const before = text.slice(0, m.index + (/^[.!?:;\n\s]*/.exec(m[0])?.[0].length ?? 0));
     const sentence = before.slice(lastOf(before, [".", "!", "?", "\n", ";"]) + 1);
     const clause = sentence.slice(lastOf(sentence, [",", ":"]) + 1);
-    if (REPORTED.test(clause) || QUOTED.test(before) || thenCondition(text.slice(m.index + m[0].length))) continue;
+    if (REPORTED.test(clause) || QUOTED.test(before) || OTHER_POSTING.test(clause) || thenCondition(text.slice(m.index + m[0].length))) continue;
     if (!CONDITION.test(sentence) && !NEAR_CONDITION.test(clause)) return true;
   }
   return false;

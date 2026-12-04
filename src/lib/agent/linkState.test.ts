@@ -53,6 +53,18 @@ describe("classifyPage", () => {
     expect(classifyPage(200, "Sorry, the position has been filled.").state).toBe("gone");
     expect(classifyPage(200, "Job not found").state).toBe("gone");
   });
+  it.each([
+    "Previous posting expired, this is a new posting for the same role.",
+    "The original listing was removed by mistake; this is the live listing.",
+    "Our last opening closed fast, so apply soon. This role is open now.",
+    "Note: the prior job posting has been closed and replaced by this one.",
+    "Our earlier design role was filled in June. We're growing and hiring again.",
+  ])("leaves a note about an earlier posting open: %j (#2154)", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+  it.each(["This job is no longer available.", "Sorry, this posting has expired.", "Old link? This job has been closed."])("still reads %j as gone (#2154)", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
   it("reads closed wording with curly apostrophes (#734)", () => {
     expect(classifyPage(200, "The position you’re looking for could not be found.").state).toBe("gone");
     expect(classifyPage(200, "Sorry, the job you’re looking for can’t be found").state).toBe("gone");
