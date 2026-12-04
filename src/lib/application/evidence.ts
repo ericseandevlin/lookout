@@ -87,7 +87,8 @@ export function cleanPostingText(posting: string) {
 /** The posting sentence a keyword came from. */
 export function postingSnippet(posting: string, term: string) {
   const hit = cleanPostingText(posting)
-    .split(/\n+|(?<=[.!?])\s+/)
+    // "U.S. GAAP" and "e.g. NetSuite" are one sentence: a lone letter or a short abbreviation before the dot ends none (#1662).
+    .split(/\n+|(?<=[.!?])(?<!(?:^|[^A-Za-z])[A-Za-z]\.)(?<!\b(?:e\.g|i\.e|etc|Inc|Co|Ltd|Jr|Sr|vs|approx|incl)\.)\s+/)
     .map((s) => s.trim().replace(/^[•·*-]\s*/, ""))
     // The page title line ("TITLE: Sales Manager at Path Robotics | Dreamwork") is Lookout's, not the posting's (#1662).
     .find((s) => s && !/^(TITLE|TEXT|Role|Company|Location|Work mode|Pay range on file):/.test(s) && hasKeyword(s, term));

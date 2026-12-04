@@ -38,6 +38,11 @@ describe("keyword evidence (#121)", () => {
     expect(postingSnippet(quoted, "ownership")).toBe('We value "ownership" in our work.');
     expect(postingSnippet(quoted, "Figma")).toBe("Figma & prototyping");
     expect(postingSnippet(quoted, "daily")).toBe("Using a C:\\ drive 'daily'");
+    // An abbreviation's dot does not end the quote (#1662): it was cut at "U.S." and "U.S. GAAP" read as not in the posting.
+    const gaap = "Ensure revenue recognition and leases are accounted for in accordance with U.S. GAAP. Use tools, e.g. NetSuite, daily.";
+    expect(postingSnippet(gaap, "revenue recognition")).toBe("Ensure revenue recognition and leases are accounted for in accordance with U.S. GAAP.");
+    expect(postingSnippet(gaap, "U.S. GAAP")).toBe("Ensure revenue recognition and leases are accounted for in accordance with U.S. GAAP.");
+    expect(postingSnippet(gaap, "NetSuite")).toBe("Use tools, e.g. NetSuite, daily.");
     // Plain text is left as it was.
     expect(postingSnippet("We use R&amp;D budgets.", "budgets")).toBe("We use R&amp;D budgets.");
     expect(postingSnippet(posting, "Design Engineer")).toBeUndefined();
