@@ -110,7 +110,7 @@ export const job: KindConfig = {
           { label: "Grew revenue", text: "Grew revenue {n:40}%[ in {n:2} years][ by {t:rebuilding the sales team}]" },
           { label: "Cut costs", text: "Cut costs by ${s:200k} a year[ by {t:renegotiating vendor contracts}]" },
           { label: "Launched something", text: "Launched {s:a new booking app}[, which reached {s:10,000 users}]" },
-          { label: "Built a team", text: "Built and led a team of {n:8}[ that {t:shipped the new design system}]" },
+          { label: "Built a team", text: "Built and led a team of {n:8}[ that {t:cut turnover in half}]" },
           { label: "Turned it around", text: "Took {s:the business} from {s:a loss} to {s:a profit}[ by {t:cutting what didn't sell}]" },
           { label: "Landed a big client", text: "Won {s:a national client}[, a ${s:2M} account,][ by {t:pitching a custom package}]" },
         ],

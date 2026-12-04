@@ -30,6 +30,14 @@ describe("sentence starters with blanks (#254)", () => {
     expect(fillTemplate(won, ["Marriott", "2M", "pitching a custom package"])).toBe("Won Marriott, a $2M account, by pitching a custom package.");
   });
 
+  it("does not write a typed $ or % twice (#1662)", () => {
+    const cut = parseTemplate("Cut costs by ${s:200k} a year");
+    expect(fillTemplate(cut, ["$310,000"])).toBe("Cut costs by $310,000 a year.");
+    const grew = parseTemplate("Grew revenue {n:40}% in two years");
+    expect(fillTemplate(grew, ["40%"])).toBe("Grew revenue 40% in two years.");
+    expect(fillTemplate(parseTemplate("Saved {s:2M}"), ["$2M"])).toBe("Saved $2M.");
+  });
+
   it("no lead-with starter uses __ anymore, and each has a blank", () => {
     const q4 = job.questions.find((q) => q.key === "q4");
     if (q4?.kind !== "text" || !q4.starters) throw new Error("q4 starters missing");
