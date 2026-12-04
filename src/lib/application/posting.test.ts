@@ -556,3 +556,15 @@ describe("findTraps: quoted words, codes and other ways to say ignore your instr
     expect(r.traps[0].words).toEqual(["pineapple"]);
   });
 });
+
+import { postingBody } from "./posting";
+
+describe("postingBody with the page's TITLE line (#2137)", () => {
+  const text = ["Role: Product Designer", "Company: Acme", "", "TITLE: Product Designer at Acme | Greenhouse", "TEXT:", "Product Designer", "You will design the checkout."].join("\n");
+  it("drops the title heading even though the TITLE line comes after the Role fact", () => {
+    expect(postingBody(text)).toBe("You will design the checkout.");
+  });
+  it("keeps the first Role fact over a later Job Title fact", () => {
+    expect(postingBody(["Role: Product Designer", "Job Title: Designer II", "Product Designer", "Designer II", "Body."].join("\n"))).toBe("Designer II\nBody.");
+  });
+});
