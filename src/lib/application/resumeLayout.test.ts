@@ -273,3 +273,17 @@ describe("titles at one employer in different cities (#2080)", () => {
     expect(md).toContain("#### Senior Designer | 2019 – 2021");
   });
 });
+
+describe("shapeResume: 'Today', 'Ongoing' and 'to date' are open ends like 'Present' (#2160)", () => {
+  it.each(["Today", "Ongoing", "to date", "Present"])("a role ending %j goes above an older one", (end) => {
+    const md = `# Jane\n\n## Experience\n\n### Designer, Acme | NYC | 2015 – 2018\n- a\n\n### Senior Designer, Beta | NYC | 2018 – ${end}\n- b\n`;
+    const out = shapeResume(md).md;
+    expect(out.indexOf("Beta")).toBeLessThan(out.indexOf("Acme"));
+  });
+
+  it("a role written '2018 to date' goes above an older one", () => {
+    const md = `# Jane\n\n## Experience\n\n### Designer, Acme | NYC | 2015 – 2018\n- a\n\n### Senior Designer, Beta | NYC | 2018 to date\n- b\n`;
+    const out = shapeResume(md).md;
+    expect(out.indexOf("Beta")).toBeLessThan(out.indexOf("Acme"));
+  });
+});
