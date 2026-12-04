@@ -931,3 +931,31 @@ describe("classifyPage: a limit on who may apply is not a closed job (#2130)", (
     expect(classifyPage(200, `TITLE: Senior Product Designer\nTEXT: ${text}`).state).toBe("gone");
   });
 });
+
+describe("classifyPage: inactive, deactivated, unlisted and filled wordings (#2150)", () => {
+  it.each([
+    "This job is inactive.",
+    "This position is inactive.",
+    "TITLE: Designer\nThis job posting is inactive",
+    "This job has been deactivated.",
+    "This job posting has been deactivated by the employer.",
+    "The job you're looking for isn't available anymore.",
+    "The job you were looking for is not available anymore.",
+    "This job is no longer listed.",
+    "This job has been unlisted.",
+    "We've filled this position.",
+    "Thanks for your interest. We have already filled this role.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "This role is inactive until Q2 planning wraps, then it reopens.",
+    "You will clean up deactivated accounts. The job has been deactivated in the old system and moved here.",
+    "We've filled this role twice before and know what good looks like.",
+    "Once we've filled this position, the posting comes down.",
+    "Accessibility for users whose job listing is inactive matters to us.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});

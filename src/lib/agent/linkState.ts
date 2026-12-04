@@ -64,7 +64,8 @@ const CLOSED = [
   /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you(['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open)) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
   // available anymore": the job must be the subject, as above (#1864).
-  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (is not|isn['’]t) (available|open|active|live) (anymore|any longer)\b/i,
+  // "The job you're looking for isn't available anymore" too (#2150).
+  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)?( you(['’]re| are| were) looking for)? (is not|isn['’]t) (available|open|active|live) (anymore|any longer)\b/i,
   // A duty about such a screen is not one: "the screen that says the page you're looking for doesn't exist", "customers who
   // can't find the page they need", "users who couldn't find the page, across web" (#1553).
   /(?<!\b(?:says|said|saying|reads|shows|showing|tells (?:them|users|people|you)|like|when|if|where|that|which) (?:that )?(?:the |this )?)page you(['’]re| are| were) looking for (doesn['’]t|does not|no longer) exists?|(?<!\bwho )(can(['’]|no)t|couldn['’]t|could not) find (that|this|the) page(?=\s*(?:[.!?\n]|$)|\s+you(?:['’]re| are| were)? (?:looking for|requested|wanted))/i,
@@ -101,7 +102,11 @@ const CLOSED = [
   /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( you(['’]re| are) looking for)? is (currently )?not available( anymore)?\s*(?:[.!?\n]|$)/i,
   // "This job is unavailable", "This position is currently unavailable." Only as the end of the sentence, so "this role is
   // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
-  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? is (currently |now )?unavailable\s*(?:[.!?\n]|$)/i,
+  // "This job is inactive", "This job has been deactivated by the employer", "This job is no longer listed" too, ending the
+  // sentence the same way, so "this role is inactive until Q2" stays open (#2150).
+  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted)|is no longer listed)(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?\s*(?:[.!?\n]|$)/i,
+  // "We've filled this position", ending the sentence, so "we've filled this role twice before" stays open (#2150).
+  /\bwe(?:['’]ve| have) (?:now |already )?filled (?:this|the) (?:job|position|role|opening|vacancy)\s*(?:[.!?\n]|$)/i,
   // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
   limited(/\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b/i),
   // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800).
