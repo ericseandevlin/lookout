@@ -533,6 +533,8 @@ describe("runFill (#385)", () => {
     try {
       const cases: [string, string][] = [
         ["ASAP", "2026-12-03"],
+        ["As soon as possible", "2026-12-03"],
+        ["as soon as possible after an offer", "2026-12-03"],
         ["Immediately", "2026-12-03"],
         ["Available now", "2026-12-03"],
         ["Today", "2026-12-03"],

@@ -528,7 +528,7 @@
       return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : unit.startsWith("f") ? at(14 * n) : at(0, n);
     }
     // After the count, as in the worker: "Two weeks from today" is two weeks on (#2052).
-    if (/\b(?:asap|a\.s\.a\.p|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(s)) return at(0);
+    if (/\b(?:asap|a\.s\.a\.p|as\s+soon\s+as\s+possible|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(s)) return at(0);
     if (/\btomorrow\b/i.test(s)) return at(1);
     // A weekday is the next one to come, "This Monday" today; "end of the week" the coming Friday; "end of the month" and
     // "end of the year" their last day; a month alone its 1st, the next time it comes. Same as the worker (#2031).

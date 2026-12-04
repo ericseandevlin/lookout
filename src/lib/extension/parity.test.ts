@@ -90,6 +90,7 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       "I may start in 2 weeks",
       "May 2 weeks after an offer",
       "ASAP",
+      "As soon as possible",
       "Immediately",
       "Available now",
       "Tomorrow",
