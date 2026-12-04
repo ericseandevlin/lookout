@@ -279,7 +279,8 @@ const PROJECTS = /^(selected )?projects$/i;
 
 /** A month count for one side of a date range; Present is open-ended. */
 function when(s: string, end: boolean): number | null {
-  if (/present|current|now/i.test(s)) return Infinity;
+  // "Today", "Ongoing" and "to date" are open ends like "Present" (#2160).
+  if (/present|current|now|today|ongoing|^\s*(?:(?:to|till|til|until)\s+)?date\s*$/i.test(s)) return Infinity;
   const y = s.match(/(19|20)\d{2}/);
   if (!y) return null;
   const mm = s.match(/\b(\d{1,2})\//);
