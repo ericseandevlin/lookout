@@ -422,3 +422,15 @@ describe("recruiterChecks: the summary is judged whole (#2082)", () => {
     expect(recruiterChecks("resume", top + bullets + rest).some((x) => /summary runs/.test(x.what))).toBe(false);
   });
 });
+
+describe("recruiterChecks: 'Kindest regards', 'Warmest regards' and 'With best regards' are sign-offs (#2165)", () => {
+  const body = Array.from({ length: 215 }, (_, i) => (i % 2 ? "design" : "shipped")).join(" ") + ".";
+  const letter = (so: string) => `Dear Hiring Manager,\n\n${body}\n\n${so}\nJane Doe\njane.doe@example.com | (555) 123-4567 | linkedin.com/in/janedoe`;
+
+  it.each(["Kindest regards,", "Warmest regards,", "With best regards,", "With kind regards,", "Kind regards,", "Best regards,"])(
+    "leaves the contact block after %j out of the word count",
+    (so) => {
+      expect(recruiterChecks("cover_letter", letter(so)).map((f) => f.what)).toEqual([]);
+    },
+  );
+});
