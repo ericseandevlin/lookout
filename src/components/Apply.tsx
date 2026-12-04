@@ -41,10 +41,10 @@ const STEPS = [
   ["It applies", "The Lookout extension fills the form in your Firefox and you press Submit, or you follow a two-minute checklist. It records exactly what was sent."],
 ] as const;
 
-const GROUPS: { title: string; help: string; statuses: ApplicationStatus[] }[] = [
-  { title: "Needs you", help: "Drafts waiting for your review, and anything to send.", statuses: ["needs_review", "approved", "manual", "failed"] },
-  { title: "In progress", help: "Lookout is working on these.", statuses: ["queued", "scanning", "drafting", "submitting"] },
-  { title: "Applied", help: "Sent, with a record of exactly what went out.", statuses: ["submitted"] },
+const GROUPS: { title: string; statuses: ApplicationStatus[] }[] = [
+  { title: "Needs you", statuses: ["needs_review", "approved", "manual", "failed"] },
+  { title: "In progress", statuses: ["queued", "scanning", "drafting", "submitting"] },
+  { title: "Applied", statuses: ["submitted"] },
 ];
 
 /**
@@ -153,13 +153,10 @@ export function ApplyPage() {
           const list = apps.filter((a) => g.statuses.includes(a.status));
           if (!list.length) return null;
           return (
-            <section key={g.title} aria-labelledby={`grp-${g.title}`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 6 }}>
-                <h2 id={`grp-${g.title}`} style={{ margin: 0, fontSize: font.lg, fontWeight: 700 }}>
-                  {g.title} <span style={{ color: color.t2, fontWeight: 600 }}>{list.length}</span>
-                </h2>
-                <span style={{ fontSize: font.base, color: color.t2 }}>{g.help}</span>
-              </div>
+            <section key={g.title} aria-labelledby={`grp-${g.title}`} data-off={on ? undefined : ""} className="aa-queue" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <h2 id={`grp-${g.title}`} style={{ margin: "6px 0 0", fontSize: font.lg, fontWeight: 700 }}>
+                {g.title} <span style={{ color: color.t2, fontWeight: 600 }}>{list.length}</span>
+              </h2>
               <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
                 {list.map((a) => {
                   const st = applicationLabel(a.status, a.queuedBy);
