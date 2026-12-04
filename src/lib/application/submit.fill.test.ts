@@ -368,6 +368,12 @@ describe("runFill (#385)", () => {
     expect(["$2.3K", "$1.2M", "7.5 years", "165000", "5 months", "$165,000 base"].map(numberAnswer)).toEqual(["2300", "1200000", "7.5", "165000", "5", "165000"]);
   });
 
+  it("a range's written-out second end covers its bare first end, as its k does (#2131)", () => {
+    expect(["$120-150,000", "$120 - $150,000", "150 to 180,000", "$90-100,000"].map(numberAnswer)).toEqual(["120000", "120000", "150000", "90000"]);
+    // A plain count range, or one whose thousands would land outside the range's top half, stays as it is.
+    expect(["5 - 10 years", "2 to 3", "1 - 5,000", "$120,000 - $150,000", "2 to 1,500"].map(numberAnswer)).toEqual(["5", "2", "1", "120000", "2"]);
+  });
+
   it("reads a lone decimal comma as a decimal point (#2118)", () => {
     expect(["7,5", "1,5 years", "$85,50 per hour", "€ 1,5k", "$150,000", "90.000,00 €", "$120,000 - 150k"].map(numberAnswer)).toEqual(["7.5", "1.5", "85.50", "1500", "150000", "90000", "120000"]);
   });
