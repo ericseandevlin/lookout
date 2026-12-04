@@ -429,7 +429,9 @@ export function postingBody(text: string): string {
     .map((l) => l.trim())
     .filter((l) => {
       const m = l.match(FACT);
-      if (m && /^(role|title|job title)$/i.test(m[1])) role = m[2].trim().toLowerCase();
+      // The first Role or Title fact names the job. Lookout's own "TITLE: <page title>" line is not one: it read as a Title
+      // fact and replaced the role with "designer at acme | greenhouse", so the title heading stayed in the body (#2137).
+      if (m && !role && /^(role|title|job title)$/i.test(m[1]) && !/^TITLE:/.test(l)) role = m[2].trim().toLowerCase();
       return l && !(m && m[2].length < 120) && !/^(TITLE:|TEXT:)/.test(l) && !NOISE.test(l);
     });
   return lines.filter((l) => !role || l.toLowerCase().replace(/[^a-z0-9 ]+/g, "").trim() !== role.replace(/[^a-z0-9 ]+/g, "").trim()).join("\n");
