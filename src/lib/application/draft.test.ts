@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -80,6 +80,15 @@ describe("keywords", () => {
     expect(hasKeyword("Set the go-forward plan", "Go")).toBe(false);
     expect(hasKeyword("Ran the go/no-go review", "Go")).toBe(false);
     expect(hasKeyword("Built Go-based services", "Go")).toBe(true);
+    // A lowercase "go", or "Go live" with a space, is English too (#2134).
+    expect(hasKeyword("Took three products from concept to go live", "Go")).toBe(false);
+    expect(hasKeyword("Built an on-the-go ordering app", "Go")).toBe(false);
+    expect(hasKeyword("Let go of 3 vendors", "Go")).toBe(false);
+    expect(hasKeyword("Go live in six weeks", "Go")).toBe(false);
+    expect(hasKeyword("Owned the Go to market plan", "Go")).toBe(false);
+    expect(hasKeyword("Go, Python and SQL", "Go")).toBe(true);
+    expect(hasKeyword("Services in GO and Rust", "Go")).toBe(true);
+    expect(shortWordAt("built go services", 6, "go")).toBe(true);
     expect(hasKeyword("Presented to the C-suite", "C")).toBe(false);
     expect(hasKeyword("Owned the P&L", "P")).toBe(false);
     expect(hasKeyword("Built models in Python or R.", "R")).toBe(true);
