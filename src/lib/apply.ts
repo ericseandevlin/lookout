@@ -140,6 +140,18 @@ export async function autoQueue(userId: string, newFinds: { id: string; score: n
     .from(schema.applications)
     .where(and(eq(schema.applications.userId, userId), inArray(schema.applications.opportunityId, newFinds.map((f) => f.id))));
   const skip = new Set(had.map((a) => a.id));
+  // Nor one the person passed on (Nope, Not a fit) or applied to by hand on another search's board (#2122). A row the
+  // link check closed counts as the stage it was closed from, so a gone posting they hadn't touched can still be applied to.
+  const uo = schema.userOpportunities;
+  const rows = await db
+    .select({ id: uo.opportunityId, stage: uo.stage, archived: uo.archived, closedFrom: uo.closedFrom })
+    .from(uo)
+    .where(and(eq(uo.userId, userId), inArray(uo.opportunityId, newFinds.map((f) => f.id))));
+  for (const r of rows) {
+    const linkClosed = r.stage === "Closed" && !!r.closedFrom;
+    const stage = linkClosed ? r.closedFrom : r.stage;
+    if (stage !== "Not applied" || (r.archived && !linkClosed)) skip.add(r.id);
+  }
   const picks = newFinds.filter((f) => f.score >= s.threshold && !skip.has(f.id)).sort((a, b) => b.score - a.score).slice(0, room);
   for (const f of picks) {
     const row = await queueApplication(userId, f.id, "auto");
