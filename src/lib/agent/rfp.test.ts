@@ -44,9 +44,25 @@ const notice = (id: string, over: Record<string, unknown> = {}) => ({
 
 let sam: (url: URL) => Response;
 let cityRecord: (url: URL) => Response;
+let laRamp: (url: URL) => Response;
 const fetchMock = vi.fn(async (input: string | URL | Request) => {
   const url = new URL(String(input));
-  return url.hostname === "data.cityofnewyork.us" ? cityRecord(url) : sam(url);
+  if (url.hostname === "data.cityofnewyork.us") return cityRecord(url);
+  if (url.hostname === "data.lacity.org") return laRamp(url);
+  return sam(url);
+});
+/** One LA RAMP row, open and closing in two weeks (2pm in Los Angeles). */
+const rampRow = (id: string, over: Record<string, unknown> = {}) => ({
+  rampid: id,
+  title: `Park Security Services ${id} - Closing: 1/26/2027 2:00 PM`,
+  stagename: "Open",
+  category: "Personal Services",
+  type: "RFP - Request For Proposal",
+  bidpost: `${ymd(-2)}T18:00:00.000`,
+  closedate: `${ymd(14)}T22:00:00.000`,
+  department: "Recreation and Parks",
+  url: { url: `https://www.rampla.org/s/opportunity-details?id=${id}` },
+  ...over,
 });
 /** One NYC City Record row, open and due in two weeks. */
 const cityRow = (id: string, over: Record<string, unknown> = {}) => ({
@@ -75,6 +91,7 @@ beforeEach(async () => {
   vi.stubEnv("SAM_API_KEY", "k".repeat(40));
   sam = () => Response.json({ totalRecords: 2, opportunitiesData: [notice("n1"), notice("n2")] });
   cityRecord = () => Response.json([cityRow("c1")]);
+  laRamp = () => Response.json([rampRow("r1")]);
   await db.delete(schema.runs);
   await db.delete(schema.opportunities);
   await db.delete(schema.users);
@@ -180,8 +197,39 @@ describe("discoverRfp (#272)", () => {
     expect(completeJSON.mock.calls[0][0].user).not.toContain("Website Redesign c1");
   });
 
+  it("reads LA RAMP when the geo answer names Los Angeles, and keeps California notices (#272)", async () => {
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "Los Angeles and New York" } }).where(eq(schema.searches.id, searchId));
+    sam = () => Response.json({ opportunitiesData: [notice("n1"), notice("n2", { placeOfPerformance: { city: { name: "Los Angeles" }, state: { code: "CA" } } })] });
+    const out = await discoverRfp(searchId, userId, "manual");
+    expect(out).toMatchObject({ found: 4, added: 4 });
+    const rows = await board();
+    expect(rows.map((r) => r.opportunities.fingerprint).sort()).toEqual(["nycr:c1", "ramp:r1", "sam:n1", "sam:n2"]);
+    const la = rows.find((r) => r.opportunities.fingerprint === "ramp:r1")!;
+    expect(la.opportunities).toMatchObject({ company: "Recreation and Parks", title: "Park Security Services r1", location: "Los Angeles, CA", sourceUrl: "https://www.rampla.org/s/opportunity-details?id=r1" });
+    expect(la.opportunities.attributes).toMatchObject({ due: ymd(14), source: "la-ramp" });
+    expect((await runs())[0].report?.queries).toContain("LA RAMP open solicitations");
+  });
+
+  it("keeps a named city's state when the rest of the geo answer names other states", async () => {
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "Long Beach and Nevada" } }).where(eq(schema.searches.id, searchId));
+    sam = () => Response.json({ opportunitiesData: [] });
+    expect(await discoverRfp(searchId, userId, "manual")).toMatchObject({ added: 1 });
+    expect((await board()).map((r) => r.opportunities.fingerprint)).toEqual(["ramp:r1"]);
+  });
+
+  it("fails only when SAM.gov and every portal it read are down", async () => {
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "NYC and LA County" } }).where(eq(schema.searches.id, searchId));
+    sam = () => new Response("forbidden", { status: 403 });
+    cityRecord = () => new Response("down", { status: 500 });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await discoverRfp(searchId, userId, "manual")).toMatchObject({ added: 1 });
+    laRamp = () => new Response("down", { status: 503 });
+    await expect(discoverRfp(searchId, userId, "manual")).rejects.toThrow("couldn't reach SAM.gov, NYC City Record or LA RAMP");
+    err.mockRestore();
+  });
+
   it("doesn't read City Record when the geo answer is elsewhere", async () => {
-    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "California" } }).where(eq(schema.searches.id, searchId));
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "Texas" } }).where(eq(schema.searches.id, searchId));
     sam = () => Response.json({ opportunitiesData: [] });
     await discoverRfp(searchId, userId, "manual");
     expect(fetchMock.mock.calls.every((c) => new URL(String(c[0])).hostname === "api.sam.gov")).toBe(true);

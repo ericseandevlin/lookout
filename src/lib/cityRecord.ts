@@ -67,7 +67,7 @@ export function toCityRecordItem(raw: unknown): RfpItem | null {
   return {
     noticeId: `nycr:${o.request_id}`,
     title: plain(o.short_title),
-    agency: o.agency_name?.trim() ?? "",
+    agency: o.agency_name?.trim() || "City of New York",
     url: `https://a856-cityrecord.nyc.gov/RequestDetail/${encodeURIComponent(o.request_id)}`,
     posted: ymd(o.start_date),
     due: ymd(o.due_date),
