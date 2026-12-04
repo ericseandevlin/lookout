@@ -59,7 +59,8 @@ const CLOSED = [
   // "This job post has expired", "This advert has expired" (#1279). "This job posting is expired", "This job opening has expired" (#1361).
   // The phrase must end there, or go on to a date: "customers whose job posting expired renew it" and "the listing has
   // expired items" are duties (#1516).
-  /\b(job|posting|position|listing|vacancy|opportunity|role|advert|opening|requisition)( ad| advert| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
+  // "This job advertisement has expired" too (#2157).
+  /\b(job|posting|position|listing|vacancy|opportunity|role|advert|advertisement|opening|requisition)( ad| advert| advertisement| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
   /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you(['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open)) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
@@ -79,14 +80,15 @@ const CLOSED = [
   /applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is|have) (now )?closed\b(?! to\b)/i,
   // "Applications are no longer being accepted", but not from agencies or by email, as above (#1158). "Applications for
   // this position are no longer being accepted" too (#1732).
-  /applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer being (accepted|considered)\b(?! (from|via|by (e-?mail|mail|post|phone|fax)|through (e-?mail|mail|linkedin|indeed|recruiters?|agencies))\b)/i,
+  // "Applications are no longer accepted" without "being" too (#2157).
+  /applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (?:being )?(accepted|considered)\b(?! (from|via|by (e-?mail|mail|post|phone|fax)|through (e-?mail|mail|linkedin|indeed|recruiters?|agencies))\b)/i,
   // "This job posting has closed", "This vacancy has now closed", "Job Closed", but not "closed to contractors" (#760),
   // a live page's "Position Closed Date: 11/30" label or "closed-loop" (#832).
   // "This job post is closed" and "This job advert has now closed" too (#1279). "This job opening is closed" and
   // "This requisition is closed" (#1361).
   // Not a duty about other jobs: "every requisition is closed out", "each role is closed in Greenhouse", "the opportunity is
   // closed won" (#1493).
-  /(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)\b(job|posting|position|role|vacancy|opportunity|listing|advert|opening|requisition)( posting| post| ad| advert| opening)? (is |has )?(now )?closed\b(?! to\b|[- ]?date\b|-|\s+(?:out|won|lost)\b)/i,
+  /(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)\b(job|posting|position|role|vacancy|opportunity|listing|advert|advertisement|opening|requisition)( posting| post| ad| advert| advertisement| opening)? (is |has )?(now )?closed\b(?! to\b|[- ]?date\b|-|\s+(?:out|won|lost)\b)/i,
   // "This job is closed to new applicants", "This position is now closed to further applications": closed to everyone new,
   // not to one group as in "closed to contractors" above, and not from agencies or by email (#1754).
   /\b(job|posting|position|role|vacancy|opportunity|listing|advert|opening|requisition)( posting| post| ad| advert| opening)? (is |has )?(now )?(been )?closed to (all )?(new|further|additional|any more|more) (applicants|applications|candidates|submissions)\b(?!,? (from|via|by|through)\b)/i,
@@ -118,6 +120,9 @@ const CLOSED = [
   /\b(application|applications|submission) deadline (has|have) (now )?passed\b/i,
   // "The deadline to apply for this job has passed", "The deadline for this position has passed", "The application
   // deadline for this role has now passed" (#1714). The job or applying must follow "deadline".
+  // "The closing date for this vacancy has passed", as UK and public-sector boards say (#2157). It needs "has passed", so a
+  // live page's "Closing date: December 31, 2026" stays open.
+  /\bclosing date(?: for (?:applications|applying|submissions|(?:this|the) (?:job|role|position|posting|vacancy|opening|opportunity)))?\s+has (?:now |already )?passed\b/i,
   /\bdeadline (?:to apply|for (?:applications|applying|submissions|(?:this|the) (?:job|role|position|posting|vacancy|opening|opportunity)))\b[^.!?\n]{0,40}?\bhas (?:now |already )?passed\b/i,
   // "We're no longer hiring for this role", "We are no longer recruiting for this position" (#1458). The job must follow,
   // so "no longer hiring for our old office" or "we're no longer recruiting through agencies" stays open.
