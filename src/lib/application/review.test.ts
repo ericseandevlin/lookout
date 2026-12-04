@@ -16,7 +16,7 @@ vi.mock("@/lib/ai/runs", () => ({ assertBudget: async () => {} }));
 const completeJSON = vi.fn();
 vi.mock("@/lib/ai/llm", async (orig) => ({ ...(await orig<typeof import("@/lib/ai/llm")>()), completeJSON: (...a: unknown[]) => completeJSON(...a) }));
 
-const { analyzeItem, approveItem, draftFacts, editItem, getApplicationDetail, markSubmitted, ownApplication, reviseItem, sentRecord } = await import("./review");
+const { analyzeItem, approveItem, assertEditable, draftFacts, editItem, getApplicationDetail, markSubmitted, ownApplication, reviseItem, sentRecord } = await import("./review");
 
 let userId: string;
 let otherId: string;
@@ -417,5 +417,17 @@ describe("analyzeItem", () => {
     expect(analysis).toMatchObject({ versionId: ids[0].version, verdict: "Clear and specific.", overall: 80 });
     expect(completeJSON.mock.calls[0][0].user).toContain("Posting: Design Director at Acme");
     expect((await app(appId)).report.recruiter?.[ids[0].item]).toMatchObject({ versionId: ids[0].version, overall: 80 });
+  });
+});
+
+describe("assertEditable (#2136)", () => {
+  it("refuses once the application is sending, sent or canceled", () => {
+    for (const st of ["submitting", "submitted", "canceled"] as ApplicationStatus[]) expect(() => assertEditable(st)).toThrow(/already sent/);
+  });
+  it("refuses while Lookout is still drafting", () => {
+    for (const st of ["queued", "scanning", "drafting"] as ApplicationStatus[]) expect(() => assertEditable(st)).toThrow(/still drafting/);
+  });
+  it("passes every status the person can review", () => {
+    for (const st of ["needs_review", "manual", "approved", "failed"] as ApplicationStatus[]) expect(() => assertEditable(st)).not.toThrow();
   });
 });
