@@ -165,20 +165,24 @@ const norm = (s: string) => ` ${s.toLowerCase().replace(/\.(?![a-z0-9])/g, " ").
 export function hasKeyword(text: string, keyword: string) {
   const k = norm(keyword).trim();
   if (!k || !norm(text).includes(` ${k} `)) return false;
-  return k.length > 2 || shortWordIn(text.toLowerCase(), k);
+  return k.length > 2 || shortWordIn(text, k);
 }
 
 /**
  * A one- or two-character skill ("R", "Go", "C#") as its own word, not a piece of "R&D", "P&L", "go-to-market", "go-live" or
  * "C-suite", which would back a skill the person never named (#1087). "AI-driven" and "R/Python" still count.
  */
-function shortWordIn(text: string, k: string) {
-  for (let i = text.indexOf(k); i >= 0; i = text.indexOf(k, i + 1)) if (shortWordAt(text, i, k)) return true;
+function shortWordIn(original: string, k: string) {
+  const text = original.toLowerCase();
+  for (let i = text.indexOf(k); i >= 0; i = text.indexOf(k, i + 1)) if (shortWordAt(text, i, k, original)) return true;
   return false;
 }
 
-/** The short skill k (lowercase) at index i of the lowercase text is its own word, by the rule above. */
-export function shortWordAt(text: string, i: number, k: string) {
+/**
+ * The short skill k (lowercase) at index i of the lowercase text is its own word, by the rule above. original: the text
+ * before lowercasing, when the caller has it.
+ */
+export function shortWordAt(text: string, i: number, k: string, original?: string) {
   const before = text[i - 1] ?? " ";
   const after = text[i + k.length] ?? " ";
   if (/[a-z0-9&+#]/.test(before) || /[a-z0-9&+#]/.test(after)) return false;
@@ -186,6 +190,10 @@ export function shortWordAt(text: string, i: number, k: string) {
   // "go-to", "go-live", "go-ahead", "go-forward", "go-getter" and "no-go" are plain English, not the language (#1759).
   // "Go-based services" is still Go.
   if (k === "go" && (/^(?:-(?:to|live|ahead|forward|getter|between)|[-/]no-go)\b/.test(text.slice(i + k.length)) || /\bno-$/.test(text.slice(0, i)))) return false;
+  // The language is written "Go" or "GO". A lowercase "go" is English: "to go live", "on-the-go", "let go of" (#2134).
+  // So are "Go live" and "Go to market" spelled with a space.
+  if (k === "go" && original?.length === text.length && original.slice(i, i + 2) === "go") return false;
+  if (k === "go" && /^\s+(?:live|to[\s-]+market)\b/.test(text.slice(i + k.length))) return false;
   return true;
 }
 
