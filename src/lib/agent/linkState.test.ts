@@ -971,3 +971,32 @@ describe("classifyPage: inactive, deactivated, unlisted and filled wordings (#21
     expect(classifyPage(200, t).state).toBe("open");
   });
 });
+
+describe("classifyPage: no longer accepted, closing date passed, advertisement expired (#2157)", () => {
+  const page = (line: string) => `Senior Product Designer\nAcme\n${line}\nSee our other open roles`;
+
+  it.each([
+    "Applications are no longer accepted for this position.",
+    "Applications are no longer accepted.",
+    "Applications for this vacancy are no longer accepted.",
+    "The closing date for this vacancy has passed.",
+    "The closing date for this job has passed.",
+    "The closing date for applications has now passed.",
+    "The closing date has passed.",
+    "This job advertisement has expired.",
+    "This advertisement has expired.",
+    "This job advertisement has closed.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, page(t)).state).toBe("gone");
+  });
+
+  it.each([
+    "Applications are no longer accepted by email; apply on this page.",
+    "Closing date: December 31, 2026.",
+    "Closing date for applications: 31 January 2027.",
+    "Applications close when the closing date passes.",
+    "You will write job advertisements and track when each has expired or closed.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, page(t)).state).toBe("open");
+  });
+});
