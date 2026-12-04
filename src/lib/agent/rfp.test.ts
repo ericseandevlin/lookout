@@ -45,10 +45,12 @@ const notice = (id: string, over: Record<string, unknown> = {}) => ({
 let sam: (url: URL) => Response;
 let cityRecord: (url: URL) => Response;
 let laRamp: (url: URL) => Response;
+let delaware: (url: URL) => Response;
 const fetchMock = vi.fn(async (input: string | URL | Request) => {
   const url = new URL(String(input));
   if (url.hostname === "data.cityofnewyork.us") return cityRecord(url);
   if (url.hostname === "data.lacity.org") return laRamp(url);
+  if (url.hostname === "data.delaware.gov") return delaware(url);
   return sam(url);
 });
 /** One LA RAMP row, open and closing in two weeks (2pm in Los Angeles). */
@@ -92,6 +94,8 @@ beforeEach(async () => {
   sam = () => Response.json({ totalRecords: 2, opportunitiesData: [notice("n1"), notice("n2")] });
   cityRecord = () => Response.json([cityRow("c1")]);
   laRamp = () => Response.json([rampRow("r1")]);
+  delaware = () =>
+    Response.json([{ contractnumber: "AOA27-CFPA01-ACFR", contracttitle: "State of Delaware ACFR and Related Audits", opendate: `${ymd(-5)}T00:00:00.000`, deadlinedate: `${ymd(20)}T00:00:00.000`, agencycode: "AOA", unspsc: "8411;9315", bidurl: { url: "https://mmp.delaware.gov/Bids/Details/9406" } }]);
   await db.delete(schema.runs);
   await db.delete(schema.opportunities);
   await db.delete(schema.users);
@@ -226,6 +230,16 @@ describe("discoverRfp (#272)", () => {
     laRamp = () => new Response("down", { status: 503 });
     await expect(discoverRfp(searchId, userId, "manual")).rejects.toThrow("couldn't reach SAM.gov, NYC City Record or LA RAMP");
     err.mockRestore();
+  });
+
+  it("reads Delaware Bids when the geo answer names Delaware (#272)", async () => {
+    await db.update(schema.searches).set({ answers: { naics: "561920", geo: "Delaware and Maryland" } }).where(eq(schema.searches.id, searchId));
+    sam = () => Response.json({ opportunitiesData: [] });
+    expect(await discoverRfp(searchId, userId, "manual")).toMatchObject({ added: 1 });
+    const [de] = await board();
+    expect(de.opportunities).toMatchObject({ fingerprint: "de:AOA27-CFPA01-ACFR", company: "Delaware Auditor of Accounts", location: "Delaware", sourceUrl: "https://mmp.delaware.gov/Bids/Details/9406" });
+    expect(de.opportunities.attributes).toMatchObject({ due: ymd(20), source: "delaware-bids" });
+    expect(fetchMock.mock.calls.some((c) => new URL(String(c[0])).hostname === "data.lacity.org")).toBe(false);
   });
 
   it("doesn't read City Record when the geo answer is elsewhere", async () => {

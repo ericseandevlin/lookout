@@ -12,12 +12,13 @@ import { samConfigured } from "@/lib/sources";
 import { filterRfps, interleave, keepRfps, rfpFingerprint, rfpText, SAM_URL, samQueries, SamResponse, setAsideCodes, statesIn, type RfpItem } from "@/lib/samGov";
 import { CITY_RECORD_URL, CityRecordResponse, cityRecordQuery, toCityRecordItem, wantsCityRecord } from "@/lib/cityRecord";
 import { LA_RAMP_URL, LaRampResponse, laRampQuery, toLaRampItem, wantsLaRamp } from "@/lib/laRamp";
+import { DELAWARE_BIDS_URL, DelawareBidsResponse, delawareBidsQuery, toDelawareBidItem, wantsDelawareBids } from "@/lib/delawareBids";
 import { loadContext, makeReport, profileBlock, type Context } from "./discover";
 import { ensureSearchProfile } from "./searchProfile";
 
 /**
  * RFP discovery (#272): SAM.gov, plus city and state portals the geo answer points at (NYC City Record
- * for New York, LA RAMP for Los Angeles and California). All give structured notices, so there is no web search or page reading: fetch, filter, score in batches, save
+ * for New York, LA RAMP for Los Angeles and California, Delaware Bids for Delaware). All give structured notices, so there is no web search or page reading: fetch, filter, score in batches, save
  * to the search's board.
  */
 
@@ -38,6 +39,7 @@ async function fetchSam(params: URLSearchParams) {
 const PORTALS = [
   { name: "NYC City Record", state: "NY", wants: wantsCityRecord, url: () => `${CITY_RECORD_URL}?${cityRecordQuery()}`, parse: CityRecordResponse, toItem: toCityRecordItem },
   { name: "LA RAMP", state: "CA", wants: wantsLaRamp, url: () => `${LA_RAMP_URL}?${laRampQuery()}`, parse: LaRampResponse, toItem: toLaRampItem },
+  { name: "Delaware Bids", state: "DE", wants: wantsDelawareBids, url: () => `${DELAWARE_BIDS_URL}?${delawareBidsQuery()}`, parse: DelawareBidsResponse, toItem: toDelawareBidItem },
 ];
 type Portal = (typeof PORTALS)[number];
 
@@ -144,7 +146,7 @@ async function saveRfps(ctx: Context, scored: Awaited<ReturnType<typeof scoreRfp
   return t;
 }
 
-/** Notice IDs already on this search's board, so the same notice isn't scored twice. Portal IDs keep their own prefix ("nycr:", "ramp:"). */
+/** Notice IDs already on this search's board, so the same notice isn't scored twice. Portal IDs keep their own prefix ("nycr:", "ramp:", "de:"). */
 async function knownNotices(searchId: string) {
   const rows = await db
     .select({ fp: schema.opportunities.fingerprint })
