@@ -11,6 +11,12 @@ import { color, font } from "@/lib/tokens";
 
 type Prefs = { interests: string; reach: EventReach; miles: number; freq: EventFreq };
 
+/** The line under Events when the list is empty. After a search that found none it says so (walkthrough 12-03, #1662). */
+export function emptyEventsText(interests: string, searchedNone: boolean) {
+  if (!interests) return "Pick an interest above and your searches will look for events too.";
+  return searchedNone ? "No new events this time." : "Nothing yet. Events show up here after your next search, or press Search now.";
+}
+
 const muted: React.CSSProperties = { fontSize: font.base, color: color.t2 };
 const field: React.CSSProperties = { width: "100%", maxWidth: 520, height: 42, border: `1.5px solid ${color.border}`, background: "#fff", borderRadius: 10, padding: "0 13px", fontSize: font.base, color: color.ink };
 
@@ -22,6 +28,9 @@ export function Events() {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [searching, setSearching] = useState(false);
+  // A search that ended while this page was open: an empty list then means it found none.
+  const wasSearching = useRef(false);
+  const [searched, setSearched] = useState(false);
 
   const load = useCallback(
     () =>
@@ -31,6 +40,8 @@ export function Events() {
         setPrefs(r.prefs);
         setSuggestions(r.suggestions ?? []);
         setSearching(r.searching);
+        if (wasSearching.current && !r.searching) setSearched(true);
+        wasSearching.current = r.searching;
         return r;
       }),
     [],
@@ -48,6 +59,8 @@ export function Events() {
     setMsg(null);
     try {
       await api("/api/networking-events/search", { method: "POST" });
+      wasSearching.current = true;
+      setSearched(false);
       setSearching(true);
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : "Couldn't start the search", ok: false });
@@ -124,7 +137,7 @@ export function Events() {
 
       <Section>Events</Section>
       {events === null && !msg && <div role="status" style={muted}>Loading…</div>}
-      {events && !events.length && <div style={muted}>{prefs?.interests ? "Nothing yet. Events show up here after your next search, or press Search now." : "Pick an interest above and your searches will look for events too."}</div>}
+      {events && !events.length && <div style={muted}>{emptyEventsText(prefs?.interests ?? "", searched)}</div>}
       {events && (events.length > 0 || !!prefs?.interests) && (
         <EventsBoard events={events} searching={searching} canSearch={!!prefs?.interests} onSearch={searchNow} onPatch={patchEvents} onClear={clearEvents} />
       )}

@@ -196,3 +196,19 @@ describe("namesTopic", () => {
     expect(namesTopic("What did you build or change yourself, and what came of it?", "AI-assisted prototyping")).toBe(false);
   });
 });
+
+describe("a question back gets an answer to what was asked (walkthrough 12-04, #1662)", () => {
+  it("the prompt says to answer their question, and gives the reason only when they ask why", () => {
+    expect(INTERVIEW_SYSTEM).toContain("Answer their actual question; give the reason you asked only when they ask why.");
+    expect(INTERVIEW_SYSTEM).toContain("It varies");
+  });
+  it("the why speaks to the person, not about them", () => {
+    expect(INTERVIEW_SYSTEM).toContain('never "the role they want"');
+  });
+  it("the turn prompt passes the reason as an answer to why only", () => {
+    const q = "Do districts usually want instructional coaches to keep teaching part time, or is it full time coaching?";
+    expect(isQuestionBack(q)).toBe(true);
+    const p = interviewPrompt({ profile: "", resume: "", finds: [], facts: [], past: [], followUpsLeft: 1, askedBack: true, askedWhy: "Coaching roles center on adult learning", thread: [{ question: "Tell me about a PD you ran.", answer: q }] });
+    expect(p).toContain("answer what they asked in one short sentence (if they ask why, the reason Lookout asked: Coaching roles center on adult learning)");
+  });
+});
