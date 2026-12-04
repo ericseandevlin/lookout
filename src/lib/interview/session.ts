@@ -9,9 +9,9 @@ import { masterForDrafts } from "@/lib/application/masterCheck";
 import { kindOf } from "@/lib/kinds";
 import { getActiveSearch } from "@/lib/searches";
 import type { FactKind, TurnOutcome } from "@/lib/db/schema";
-import { closedTopics, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksWhatIsKnown, InterviewTurnOut, isYesNoQuestion, namesTopic, plainQuestion, shortWhy, STORY_ASK, STORY_FOLLOW_UP, type InterviewInput } from "./interviewer";
-import { backKeywords, declineKeywords, keywordQuestion, missingKeywords, termsOf } from "./keywords";
-import { factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey } from "./rules";
+import { closedTopics, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksWhatIsKnown, InterviewTurnOut, isYesNoQuestion, nameFinds, namesTopic, plainQuestion, trueFindCount, shortWhy, STORY_ASK, STORY_FOLLOW_UP, type InterviewInput } from "./interviewer";
+import { backKeywords, declineKeywords, keywordQuestion, keywordsBacked, missingKeywords, termsOf } from "./keywords";
+import { STOP_NOTE, asksToStop, factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey, withPlace } from "./rules";
 import { isAnswered, readSetupAnswer, setupFact, setupQuestionText, SETUP_WHY } from "./setup";
 
 /**
@@ -29,6 +29,7 @@ export const MAX_FOLLOW_UPS = 2;
 export const TOP_FINDS = 5;
 
 export const DONE_NOTE = "That's every gap Lookout sees for now. It asks again when new finds come in.";
+export { STOP_NOTE } from "./rules";
 
 /** A sitting ends after this long with no answer; the next visit starts a new one. */
 export const SITTING_GAP_MS = 2 * 60 * 60_000;
@@ -154,6 +155,8 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
   const covered = new Set(ctx.past.filter((p) => p.outcome === "answered").map((p) => topicKey(p.topic)));
   // Keywords already asked about, skipped or answered, aren't asked first again.
   const priority = focus.filter((t) => ![...closed, ...covered].some((k) => k.includes(topicKey(t))));
+  // The keyword this answer was asked about is covered by now, so it isn't in priority; the model still has to see it to back it (#1662).
+  const answering = answered ? focus.filter((t) => termsOf(answered.root.topic, [t]).length) : [];
   // The question they asked back about, and why Lookout asked it.
   const askedWhy = askedBack ? shortWhy(answered.turn.why || answered.root.why) : "";
   const ask = (refused?: string, refusedWhy?: string) =>
@@ -161,7 +164,7 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
       name: "interview-turn",
       schema: InterviewTurnOut,
       system: INTERVIEW_SYSTEM,
-      user: interviewPrompt({ ...ctx, thread: answered?.thread, followUpsLeft, askedBack, askedWhy, refused, refusedWhy, priority }),
+      user: interviewPrompt({ ...ctx, thread: answered?.thread, followUpsLeft, askedBack, askedWhy, refused, refusedWhy, priority, answering }),
       maxTokens: 2000,
       usage,
     });
@@ -175,15 +178,20 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
     // A follow-up shows the model the earlier answers too; a fact it says again is not saved twice.
     const seen = new Set((await db.select({ text: schema.profileFacts.text }).from(schema.profileFacts).where(eq(schema.profileFacts.userId, userId))).map((f) => factKey(f.text)));
     const shareable: string[] = [];
-    for (const f of out.facts) {
+    for (const f of withPlace(out.facts)) {
       const key = factKey(f.text);
       if (!key || seen.has(key)) continue;
       seen.add(key);
       if (await addFact(userId, { text: f.text.trim(), kind: f.kind, source: "interview", quote: answered.turn.answer ?? "", turnId: answered.turn.id, flags: f })) shareable.push(f.text.trim());
     }
     // A keyword is backed when a fact the person may use in writing shows they did it; a private one stays background.
-    const backed = focus.filter((t) => (out.backs ?? []).some((b) => topicKey(b) === topicKey(t)));
+    const backed = keywordsBacked(focus, out.backs ?? [], answered.root.topic, [answered.turn.answer ?? "", ...shareable].join(" "));
     await backKeywords(userId, backed, shareable);
+    // They asked to stop: no next question, and no "every gap" note that isn't true (#1662).
+    if (asksToStop(answered.turn.answer)) {
+      await db.update(schema.interviewTurns).set({ costUsd: addUsd(usage) ?? answered.turn.costUsd }).where(eq(schema.interviewTurns.id, answered.turn.id));
+      return { note: STOP_NOTE };
+    }
   }
   const rootKey = answered ? topicKey(answered.root.topic) : "";
   const UNNAMED = "the question must name its topic, so it makes sense read on its own";
@@ -236,7 +244,7 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
     // After a question back, the line that answers it stays in front of the question.
     question: (askedBack ? n.question.trim() : plainQuestion(n.question)).slice(0, 600),
     // With no finds yet, a reason that cites finds is made up; no reason beats a wrong one (#1531).
-    why: (!ctx.finds.length && /\bfinds?\b/i.test(n.why) ? "" : shortWhy(n.why)).slice(0, 300),
+    why: (!ctx.finds.length && /\bfinds?\b/i.test(n.why) ? "" : nameFinds(trueFindCount(shortWhy(n.why), ctx.finds.length), ctx.finds)).slice(0, 300),
     parentId: follow ? answered.root.id : null,
     ...(!answered && { costUsd: addUsd(usage) }),
   });

@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -157,6 +157,19 @@ describe("DELETE /api/account (#467)", () => {
     expect(destroySession).toHaveBeenCalledOnce();
     expect(await rowsOf(alice)).toEqual({});
     expect(await rowsOf(bob)).toEqual(bobBefore);
+  });
+
+  it("keeps the account when its files can't be removed, so the person can try again (#2140)", async () => {
+    const uploads = path.join(dir, "uploads");
+    await chmod(uploads, 0o555);
+    try {
+      const before = await rowsOf(alice);
+      expect((await del({ confirm: "DELETE" })).status).toBe(500);
+      expect(await rowsOf(alice)).toEqual(before);
+      expect(destroySession).not.toHaveBeenCalled();
+    } finally {
+      await chmod(uploads, 0o755);
+    }
   });
 
   it("removes the person's uploads and keeps everyone else's", async () => {

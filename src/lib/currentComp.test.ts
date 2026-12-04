@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareComp, compareText, parseCurrentComp } from "./currentComp";
+import { compareComp, compareText, parseCurrentComp, showCurrentComp } from "./currentComp";
 
 // Synthetic numbers only (#109 privacy note): none of these are anyone's real pay.
 describe("parseCurrentComp", () => {
@@ -53,5 +53,13 @@ describe("compareComp", () => {
 
   it("does not round a small gap to a misleading 0%", () => {
     expect(compareText(compareComp([100200, 120000], "USD", 100000))).toBe("Starts just above your current pay");
+  });
+});
+
+describe("the saved amount in the box (#1662)", () => {
+  it("reads like the pay floor, with a dollar sign, and parses back to the same number", () => {
+    expect(showCurrentComp(118000)).toBe("$118,000");
+    expect(parseCurrentComp(showCurrentComp(118000))).toBe(118000);
+    expect(showCurrentComp(null)).toBe("");
   });
 });

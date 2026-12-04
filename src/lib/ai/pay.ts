@@ -9,7 +9,13 @@ export type Pay = { min: number; max: number; currency: string; source: string }
 
 const HOURS_PER_YEAR = 2080;
 const DAYS_PER_YEAR = 260;
-const plausible = (n: number) => n >= 20_000 && n <= 2_000_000;
+// Rough units per US dollar, only to judge whether a number is a year's pay: "¥8,000,000" or "₹25,00,000" is a normal
+// salary, and "SEK 50 000" is a month's (#1709). Nothing is converted; the find keeps its own currency.
+const SCALE: Record<string, number> = { JPY: 150, INR: 85, SEK: 10, NOK: 10, DKK: 7, PLN: 4, BRL: 5 };
+const plausible = (n: number, currency = "USD") => {
+  const v = n / (SCALE[currency] ?? 1);
+  return v >= 20_000 && v <= 2_000_000;
+};
 
 /** "$224,000", "224000", "$224K", "224.5k" -> 224000 */
 export function money(s: string): number | null {
@@ -22,16 +28,20 @@ function annual(min: number, max: number, unit: string, currency: string, source
   // A day rate is 260 working days, the same as the pay floor reads it (#982, #1187).
   const k = /hour/i.test(unit) ? HOURS_PER_YEAR : /day/i.test(unit) ? DAYS_PER_YEAR : /semimonth/i.test(unit) ? 24 : /month/i.test(unit) ? 12 : /biweek/i.test(unit) ? 26 : /week/i.test(unit) ? 52 : 1;
   const lo = Math.round(Math.min(min, max) * k), hi = Math.round(Math.max(min, max) * k);
-  return plausible(lo) && plausible(hi) && hi <= lo * 4 ? { min: lo, max: hi, currency, source } : null;
+  return plausible(lo, currency) && plausible(hi, currency) && hi <= lo * 4 ? { min: lo, max: hi, currency, source } : null;
 }
 
 /**
  * A structured-data currency as a 3-letter code (#1130). Pages write "usd", "US$" or "$"; a lowercase "usd" read as a
  * foreign currency skipped the pay floor. Anything that isn't a code reads as USD, so page text never reaches the find.
+ * The country-prefixed dollars the text reader knows, "CA$", "C$", "A$", "NZ$", are their own currency (#2046).
  */
 export function currencyCode(x: unknown): string {
   const s = typeof x === "string" ? x.trim().toUpperCase() : "";
-  const sym: Record<string, string> = { $: "USD", US$: "USD", "€": "EUR", "£": "GBP" };
+  const sym: Record<string, string> = {
+    $: "USD", US$: "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", R$: "BRL",
+    CA$: "CAD", C$: "CAD", A$: "AUD", AU$: "AUD", NZ$: "NZD", S$: "SGD", SG$: "SGD", HK$: "HKD", MX$: "MXN", NT$: "TWD",
+  };
   return sym[s] ?? (/^[A-Z]{3}$/.test(s) ? s : "USD");
 }
 
@@ -98,7 +108,8 @@ const CODE = String.raw`(?:\s?(${CODES})\b)?`;
 const CODE_LEAD = String.raw`\b(${CODES})\s?(?=\d)`;
 // The second end may carry the same symbol as the first: "£60,000 - £70,000" (#1186). The 40-character tail is read in a
 // lookahead, so a bonus range the reader throws out doesn't swallow the salary right after it (#1205).
-const range = (start: string, sep: string, lead = String.raw`${PRE}\$`, end = "") =>
+// "R$" is the Brazilian real, not a dollar (#1709).
+const range = (start: string, sep: string, lead = String.raw`${PRE}(?<!\bR)\$`, end = "") =>
   new RegExp(String.raw`${start}${lead}\s?(${AMT})(${FIRST_UNIT})?${CODE}\s*${sep}\s*${PRE}[$£€]?\s?(${AMT})${end}(?=([^\n]{0,40}))`, "gi");
 // A pound or euro sign leads a range the way "$" does: "£60,000 - £70,000", "€50k - €60k" (#1186). Before, only Greenhouse
 // and structured data read them, so a UK posting's pay reached the find as dollars and the USD floor cut it.
@@ -129,14 +140,42 @@ const EU_RANGES = [
 ];
 const EU_NUMBER = new RegExp(`^${EU_AMT}$`);
 /** "60.000" or "60 000,50" -> 60000 / 60000.5; anything else as money() reads it. */
-const amountOf = (s: string) => (EU_NUMBER.test(s) ? Number(s.replace(/[.\u00a0\u202f ]/g, "").replace(",", ".")) : money(s));
-const PREFIX: Record<string, string> = { us: "USD", ca: "CAD", c: "CAD", a: "AUD", s: "SGD", sg: "SGD", nz: "NZD", hk: "HKD", au: "AUD", mx: "MXN", nt: "TWD", "£": "GBP", "€": "EUR", eur: "EUR", gbp: "GBP", chf: "CHF", usd: "USD", cad: "CAD", aud: "AUD", sgd: "SGD", nzd: "NZD", hkd: "HKD", mxn: "MXN", twd: "TWD" };
+// Swiss "120'000" and Indian lakh grouping "25,00,000" (#1709).
+const APOS_AMT = String.raw`\d{1,3}(?:['’]\d{3})+(?:\.\d{1,2})?`;
+const LAKH_AMT = String.raw`\d{1,2}(?:,\d{2})+,\d{3}`;
+const GROUPED = new RegExp(`^(?:${APOS_AMT}|${LAKH_AMT})$`);
+const amountOf = (s: string) =>
+  EU_NUMBER.test(s) ? Number(s.replace(/[.\u00a0\u202f ]/g, "").replace(",", ".")) : GROUPED.test(s) ? Number(s.replace(/['’,]/g, "")) : money(s);
+// Pay in other currencies, with the same match groups as RANGES (#1709): a sign before ("¥8,000,000 - ¥12,000,000",
+// "₹25,00,000 - ₹40,00,000", "R$ 15.000 - R$ 20.000"), a code before ("JPY 8,000,000 - 12,000,000", "SEK 50 000 - 60 000",
+// "CHF 120'000 - 140'000"), or a sign or code after ("70-90k € brutto", "18 000 - 24 000 PLN").
+const F_AMT = `${LAKH_AMT}|${APOS_AMT}|${EU_AMT}|${AMT}`;
+const F_CODES = "JPY|INR|PLN|SEK|NOK|DKK|BRL|CHF|EUR|GBP";
+const F_SEP = "(?:-|–|—|to|bis|a|até)";
+const F_TAIL = String.raw`(?=([^\n]{0,40}))`;
+const FOREIGN_RANGES = [
+  new RegExp(String.raw`(R\$|[¥₹])\s?(${F_AMT})(${FIRST_UNIT})?()\s*${F_SEP}\s*(R\$|[¥₹])?\s?(${F_AMT})${F_TAIL}`, "gi"),
+  new RegExp(String.raw`\b(${F_CODES})\s?(${F_AMT})(${FIRST_UNIT})?()\s*${F_SEP}\s*()(${F_AMT})${F_TAIL}`, "gi"),
+  new RegExp(String.raw`()(?<![\d.,'’$€£¥₹])(${F_AMT})(${FIRST_UNIT})?()\s*${F_SEP}\s*()(${F_AMT})(?=\s?(?:[€£¥₹]|(?:${F_CODES})\b))${F_TAIL}`, "gi"),
+];
+// Dollar pay with a space or a dot between thousands, with the same match groups as RANGES (#1919): Quebec's
+// "90 000 $ à 110 000 $", "CAD 150 000 - 170 000", "150 000 – 170 000 CAD", and "$150.000 - $180.000" as Latin American
+// postings write it. A "$" alone stays US dollars, as "$90,000" does. At least one thousands group, so a year never reads.
+const D_SEP = "(?:-|–|—|to|à|a)";
+const NO_SIGN_BEFORE = String.raw`(?<![\d.,'’$€£¥₹])`;
+const DOLLAR_GROUPED_RANGES = [
+  new RegExp(String.raw`${PRE}(?<!\bR)\$\s?(${EU_AMT})(${FIRST_UNIT})?(?:\s?(${DOLLARS})\b)?\s*${D_SEP}\s*${PRE}\$?\s?(${EU_AMT})${F_TAIL}`, "gi"),
+  new RegExp(String.raw`\b(${DOLLARS})\s?\$?(${EU_AMT})(${FIRST_UNIT})?()\s*${D_SEP}\s*()\$?\s?(${EU_AMT})${F_TAIL}`, "gi"),
+  new RegExp(String.raw`()${NO_SIGN_BEFORE}(${EU_AMT})\s?\$(${FIRST_UNIT})?(?:\s?(${DOLLARS})\b)?\s*${D_SEP}\s*()(${EU_AMT})\s?\$${F_TAIL}`, "gi"),
+  new RegExp(String.raw`()${NO_SIGN_BEFORE}(${EU_AMT})(${FIRST_UNIT})?()\s*${D_SEP}\s*()(${EU_AMT})(?=\s?(?:${DOLLARS})\b)${F_TAIL}`, "gi"),
+];
+const PREFIX: Record<string, string> = { us: "USD", ca: "CAD", c: "CAD", a: "AUD", s: "SGD", sg: "SGD", nz: "NZD", hk: "HKD", au: "AUD", mx: "MXN", nt: "TWD", "£": "GBP", "€": "EUR", "¥": "JPY", "₹": "INR", r$: "BRL", jpy: "JPY", inr: "INR", pln: "PLN", sek: "SEK", nok: "NOK", dkk: "DKK", brl: "BRL", eur: "EUR", gbp: "GBP", chf: "CHF", usd: "USD", cad: "CAD", aud: "AUD", sgd: "SGD", nzd: "NZD", hkd: "HKD", mxn: "MXN", twd: "TWD" };
 
 // What the range is per, from the words after it. The unit named first wins, so "per year, paid monthly" stays yearly (#484)
 // and "per hour, plus an annual bonus" stays hourly (#646).
 const UNITS: [string, RegExp][] = [
   // "per hr", "an hr", "per mo", "per wk" and "per yr" read like the full words (#752).
-  ["YEAR", /\/\s?y(?:ea)?r\b|\b(?:per|a|an|each) year\b|\bper (?:yr|annum)\b|\bannual(?:ly)?\b|\byearly\b/i],
+  ["YEAR", /\/\s?y(?:ea)?r\b|\b(?:per|a|an|each) year\b|\bper (?:yr|annum)\b|\bannual(?:ly)?\b|\byearly\b|\bpro jahr\b|\bjährlich\b/i],
   ["HOUR", /\/\s?h(?:ou)?r\b|\/\s?h\b|\b(?:per|a|an|each) hour\b|\b(?:per|an) hr\b|\bhourly\b/i],
   // "$600 - $800 per day", "a day rate of" after the numbers (#1187).
   ["DAY", /\/\s?day\b|\b(?:per|a|an|each) day\b|\bdaily\b|\bday rate\b/i],
@@ -145,7 +184,7 @@ const UNITS: [string, RegExp][] = [
   ["WEEK", /\/\s?w(?:ee)?k\b|\b(?:per|a|each) week\b|\bper wk\b|\bweekly\b/i],
   // "semi-monthly" is named before "monthly" inside it, so it wins the same way: 24 pay periods (#714).
   ["SEMIMONTH", /\bsemi-?monthly\b|\btwice (?:a|per|each) month\b/i],
-  ["MONTH", /\/\s?mo(?:nth)?\b|\b(?:per|a|each) month\b|\bper mo\b|\bmonthly\b/i],
+  ["MONTH", /\/\s?mo(?:nth)?\b|\b(?:per|a|each) month\b|\bper mo\b|\bmonthly\b|\bpro monat\b|\bmonatlich\b|\bpor m[eê]s\b|\bpar mois\b/i],
 ];
 // "Paid bi-weekly" or "benefits paid monthly" says how often a paycheck comes, not what the range is per (#716).
 const SCHEDULE = /\bpaid\s+(?:on\s+an?\s+)?(?:bi-?weekly|weekly|semi-?monthly|monthly|every (?:two|2) weeks|twice (?:a|per|each) month)\b/gi;
@@ -154,7 +193,7 @@ const WORKLOAD = /\b(?:\d+(?:\.\d+)?|one|two|three|four|five)(?:\s?(?:-|to)\s?\d
 // Only spaces, a currency code, "/" or "-" between the numbers and the unit: "/mo", " USD per month". After a comma or
 // "(" the word starts something else: "$95,000 - $115,000, monthly bonus eligible", "(daily standups)" (#1373). A "+"
 // or "&" joins something else to the pay.
-const RIGHT_AFTER = /^[\s\/-]*(?:(?:usd|cad|aud|eur|gbp|sgd|nzd|hkd|chf|jpy|inr|mxn)\b[\s\/-]*)?$/i;
+const RIGHT_AFTER = /^[\s\/-]*(?:(?:usd|cad|aud|eur|gbp|sgd|nzd|hkd|chf|jpy|inr|mxn|pln|sek|nok|dkk|brl)\b[\s\/-]*)?$/i;
 
 /**
  * A range that already looks like a year's pay takes another unit only when it comes right after the numbers. Further
@@ -180,6 +219,11 @@ function label(text: string, at: number) {
   return (own.trim() ? own : (lines.pop() ?? "")).slice(-60);
 }
 
+// Equity as fairness, not stock: "We are committed to pay equity: the range for this role is $150,000 - $180,000" is the
+// salary (#2054). "Diversity, equity and inclusion" too. Stock equity ("plus equity", "equity of") still names an extra.
+const FAIRNESS = /\b(?:pay|salary|wage|compensation|gender|racial|internal|diversity,?)\s+equity\b|\bequity,?\s+(?:and\s+)?(?:inclusion|transparency|fairness|belonging)\b|\bequitable\b/gi;
+const fair = (words: string) => words.replace(FAIRNESS, " ");
+
 // A range named as something other than base pay: "Annual bonus target $30,000 - $45,000", "Relocation of $20,000 -
 // $30,000", or "$25,000 - $50,000 signing bonus". Above $20k these pass as a year's pay and came first on the page (#1238).
 const EXTRA = /\b(?:bonus(?:es)?|sign(?:ing|-on)|relocation|equity|stock|rsus?|stipends?|allowances?)\b/i;
@@ -192,16 +236,35 @@ const EXTRA_AFTER = /^\s*(?:(?:usd|eur|gbp|cad)\b\s*)?(?:(?:annual|yearly|target
  * Salary " names the salary, and "In addition to equity, the annual range is " names the range, not the equity (#1247).
  */
 const namesExtra = (before: string, tail: string) => {
-  const words = before.split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "";
+  const words = fair(before.split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "");
   if (BASE.test(words)) return false;
   return EXTRA.test(words) || EXTRA_AFTER.test(tail);
 };
 
-function fromText(text: string): Pay | null {
+// A range named as total pay: "Total compensation $300k-$400k (base $200k-$250k)", "Total rewards: ...", "OTE: ...", or
+// "$300k - $400k total compensation". It gives way to a base range on the same page; with none, it still counts (#2030).
+const TOTAL = /\b(?:total\s+(?:annual\s+|target\s+|cash\s+)?(?:compensation|comp|rewards?|cash|pay|package|earnings|remuneration)|on[- ]target\s+earnings|OTE)\b/i;
+const TOTAL_AFTER = /^\s*(?:(?:usd|eur|gbp|cad)\b\s*)?(?:in\s+)?(?:total\s+(?:annual\s+|target\s+|cash\s+)?(?:compensation|comp|rewards?|cash|pay|package|earnings|remuneration)|on[- ]target\s+earnings|OTE)\b/i;
+const namesTotal = (before: string, tail: string) => {
+  const words = before.split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "";
+  if (BASE.test(words)) return false;
+  return TOTAL.test(words) || TOTAL_AFTER.test(tail);
+};
+
+// A job site's own guess is not the employer's pay: "Estimated salary: $95k - $140k", or "$95k - $140k" with
+// "(site) estimate, not employer-provided" on the next line (#1662).
+const ESTIMATE_LABEL = /\b(?:estimated\s+(?:base\s+)?(?:salary|pay|compensation|range)|(?:salary|pay)\s+estimate)\b/i;
+const ESTIMATE_NOTE = /\bnot\s+(?:employer|company)[- ]provided\b|\bestimate\b[^\n]{0,40}\bnot\b[^\n]{0,10}\b(?:from|by)\s+the\s+employer\b/i;
+const estimated = (text: string, at: number, end: number) =>
+  ESTIMATE_LABEL.test(label(text, at)) || ESTIMATE_NOTE.test(text.slice(end, end + 160).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 1).join(" "));
+
+function fromText(text: string): { pay: Pay; total: boolean } | null {
+  // Total pay gives way to a base range later on the page (#2030).
+  let total: Pay | null = null;
   // In page order, so the first range on the page still wins.
-  for (const m of [...RANGES, ...EU_RANGES].flatMap((re) => [...text.matchAll(re)]).sort((x, y) => x.index - y.index)) {
+  for (const m of [...RANGES, ...EU_RANGES, ...FOREIGN_RANGES, ...DOLLAR_GROUPED_RANGES].flatMap((re) => [...text.matchAll(re)]).sort((x, y) => x.index - y.index)) {
     const [, pre1, first, firstUnit, code, pre2, second, rest = ""] = m;
-    if (namesExtra(label(text, m.index), rest)) continue;
+    if (namesExtra(label(text, m.index), rest) || estimated(text, m.index, m.index + m[0].length)) continue;
     // The unit is read only up to the next dollar amount: "$150,000 - $200,000 ($72-$96/hr)" stays yearly (#746).
     const tail = rest.split("$")[0];
     let a = amountOf(first);
@@ -214,19 +277,63 @@ function fromText(text: string): Pay | null {
     // The currency is read only up to the next number, so a Canada range after a US one doesn't make it CAD (#811).
     const own = tail.split(/\d/)[0];
     // Any common code there counts, so "SGD" or "NZD" after a range isn't read as US dollars (#883).
-    const code3 = own.match(/\b(CAD|AUD|EUR|GBP|SGD|NZD|HKD|CHF|MXN|TWD|INR|JPY|CNY|USD)\b|€|£/)?.[0];
+    const code3 = own.match(/\b(CAD|AUD|EUR|GBP|SGD|NZD|HKD|CHF|MXN|TWD|INR|JPY|CNY|PLN|SEK|NOK|DKK|BRL|USD)\b|€|£|¥|₹/)?.[0];
     // After a "$" lead another currency counts only as a code right after the numbers ("$60,000 - $70,000 EUR"). Further
     // on, or as a sign, it is another office's pay: "$150,000 - $180,000 (£110,000 - £130,000 in London)" (#1204).
     const adjacent = !!code3 && code3.length === 3 && /^[\s,.;:()[\]\/-]*$/.test(own.slice(0, own.indexOf(code3)));
     const dollarLead = /^\D*\$/.test(m[0]) && !!code3 && !adjacent && !new RegExp(`^(?:${DOLLARS})$`).test(code3);
-    const currency = named ?? (dollarLead ? "USD" : code3 === "€" ? "EUR" : code3 === "£" ? "GBP" : (code3 ?? "USD"));
+    const currency = named ?? (dollarLead ? "USD" : (code3 && code3.length === 1 ? PREFIX[code3] : (code3 ?? "USD")));
     // A range that is already a year's pay stays yearly when only a pay schedule follows it; "$4,000 - $5,000 paid
     // twice a month" still reads by the schedule (#716).
-    const yearly = plausible(a) && plausible(b);
+    const yearly = plausible(a, currency) && plausible(b, currency);
     const p =
       annual(a, b, payUnit(said.replace(SCHEDULE, " "), yearly), currency, "text") ??
       annual(a, b, payUnit(said, yearly), currency, "text") ??
       (yearly ? null : annual(a, b, payUnit(label(text, m.index).replace(SCHEDULE, " ")), currency, "text"));
+    if (!p) continue;
+    if (!namesTotal(label(text, m.index), rest)) return { pay: p, total: false };
+    total ??= p;
+  }
+  return total && { pay: total, total: true };
+}
+
+// One amount, for a page that gives no range: "Salary: $150,000", "Base pay up to $180,000", "$45/hour" (#1725). A "$" or
+// pound or euro sign leads it, as for a range.
+const SINGLE = new RegExp(String.raw`(?:${PRE}(?<!\bR)\$|([£€]))\s?(${AMT})(?=([^\n]{0,40}))`, "gi");
+// The clause must name base pay itself, so "$5M raised" or "a $2,000 learning budget" never reads as a salary.
+const PAY_NAME = /\b(?:base|salary|salaries|pay|compensation|wages?|(?:hourly|day|daily|pay) rate|rate of pay)\b/i;
+// Money that isn't a salary even when the clause says pay: "pay up to $5,000 of tuition", "401(k) match up to $6,000".
+const NOT_SALARY = /\b(?:bonus(?:es)?|sign(?:ing|-on)|relocation|equity|stock|rsus?|stipends?|allowances?|budget|reimburse\w*|tuition|match(?:ing)?|401\s?\(?k\)?|referral|funding|raised|revenue|per diem|commission)\b/i;
+// The end of a range the reader turned down ("$10 - $12" is not a year's pay) is not one amount of its own.
+// "up to $180,000" is one amount; "$150,000 to $180,000" is a range.
+const IN_RANGE_BEFORE = /\d[kK]?\s*(?:-|–|—|to|and)\s*\D{0,4}$/i;
+// Extras added on after the amount ("$140,000 plus bonus", "$155,000, plus equity") don't make it extra pay.
+const ADD_ON = /\b(?:plus|and|with)\b|\+|,|\(/i;
+const IN_RANGE_AFTER = /^\s*(?:-|–|—|to\b|and\b)\s*\D{0,4}\d/i;
+
+function single(text: string): Pay | null {
+  for (const m of text.matchAll(SINGLE)) {
+    const [, pre, sign, first, rest = ""] = m;
+    const before = text.slice(Math.max(0, m.index - 16), m.index);
+    if (IN_RANGE_BEFORE.test(before) || IN_RANGE_AFTER.test(rest) || estimated(text, m.index, m.index + m[0].length)) continue;
+    // The words of its own clause, as for a range: since the last number, sentence end or comma.
+    const words = label(text, m.index).split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "";
+    // The unit and what the money is for are read only up to the next amount or sentence end.
+    const tail = rest.split(/\$|[.!?;](?:\s|$)/)[0];
+    // What the amount is for, right after it, before any extras added on: "$10,000 signing bonus", "$5,000 of tuition".
+    const own = tail.split(ADD_ON)[0];
+    // Pay may be named before the amount or right after it: "Starting at $130,000 per year (base salary)".
+    if (!(PAY_NAME.test(words) || PAY_NAME.test(tail)) || NOT_SALARY.test(fair(words)) || NOT_SALARY.test(own)) continue;
+    const n = amountOf(first);
+    if (!n) continue;
+    const named = PREFIX[(pre ?? sign ?? "").trim().toLowerCase()];
+    const code3 = tail.split(/\d/)[0].match(/\b(CAD|AUD|EUR|GBP|SGD|NZD|HKD|CHF|MXN|TWD|INR|JPY|CNY|USD)\b/)?.[0];
+    const currency = named ?? (code3 && /^\s*$/.test(tail.slice(0, tail.indexOf(code3))) ? code3 : "USD");
+    // The unit right after the amount first ("$45/hour"), then the label before it ("Hourly rate: $45"), as for a range.
+    // A bare "$45" with neither is no year's pay and stays out.
+    const p =
+      annual(n, n, payUnit(tail.replace(SCHEDULE, " "), plausible(n, currency)), currency, "text") ??
+      (plausible(n, currency) ? null : annual(n, n, payUnit(words.replace(SCHEDULE, " ")), currency, "text"));
     if (p) return p;
   }
   return null;
@@ -239,7 +346,26 @@ const htmlText = (html: string) =>
 
 /** Pay from a fetched page's HTML; `text` is the page's readable text if you already have it. */
 export function findPay(html: string, text?: string): Pay | null {
-  return fromJsonLd(html) ?? fromGreenhouse(html) ?? fromText(text ?? htmlText(html));
+  const t = text ?? htmlText(html);
+  const ranged = fromText(t);
+  // A range of total pay only: one base amount ("Base salary: $200,000") is still the better read (#2030).
+  return fromJsonLd(html) ?? fromGreenhouse(html) ?? (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null));
 }
 
-export const payLine = (p: Pay) => `PAY ON PAGE (${p.source}): ${p.currency} ${p.min.toLocaleString("en-US")} to ${p.max.toLocaleString("en-US")} a year`;
+// Pay written in a currency the reader above doesn't parse: "70-90k € brutto", "¥8,000,000", "₹25,00,000", "SEK 50 000"
+// (#1709). Only next to a number, and only when the page shows no dollar pay, which the reader handles.
+const NOT_DOLLAR = "EUR|GBP|CHF|JPY|INR|PLN|SEK|NOK|DKK|BRL|ZAR|CNY|RMB|KRW|CZK|HUF|ILS|AED";
+const FOREIGN = new RegExp(
+  String.raw`(?:[€£¥₹₩]|\bR\$)\s?\d|\d\s?[kK]?\s?[€£¥₹₩]|\b(?:${NOT_DOLLAR})\s?\d|\d\s?[kK]?\s?(?:${NOT_DOLLAR})\b`,
+);
+const DOLLAR_PAY = /(?<!\bR)\$\s?\d|\bUSD\b/;
+
+/**
+ * True when the page's pay is in another currency and the reader found none: the model was asked for US dollars and
+ * copies the posted numbers as they are, so they must not be saved as dollars or held against the USD floor (#1709).
+ */
+export const foreignPayOnly = (text: string) => FOREIGN.test(text) && !DOLLAR_PAY.test(text);
+
+// One amount reads as itself, not "150,000 to 150,000" (#1725).
+export const payLine = (p: Pay) =>
+  `PAY ON PAGE (${p.source}): ${p.currency} ${p.min.toLocaleString("en-US")}${p.max === p.min ? "" : ` to ${p.max.toLocaleString("en-US")}`} a year`;

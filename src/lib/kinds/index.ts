@@ -110,7 +110,7 @@ export const job: KindConfig = {
           { label: "Grew revenue", text: "Grew revenue {n:40}%[ in {n:2} years][ by {t:rebuilding the sales team}]" },
           { label: "Cut costs", text: "Cut costs by ${s:200k} a year[ by {t:renegotiating vendor contracts}]" },
           { label: "Launched something", text: "Launched {s:a new booking app}[, which reached {s:10,000 users}]" },
-          { label: "Built a team", text: "Built and led a team of {n:8}[ that {t:shipped the new design system}]" },
+          { label: "Built a team", text: "Built and led a team of {n:8}[ that {t:cut turnover in half}]" },
           { label: "Turned it around", text: "Took {s:the business} from {s:a loss} to {s:a profit}[ by {t:cutting what didn't sell}]" },
           { label: "Landed a big client", text: "Won {s:a national client}[, a ${s:2M} account,][ by {t:pitching a custom package}]" },
         ],
@@ -257,15 +257,20 @@ export const rfp: KindConfig = {
 
 export const kinds: Record<string, KindConfig> = { job, rfp };
 
+/** An answer needs a letter or a number: "?????" or "..." isn't one (#1662). */
+const saysSomething = (v: unknown) => /[\p{L}\p{N}]/u.test(str(v));
+
 /** Count answered questions the same way the prototype does: a question counts once any of its fields is set. */
 export function answeredCount(cfg: KindConfig, a: Record<string, string | string[]>) {
   return cfg.questions.filter((q) => {
-    if (q.kind === "text") return !!str(a[q.key]);
-    if (q.kind === "comp") return !!(str(a[q.floorKey]) || str(a[q.targetKey]));
-    return arr(a[q.modesKey]).length > 0 || !!str(a[q.areaKey]);
+    if (q.kind === "text") return saysSomething(a[q.key]);
+    if (q.kind === "comp") return [a[q.floorKey], a[q.targetKey]].some(readablePay);
+    return arr(a[q.modesKey]).length > 0 || saysSomething(a[q.areaKey]);
   }).length;
 }
 
+const OTHER_CURRENCY =
+  /[₩₪₺₦₱₽₫฿]|zł|\b(?:chf|cad|aud|nzd|sgd|hkd|sek|nok|dkk|isk|pln|czk|huf|ron|bgn|try|mxn|brl|ars|clp|cop|pen|zar|aed|sar|qar|ils|cny|rmb|krw|twd|myr|thb|idr|php|vnd|ngn|kes|egp|pkr|kr|francs?|kronor|kroner|kronur|krona|krone|yuan|reais|pesos?|rand|dirhams?|shekels?|zloty)\b|(?<![a-z0-9])(?!us\$)[a-z]{1,3}\$/;
 const SCALE: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
 // A pay rate per hour, week or month right after the number (or after the top of a range, "85-95/hr"). The floor is
 // compared with yearly salaries, so it is annualized the way ai/pay.ts does it: 2080 hours, 52 weeks, 12 months (#941).
@@ -294,9 +299,34 @@ const labelNumber = (a: RegExpMatchArray, rest: string) =>
   a[1] === "1099" ||
   (/^(401|403|457)$/.test(a[1]) && (/^[kb]$/.test(a[2] ?? "") || /^\s*\(\s*[kb]\s*\)/.test(rest))) ||
   (/^(19|20)\d{2}$/.test(a[1]) && !a[2] && !PER_UNIT.test(rest));
+/** An amount Lookout can use: "abc" and "-5" are not pay, so they don't count as an answer (#1662). */
+const readablePay = (v: unknown) => !/^\s*-/.test(str(v)) && parseMoney(v) !== null;
+
+/** What's wrong with the pay answer, in words, or null (#1662). An empty box is fine: the question is optional. */
+export function payProblem(floor: unknown, target: unknown): string | null {
+  if (str(floor) && !readablePay(floor)) return "Enter the floor as an amount, like 120,000.";
+  if (str(target) && !readablePay(target)) return "Enter an amount, like 160,000.";
+  const f = parseMoney(floor);
+  const t = parseMoney(target);
+  if (f !== null && t !== null && f > t) return "The floor is above the pay that would make you jump.";
+  return null;
+}
+
+/** A plain dollar amount typed as digits ("115000") reads the way the welcome screen writes it ("$115,000") (#1662). */
+export function tidyPay(v: string): string {
+  if (!/^\s*\$?\s*\d[\d,]*\s*$/.test(v)) return v;
+  const n = parseMoney(v);
+  // Only when the digits are the amount: "500", which parseMoney reads as $500k, stays as typed.
+  return n !== null && n >= 1000 && n === Number(v.replace(/\D/g, "")) ? `$${n.toLocaleString("en-US")}` : v;
+}
+
 export function parseMoney(v: unknown): number | null {
   const s = str(v).toLowerCase().replace(/[,$]/g, "").replace(/(\d)\s+(?=\d{3}\b)/g, "$1");
-  if (!s || /[€£¥₹]|\b(eur|euros?|gbp|pounds?|inr|jpy)\b/.test(s) || /\bfigures?\b/.test(s)) return null;
+  // Lakh, crore and LPA (lakh per annum) are rupees in words, so they stay unread like "₹" and "INR" (#1894).
+  if (!s || /[€£¥₹]|\b(eur|euros?|gbp|pounds?|inr|jpy|rs|rupees?|lakhs?|lacs?|lpa|crores?)\b/.test(s) || /\bfigures?\b/.test(s)) return null;
+  // Other currencies stay unread too, by code before or after the number, by symbol, or as a dollar of another country
+  // ("CHF 150k", "150k CAD", "600 000 kr", "R$ 15000", "₪30,000") (#1908). "USD", "US$" and "$" are still dollars.
+  if (OTHER_CURRENCY.test(str(v).toLowerCase())) return null;
   const AMOUNT = /(\d+(?:\.\d+)?)(?![\d.])\s*(k|mm|mil|million|m|bn|billion|b)?s?(?![a-z])/g;
   const found = [...s.matchAll(AMOUNT)].filter((a) => !NOT_PAY.test(s.slice(0, a.index)));
   // A tax form, a retirement plan or a year before the pay is not the pay: "1099 $90/hr", "401k + 150k", "2026 target:

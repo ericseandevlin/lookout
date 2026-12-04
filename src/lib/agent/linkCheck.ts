@@ -3,7 +3,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { fetchPage, FetchError, pageToText } from "@/lib/ai/fetchPage";
 import { ashbyOrgFromHtml, boardFromHtml, boardGuesses, detectAts } from "@/lib/application/scan";
-import { classifyPage, closedNote, type LinkState } from "./linkState";
+import { stripHidden } from "@/lib/application/posting";
+import { classifyPage, closedNote, sentToBoardHome, type LinkState } from "./linkState";
 import { env } from "@/lib/env";
 import { dayKey } from "@/lib/spend";
 
@@ -29,11 +30,15 @@ async function check(url: string): Promise<{ state: LinkState; reason: string }>
 
 async function checkOnce(url: string): Promise<{ state: LinkState; reason: string }> {
   try {
-    const { url: finalUrl, html } = await fetchPage(url);
+    const { url: finalUrl, html, redirects } = await fetchPage(url);
     // The visible page only: pageToText puts JobPosting data first, and a long description there pushed a closed
-    // posting's "no longer available" past the part classifyPage reads (#1026).
-    const page = classifyPage(200, pageToText(html.replace(LD_JSON, " "), 4000), finalUrl);
-    return page.state === "open" ? ((await embedVerdict(url, html)) ?? page) : page;
+    // posting's "no longer available" past the part classifyPage reads (#1026). Hidden elements go too: a template's
+    // closed banner ships on every page and shows only once the job closes; read anyway, it closed live jobs (#1733).
+    const page = classifyPage(200, pageToText(stripHidden(html.replace(LD_JSON, " ")).html, 4000), finalUrl, redirects);
+    if (page.state !== "open") return page;
+    // A job sent up to its board's list of jobs is gone, though the list itself reads as open (#1928).
+    if (sentToBoardHome(url, finalUrl)) return { state: "gone", reason: "the job board sent it to its list of jobs" };
+    return (await embedVerdict(url, html)) ?? page;
   } catch (e) {
     const status = statusOf(e);
     return Number.isFinite(status) ? classifyPage(status, "") : { state: "unknown", reason: "couldn't reach it" };
@@ -154,9 +159,10 @@ export async function closeGonePostings(userId: string, now = new Date()): Promi
         if (done.length) {
           closed++;
           // An application still waiting to start would read and draft a posting that is gone (#827). Anything further along is theirs to decide.
+          // Marked as the link check's cancel, not theirs, so a repost starts it again (#2098).
           await db
             .update(schema.applications)
-            .set({ status: "canceled", updatedAt: new Date() })
+            .set({ status: "canceled", updatedAt: new Date(), report: sql`${schema.applications.report} || ${JSON.stringify({ canceledGone: day })}::jsonb` })
             .where(and(eq(schema.applications.userId, userId), eq(schema.applications.opportunityId, r.o.id), eq(schema.applications.status, "queued")));
         }
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyUrlFor, ashbyOrgFromHtml, boardFromHtml, boardGuesses, detectAts, fromPage, kindFor, parseAshby, parseGreenhouse, routeFor, withBasics } from "./scan";
+import { applyUrlFor, ashbyOrgFromHtml, boardFromHtml, boardGuesses, copyIndex, detectAts, followsOf, fromPage, isFollowUp, kindFor, parseAshby, parseGreenhouse, routeFor, withBasics } from "./scan";
 
 describe("detectAts", () => {
   it("reads Greenhouse, Lever and Ashby URLs", () => {
@@ -75,6 +75,19 @@ describe("detectAts", () => {
 });
 
 describe("kindFor", () => {
+  it("keeps an upload that sets itself apart from the resume out of the resume slot (#1937)", () => {
+    expect(kindFor("Portfolio (in addition to your resume)", "file")).toBe("portfolio");
+    expect(kindFor("Work samples (separate from your resume)", "file")).toBe("portfolio");
+    expect(kindFor("Writing sample (separate from your resume)", "file")).toBe("answer");
+    expect(kindFor("Transcript (not your resume)", "file")).toBe("answer");
+    expect(kindFor("Writing sample, not a resume", "file")).toBe("answer");
+    expect(kindFor("Additional documents beyond your CV", "file")).toBe("answer");
+    // Still the resume.
+    expect(kindFor("Please upload your resume", "file")).toBe("resume");
+    expect(kindFor("Upload your resume (references optional)", "file")).toBe("resume");
+    expect(kindFor("Attach CV", "file")).toBe("resume");
+  });
+
   it("sorts fields, uploads and questions", () => {
     expect(kindFor("Resume/CV", "file")).toBe("resume");
     // A leading word before the resume on an upload (#935).
@@ -164,6 +177,14 @@ describe("parseGreenhouse", () => {
   it("writes pay in other currencies without a dollar sign (#633)", () => {
     const r = parseGreenhouse({ ...job, content: "<p>x</p>", pay_input_ranges: [{ min_cents: 8000000, max_cents: 10000000, currency_type: "EUR", title: null }] });
     expect(r.postingHtml).toBe("<p>Pay: 80,000 – 100,000 EUR</p><p>x</p>");
+  });
+
+  it("writes a pay range with one end as 'Up to' or '+', and equal ends as one number (#2005)", () => {
+    const pay = (min_cents: number | null, max_cents: number | null) =>
+      parseGreenhouse({ ...job, content: "<p>x</p>", pay_input_ranges: [{ min_cents, max_cents, currency_type: "USD", title: "Base salary" }] }).postingHtml;
+    expect(pay(null, 18000000)).toBe("<p>Base salary: Up to $180,000 USD</p><p>x</p>");
+    expect(pay(15000000, null)).toBe("<p>Base salary: $150,000+ USD</p><p>x</p>");
+    expect(pay(15000000, 15000000)).toBe("<p>Base salary: $150,000 USD</p><p>x</p>");
   });
 
   it("lists every question with kind, requiredness and options", () => {
@@ -279,6 +300,31 @@ describe("kindFor: phone labels (#1412)", () => {
   });
 });
 
+describe("kindFor: address labels (#1826)", () => {
+  it("reads paired and numbered address labels as basic fields", () => {
+    for (const l of ["Zip/Postal Code", "Zip / Postal Code *", "City, State", "City/State", "Address Line 1", "Address Line 2", "Address 2", "Street Address", "State", "State/Province", "Province", "Country", "Country *"])
+      expect(kindFor(l, "text"), l).toBe("field");
+    expect(kindFor("Country", "select")).toBe("field");
+  });
+
+  it("keeps a question that starts with one of those words an answer", () => {
+    for (const l of ["Country of citizenship", "State your salary expectations", "Country code", "City you would like to work in", "Address any gaps in your employment history", "Which state do you live in?", "Address Line 1: is this your mailing address?"])
+      expect(kindFor(l, "text"), l).toBe("answer");
+  });
+});
+
+describe("kindFor: postcode, telephone, town and paired name labels (#1892)", () => {
+  it("reads them as basic fields, like their twins", () => {
+    for (const l of ["Postal/Zip Code", "Postal / Zip Code *", "Postcode", "Town/City", "City/Town", "Town", "Telephone", "Telephone Number", "Telephone number *", "Surname/Last Name", "Last Name / Family Name", "First Name / Given Name"])
+      expect(kindFor(l, "text"), l).toBe("field");
+  });
+
+  it("keeps a question that starts with one of those words an answer", () => {
+    for (const l of ["Telephone interview availability", "Telephone interview: which times work?", "Town you would like to work in", "Postal address of your referrer", "Country code", "Surname at birth, if different"])
+      expect(kindFor(l, "text"), l).toBe("answer");
+  });
+});
+
 describe("kindFor: legal name, surname and postal code labels (#1489)", () => {
   it("reads them as basic fields", () => {
     for (const l of ["Legal First Name", "Legal Last Name *", "Legal Name", "Legal Full Name", "Given Name", "Family Name", "Surname", "Middle Name", "Zip Code", "Zip", "Postal Code", "Post Code"])
@@ -289,5 +335,46 @@ describe("kindFor: legal name, surname and postal code labels (#1489)", () => {
     expect(kindFor("Legal name of your current employer", "text")).toBe("answer");
     expect(kindFor("Surname: have you worked here under another name?", "text")).toBe("answer");
     expect(kindFor("Legal first name", "textarea")).toBe("answer");
+  });
+});
+
+describe("repeated follow-ups (#2084)", () => {
+  const gh = parseGreenhouse({
+    questions: [
+      { label: "Have you been convicted of a felony?", required: true, fields: [{ type: "multi_value_single_select", values: [{ label: "Yes" }, { label: "No" }] }] },
+      { label: "If yes, please explain", required: false, fields: [{ type: "textarea" }] },
+      { label: "Are you bound by a non-compete?", required: true, fields: [{ type: "multi_value_single_select", values: [{ label: "Yes" }, { label: "No" }] }] },
+      { label: "If yes, please explain", required: true, fields: [{ type: "textarea" }] },
+      { label: "Website", required: false, fields: [{ type: "input_text" }] },
+      { label: "Website", required: false, fields: [{ type: "input_text" }] },
+    ],
+  });
+
+  it("keeps every copy of a follow-up and still drops a repeated plain field", () => {
+    const items = withBasics(gh.items);
+    expect(items.filter((i) => i.prompt === "If yes, please explain").map((i) => i.required)).toEqual([false, true]);
+    expect(items.filter((i) => i.prompt === "Website")).toHaveLength(1);
+  });
+
+  it("ties each repeated follow-up to the question before it", () => {
+    const items = withBasics(gh.items);
+    const follows = followsOf(items);
+    expect(items.map((i, n) => [i.prompt, follows[n]]).filter(([, f]) => f)).toEqual([
+      ["If yes, please explain", "Have you been convicted of a felony?"],
+      ["If yes, please explain", "Are you bound by a non-compete?"],
+    ]);
+  });
+
+  it("leaves a follow-up that appears once alone", () => {
+    expect(followsOf([{ kind: "answer", prompt: "Sponsorship?" }, { kind: "answer", prompt: "If yes, please explain" }])).toEqual([null, null]);
+  });
+
+  it("counts copies per kind and label", () => {
+    expect(copyIndex([{ kind: "answer", prompt: "If yes, please explain" }, { kind: "field", prompt: "Location" }, { kind: "answer", prompt: "If Yes, please explain" }, { kind: "answer", prompt: "Location" }])).toEqual([0, 0, 1, 0]);
+  });
+
+  it("knows a follow-up from a question", () => {
+    for (const p of ["If yes, please explain", "If so, explain", "If other, please specify", "Please explain", "Please provide details", "Details", "Explanation", "Please explain:", "Please explain below *"]) expect(isFollowUp(p), p).toBe(true);
+    for (const p of ["Why do you want to work here?", "Website", "Describe a project you are proud of", "Explain your interest in this role"]) expect(isFollowUp(p), p).toBe(false);
   });
 });

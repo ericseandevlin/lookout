@@ -113,14 +113,18 @@ const RESUME = /^((upload|attach)( your| a)? )?(r[eé]sum[eé]|cv|curriculum vit
 // On an upload, the word anywhere names it: "Please upload your resume", "Your CV" (#935).
 const RESUME_WORD = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/iu;
 const COVER = /cover\s*letter/i;
+// Documents that aren't the resume, and wording that sets the resume apart from the upload (#1937).
+const OTHER_DOC = /portfolio|(?:work|writing) samples?|transcripts?|references?/i;
+const NOT_RESUME = /\b(?:not|in addition to|separate from|besides|beyond|other than|apart from|aside from)\s+(?:(?:a|an|the|your)\s+)?(?:r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/iu;
 // One upload for both: "Resume/Cover Letter", "CV & cover letter", "Upload your resume and cover letter", "Cover letter and resume".
 // Not "your cover letter, not your resume" (#1633).
 const BOTH = /(?<![\p{L}\p{N}])(?:r[eé]sum[eé]|cv)\s*(?:\/|&|\+|and|or)\s*(?:(?:a|your)\s+)?cover\s*letter|cover\s*letter\s*(?:\/|&|\+|and|or)\s*(?:(?:a|your)\s+)?(?:r[eé]sum[eé]|cv)(?![\p{L}\p{N}])/iu;
 // What may follow the resume words and still be just the upload: "Resume/CV *", "CV (PDF)", "Resume or CV", "Resume link" (#972).
 const RESUME_TAIL = /^\s*(?:(?:\/|or|and|&)\s*(?:r[eé]sum[eé]|cv|curriculum vitae)\s*)?(?:(?:file|upload|attachment|document|link|url)\s*)?(?:\([^)]*\)\s*)?[*:]?\s*$/iu;
 // "Mobile Phone", "Cell Phone" and "Home Phone" are the phone too; they come first so the whole name is the field (#1412).
-// "Legal First Name", "Surname" and "Zip Code" are basic fields too (#1489).
-const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:legal )?(?:first name|last name|full name|name)|preferred (first )?name|given name|family name|surname|middle name|zip(?: code)?|postal code|post code|email|e-mail|phone|phone number|mobile|linkedin( profile| url)?|website|portfolio( url| link)?|github( url)?|current company|current location|location|city|address)\b/i;
+// "Legal First Name", "Surname" and "Zip Code" are basic fields too (#1489). So are "Street Address", "State", "Province" and
+// "Country" (#1826). "Postcode", "Telephone" and "Town" too (#1892).
+const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:legal )?(?:first name|last name|full name|name)|preferred (first )?name|given name|family name|surname|middle name|zip(?: code)?|postal code|postal(?=\s*\/)|post code|postcode|email|e-mail|telephone(?: number)?|phone|phone number|mobile|linkedin( profile| url)?|website|portfolio( url| link)?|github( url)?|current company|current location|location|city|town|street address|address|state|province|country)\b/i;
 
 /**
  * A basic field is just its name ("Email address", "Current Location (City, State)"). Fields are approved
@@ -129,10 +133,14 @@ const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:lega
  */
 // What may follow the field name and still be just the name: "Email Address", "LinkedIn Profile URL", "Website or
 // portfolio link". "Current company size" or "Email me job updates" is a question (#725).
-const FIELD_TAIL = /^(?:(?:address|url|link|number|profile)\s*|(?:or|and|\/)\s*(?:website|portfolio|linkedin|github|phone|mobile|e-?mail)\s*)*$/i;
+// An address part may pair with another or carry a line number: "Zip/Postal Code", "City, State", "Address Line 1" (#1826).
+// So may a name part or a town: "Postal/Zip Code", "Town/City", "Surname/Last Name", "Last Name / Family Name" (#1892).
+const FIELD_TAIL =
+  /^(?:(?:address|url|link|number|profile)\s*|(?:line\s*)?\d\s*|(?:or|and|\/|,)\s*(?:website|portfolio|linkedin|github|telephone|phone|mobile|e-?mail|zip(?: code)?|postal code|post code|postcode|city|town|state|province|region|country|(?:last|family|first|given) name|surname)\s*)*$/i;
 function isBasicField(label: string) {
   if (!FIELD.test(label) || label.includes("?")) return false;
-  const words = label.replace(/\([^)]*\)/g, " ").replace(/[*:]/g, " ").trim().split(/\s+/);
+  // A spaced slash joins two names, so it isn't a word: "Last Name / Family Name" is two (#1892).
+  const words = label.replace(/\([^)]*\)/g, " ").replace(/[*:]/g, " ").replace(/\s*\/\s*/g, "/").trim().split(/\s+/);
   return words.length <= 4 && !words.some((w) => /^(of|for)$/i.test(w)) && FIELD_TAIL.test(words.join(" ").replace(FIELD, "").trim());
 }
 
@@ -141,7 +149,9 @@ export function kindFor(label: string, fieldType: string): ApplicationItemKind {
   const l = label.trim();
   // "Resume gaps: anything to explain?" is a question, not the upload. So is "Resume gap explanation" in a text box (#972).
   if (RESUME.test(l) && !l.includes("?") && RESUME_TAIL.test(l.replace(RESUME, ""))) return "resume";
-  if (/file/i.test(fieldType) && RESUME_WORD.test(l) && !COVER.test(l) && !l.includes("?")) return "resume";
+  // Not a label that names another document or sets the resume apart: "Writing sample (separate from your resume)" and
+  // "Portfolio (in addition to your resume)" are their own uploads (#1937).
+  if (/file/i.test(fieldType) && RESUME_WORD.test(l) && !COVER.test(l) && !l.includes("?") && !OTHER_DOC.test(l) && !NOT_RESUME.test(l)) return "resume";
   // One upload for both ("Resume/Cover Letter") is the resume's slot: as a letter, the resume Lookout adds for it
   // went into the same input first and the letter replaced it (#1633).
   if (/file/i.test(fieldType) && BOTH.test(l) && !l.includes("?")) return "resume";
@@ -196,7 +206,11 @@ export function parseGreenhouse(json: unknown): Omit<ScanResult, "ats" | "route"
     .filter((r) => r.min_cents || r.max_cents)
     .map((r) => {
       const sign = !r.currency_type || /^usd$/i.test(r.currency_type) ? "$" : "";
-      return `${r.title ?? "Pay"}: ${[r.min_cents, r.max_cents].filter(Boolean).map((c) => `${sign}${Math.round(c! / 100).toLocaleString("en-US")}`).join(" – ")} ${r.currency_type ?? ""}`.trim();
+      const n = (c: number) => `${sign}${Math.round(c / 100).toLocaleString("en-US")}`;
+      // One end is not the exact pay: a top alone is "Up to", a bottom alone has "+", as in the finds email (#2005).
+      const [lo, hi] = [r.min_cents, r.max_cents];
+      const range = lo && hi ? (lo === hi ? n(lo) : `${n(lo)} – ${n(hi)}`) : lo ? `${n(lo)}+` : `Up to ${n(hi!)}`;
+      return `${r.title ?? "Pay"}: ${range} ${r.currency_type ?? ""}`.trim();
     });
   const facts = [job.title && `<p>Title: ${job.title}</p>`, job.location?.name && `<p>Location: ${job.location.name}</p>`, ...pay.map((p) => `<p>${p}</p>`)].filter(Boolean).join("");
   const body = job.content?.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
@@ -319,13 +333,46 @@ export function withBasics(items: ScannedItem[]): ScannedItem[] {
   if (!out.some((i) => i.kind === "resume")) out.unshift({ kind: "resume", prompt: "Resume", required: true, fieldType: "file" });
   // Right after the resume, so a resume asked for late in the form still fills before the letter that could share its upload (#1633).
   if (!out.some((i) => i.kind === "cover_letter")) out.splice(out.findIndex((i) => i.kind === "resume") + 1, 0, { kind: "cover_letter", prompt: "Cover letter", required: false, fieldType: "file" });
-  // Duplicate labels happen on long forms (repeated "Website" fields); keep the first.
+  // Duplicate labels happen on long forms (repeated "Website" fields); keep the first. A follow-up ("If yes, please
+  // explain") is its own box each time it follows another question, so every copy stays (#2084).
   const seen = new Set<string>();
   return out.filter((i) => {
     const k = `${i.kind}:${i.prompt.toLowerCase()}`;
-    if (seen.has(k)) return false;
+    if (seen.has(k) && !(i.kind === "answer" && isFollowUp(i.prompt))) return false;
     seen.add(k);
     return true;
+  });
+}
+
+// A question that only makes sense after the one before it: "If yes, please explain", "If other, please specify" (#2084).
+const IF_ANSWER = /^if\s+(?:yes|no|so|other|applicable|not|you\s+(?:answered|selected|checked))\b/i;
+// A short ask with no subject of its own: "Please explain", "Please provide details", "Explanation". "Describe a project
+// you are proud of" names its subject, so it is a question.
+const BARE_ASK = /^(?:please\s+)?(?:explain|specify|elaborate|provide\s+(?:more\s+)?details?|give\s+details?|(?:more\s+|additional\s+)?details?|explanation)\b[\s\p{P}]*(?:(?:here|below|briefly|further)[\s\p{P}]*)?$/iu;
+
+export const isFollowUp = (prompt: string) => IF_ANSWER.test(prompt.trim()) || BARE_ASK.test(prompt.trim());
+
+/**
+ * For each item, the prompt of the question a repeated follow-up belongs to: the item just before it. Null for anything
+ * else, and for a follow-up that appears once, whose label already says enough. Items are in form order (#2084).
+ */
+export function followsOf(items: { kind: string; prompt: string }[]): (string | null)[] {
+  const count = new Map<string, number>();
+  for (const i of items) count.set(i.prompt.trim().toLowerCase(), (count.get(i.prompt.trim().toLowerCase()) ?? 0) + 1);
+  return items.map((i, n) => (n > 0 && i.kind === "answer" && isFollowUp(i.prompt) && (count.get(i.prompt.trim().toLowerCase()) ?? 0) > 1 ? items[n - 1].prompt : null));
+}
+
+/**
+ * Which copy of its label each item is, counting from 0 in form order, so a filler puts a repeat into its own box (#2084).
+ * Same kind and label only, as withBasics dedupes: a "Location" field and a "Location" answer are not copies.
+ */
+export function copyIndex(items: { kind: string; prompt: string }[]): number[] {
+  const seen = new Map<string, number>();
+  return items.map((i) => {
+    const k = `${i.kind}:${i.prompt.trim().toLowerCase()}`;
+    const n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    return n;
   });
 }
 

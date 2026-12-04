@@ -19,7 +19,7 @@ vi.mock("@/lib/db", () => ({ db, schema }));
  * A fake application form in place of Chromium (#385). It answers the Playwright calls submit.ts
  * makes: controls found by label or role, a Submit button, and what the page shows after Submit.
  */
-type El = { kind: "control" | "file" | "button" | "option" | "confirm" | "captcha" | "group" | "wrapper"; label: string; tag?: string; type?: string; role?: string; after?: boolean; options?: string[]; children?: El[]; multi?: boolean; maxLength?: number };
+type El = { kind: "control" | "file" | "button" | "option" | "confirm" | "captcha" | "group" | "wrapper"; label: string; tag?: string; type?: string; role?: string; after?: boolean; before?: boolean; options?: string[]; children?: El[]; multi?: boolean; maxLength?: number };
 type Page = ReturnType<typeof fakePage>;
 
 /** The full text content of an element: its own label plus all descendants' labels. */
@@ -28,12 +28,15 @@ function textOf(e: El): string {
   return [e.label, ...e.children.flatMap((c) => textOf(c))].join(" ");
 }
 
-function fakePage(els: El[]) {
+function fakePage(els: El[], { navigates = false } = {}) {
   const did: string[] = [];
   let submitted = false;
+  // The page's window, for page.evaluate. Submit on a site that opens a new page gives it a new one (#2003).
+  let win: Record<string, unknown> = {};
   /** All descendant elements, flat for discovery. */
   const allEls = (el: El): El[] => [el, ...(el.children ?? []).flatMap(allEls)];
-  const shown = () => els.flatMap(allEls).filter((e) => !e.after || submitted);
+  // "before" elements are on the page Submit leaves, so they're gone after it on a site that opens a new page.
+  const shown = () => els.flatMap(allEls).filter((e) => (!e.after || submitted) && !(e.before && submitted && navigates));
   // One stand-in DOM element per El, the same object each time, so in-page code can compare them (#1505).
   const nodes = new Map<El, FakeNode>();
   const doc = { querySelectorAll: () => shown().filter((c) => c.kind === "control" || c.kind === "file").map(node), getElementById: () => null };
@@ -97,7 +100,10 @@ function fakePage(els: El[]) {
       click: async () => {
         const e = one();
         did.push(`click ${e.label}`);
-        if (e.kind === "button" && /submit/i.test(e.label)) submitted = true;
+        if (e.kind === "button" && /submit/i.test(e.label)) {
+          submitted = true;
+          if (navigates) win = {};
+        }
       },
       fill: async (v) => void did.push(`fill ${one().label}=${v}`),
       press: async (k) => void did.push(`press ${one().label} ${k}`),
@@ -117,6 +123,18 @@ function fakePage(els: El[]) {
   const page = {
     did,
     setDefaultTimeout: () => {},
+    // Runs in-page code against this page's window.
+    evaluate: async <T, A>(fn: (a: A) => T, arg: A) => {
+      const g = globalThis as { window?: unknown };
+      const prev = g.window;
+      g.window = win;
+      try {
+        return fn(arg);
+      } finally {
+        g.window = prev;
+      }
+    },
+    waitForTimeout: async () => {},
     goto: async (u: string) => void did.push(`goto ${u}`),
     url: () => "https://jobs.example.com/apply/thanks",
     screenshot: async ({ path: p }: { path: string }) => void did.push(`screenshot ${path.basename(p)}`),
@@ -266,6 +284,20 @@ describe("runFill (#385)", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it("a repeated follow-up goes into its own box, not the first one again (#2084)", async () => {
+    const id = await seed("approved", [
+      { kind: "answer", prompt: "If yes, please explain", content: "First.", required: false, fieldType: "textarea" },
+      { kind: "answer", prompt: "If yes, please explain", content: "Second.", fieldType: "textarea" },
+    ]);
+    page = fakePage([
+      { kind: "control", label: "If yes, please explain (optional)", tag: "textarea" },
+      { kind: "control", label: "If yes, please explain *", tag: "textarea" },
+    ]);
+    const r = await runFill(id, "test");
+    expect(r.log.map((l) => l.ok)).toEqual([true, true]);
+    expect(page.did.filter((d) => d.startsWith("fill "))).toEqual(["fill If yes, please explain (optional)=First.", "fill If yes, please explain *=Second."]);
+  });
+
   it("stops before Submit when a required field isn't on the page", async () => {
     const id = await seed("approved", ITEMS);
     page = fakePage([...FORM.filter((e) => e.label !== "Phone"), THANKS]);
@@ -336,14 +368,67 @@ describe("runFill (#385)", () => {
     expect(["$2.3K", "$1.2M", "7.5 years", "165000", "5 months", "$165,000 base"].map(numberAnswer)).toEqual(["2300", "1200000", "7.5", "165000", "5", "165000"]);
   });
 
+  it("a range's written-out second end covers its bare first end, as its k does (#2131)", () => {
+    expect(["$120-150,000", "$120 - $150,000", "150 to 180,000", "$90-100,000"].map(numberAnswer)).toEqual(["120000", "120000", "150000", "90000"]);
+    // A plain count range, or one whose thousands would land outside the range's top half, stays as it is.
+    expect(["5 - 10 years", "2 to 3", "1 - 5,000", "$120,000 - $150,000", "2 to 1,500"].map(numberAnswer)).toEqual(["5", "2", "1", "120000", "2"]);
+  });
+
+  it("reads a lone decimal comma as a decimal point (#2118)", () => {
+    expect(["7,5", "1,5 years", "$85,50 per hour", "€ 1,5k", "$150,000", "90.000,00 €", "$120,000 - 150k"].map(numberAnswer)).toEqual(["7.5", "1.5", "85.50", "1500", "150000", "90000", "120000"]);
+  });
+
+  it("pay said by its decade is thousands (#2090)", () => {
+    expect(["Low 200s", "$200s", "Mid 170s", "mid-170s", "High 150s", "Upper 150's", "the low $200s", "Mid $90s", "Around the mid 170s, flexible"].map(numberAnswer)).toEqual([
+      "200000", "200000", "175000", "175000", "158000", "158000", "200000", "95000", "175000",
+    ]);
+    // An age, a decade of years, and a plain number stay as they are.
+    expect(["Late 20s", "1990s", "5 years", "170"].map(numberAnswer)).toEqual(["20", "1990", "5", "170"]);
+  });
+
   it("a range's k covers its bare first end (#1254)", () => {
     expect(["$120-150k", "120 to 150K", "$120 – $150k", "$1-1.5M", "$120,000 - 150k", "5 - 10 years"].map(numberAnswer)).toEqual(["120000", "120000", "120000", "1000000", "120000", "5"]);
+    // Any currency on the second end, not only "$" (#1771).
+    expect(["£60 - £70k", "€60-€70k", "£60k - £70k", "$60 - $70k", "CHF 120 - CHF 150k", "¥8-¥10M"].map(numberAnswer)).toEqual(["60000", "60000", "60000", "60000", "120000", "8000000"]);
   });
 
   it("a k or M after a space, or spelled out, still counts (#1585)", () => {
     expect(["$120 K", "$120 K - $150 K", "120 - 150 k", "165 thousand", "1.2 million", "$2 M"].map(numberAnswer)).toEqual(["120000", "120000", "120000", "165000", "1200000", "2000000"]);
     // A lone lowercase m after a space reads as months or minutes, not millions.
     expect(["5 m", "5 months", "2 Months", "3 mo"].map(numberAnswer)).toEqual(["5", "5", "2", "3"]);
+  });
+
+  it("reads Mio, mil, MM, lakh and crore as units (#1863)", () => {
+    expect(["1,2 Mio", "1,2 Mio. €", "1.2 mil", "1.2 mn", "$1.2MM", "25 lakh", "30L", "18 LPA", "25-30 lakh", "1.5 crore"].map(numberAnswer)).toEqual([
+      "1200000",
+      "1200000",
+      "1200000",
+      "1200000",
+      "1200000",
+      "2500000",
+      "3000000",
+      "1800000",
+      "2500000",
+      "15000000",
+    ]);
+    expect(["5 l", "5 mm", "3 miles", "10 milestones", "2 credits"].map(numberAnswer)).toEqual(["5", "5", "3", "10", "2"]);
+  });
+
+  it("dots grouped in threes are thousands (#1747)", () => {
+    expect(["€90.000", "90.000 EUR", "1.250.000", "90.000,00 €", "€85.000 - €95.000"].map(numberAnswer)).toEqual(["90000", "90000", "1250000", "90000", "85000"]);
+    expect(["3.5", "$95.50", "$2.3K", "7.5 years", "$2.300K", "1.25"].map(numberAnswer)).toEqual(["3.5", "95.50", "2300", "7.5", "2300", "1.25"]);
+  });
+
+  it("a space or apostrophe between groups of three is thousands (#1752)", () => {
+    expect(["150 000 €", "150\u00a0000", "150\u202f000 €", "CHF 150'000", "1 250 000", "150 000,00 €", "€120 000 - €140 000"].map(numberAnswer)).toEqual(["150000", "150000", "150000", "150000", "1250000", "150000", "120000"]);
+    expect(["5 years", "2 3", "12 3456", "120 - 150k", "$120 K", "10 1000"].map(numberAnswer)).toEqual(["5", "2", "12", "120000", "120000", "10"]);
+    // "And" joins a range like "to" (#1851); a count of years and months is no range.
+    expect(["Between 150 and 170k", "150 and 170k", "$150 AND $170K", "5 years and 3 months", "2 and 3"].map(numberAnswer)).toEqual(["150000", "150000", "150000", "5", "2"]);
+  });
+
+  it("a curly apostrophe groups thousands, and ',-' is no cents (#1773)", () => {
+    expect(["CHF 150’000", "1’250’000", "€ 90.000,-", "90.000,-- EUR", "150 000,- €", "€85.000,- - €95.000,-"].map(numberAnswer)).toEqual(["150000", "1250000", "90000", "90000", "150000", "85000"]);
+    expect(["it’s 5 years", "5’ 000"].map(numberAnswer)).toEqual(["5", "5"]);
   });
 
   it("a date field gets the answer as yyyy-mm-dd, not \"12/01/2026\" (#1242)", async () => {
@@ -355,25 +440,230 @@ describe("runFill (#385)", () => {
   });
 
   it("a date field with no date in the answer is not filled (#1242)", async () => {
-    const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Two weeks after an offer" }]);
+    const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Open to discuss" }]);
     page = fakePage([{ kind: "control", label: "Earliest start date", type: "date" }]);
     const r = await runFill(id, "test");
     expect(r.log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
     expect(
-      ["December 1, 2026", "Dec. 1st 2026", "1 December 2026", "2026-12-01", "Available 3/5/2027", "13/01/2026", "ASAP"].map(dateAnswer),
-    ).toEqual(["2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2027-03-05", "", ""]);
+      ["December 1, 2026", "Dec. 1st 2026", "1 December 2026", "2026-12-01", "Available 3/5/2027", "13/01/2026", "Open to discuss"].map(dateAnswer),
+    ).toEqual(["2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2027-03-05", "2026-01-13", ""]);
   });
 
-  it("a date answered year first with slashes or with a two-digit year is read; an impossible day is not (#1295)", () => {
+  it("a day-first date, a month and year joined by a dash, and a timestamp are read (#1862)", () => {
+    expect(["15/01/2027", "31-12-2026", "15/13/2027", "1/12/2026", "Dec-2026", "December-2026", "2026-12-01T09:00:00Z", "2026-12-01 09:00", "2026-12-011"].map(dateAnswer)).toEqual([
+      "2027-01-15",
+      "2026-12-31",
+      "",
+      "2026-01-12",
+      "2026-12-01",
+      "2026-12-01",
+      "2026-12-01",
+      "2026-12-01",
+      "",
+    ]);
+  });
+
+  it("a date with a month name between dashes, 'of' before the month, or dots is read (#1774)", () => {
+    expect(["1-Dec-2026", "01-Dec-2026", "1st of December 2026", "2026.12.01", "01.12.2026", "1.12.2026", "31.02.2026", "Version 1.2.3"].map(dateAnswer)).toEqual([
+      "2026-12-01",
+      "2026-12-01",
+      "2026-12-01",
+      "2026-12-01",
+      "2026-12-01",
+      "2026-12-01",
+      "2026-02-28",
+      "",
+    ]);
+  });
+
+  it("a month and year with no day is the first of that month (#1801)", () => {
+    expect(["January 2027", "Available from Jan. 2027", "Sept 2026", "December, 2026", "01/2027", "1/2027", "2027-01", "13/2027", "2026-2027", "market 2026", "May 2027 or later"].map(dateAnswer)).toEqual([
+      "2027-01-01",
+      "2027-01-01",
+      "2026-09-01",
+      "2026-12-01",
+      "2027-01-01",
+      "2027-01-01",
+      "2027-01-01",
+      "",
+      "",
+      "",
+      "2027-05-01",
+    ]);
+  });
+
+  it("a day and month with no year is the next time that day comes, today included (#1850)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 27, 12), toFake: ["Date"] });
+    try {
+      expect(["Dec 1", "December 1st", "1 December", "the 1st of December", "Available Jan 5", "Nov 27", "Nov 26", "15-Mar", "Feb 29", "Feb 30", "I may start in 2 weeks", "May 2 weeks after an offer", "5 years in marketing", "Augmented 3"].map(dateAnswer)).toEqual([
+        "2026-12-01",
+        "2026-12-01",
+        "2026-12-01",
+        "2026-12-01",
+        "2027-01-05",
+        "2026-11-27",
+        "2027-11-26",
+        "2027-03-15",
+        "2027-02-28",
+        "2027-02-28",
+        "2026-12-11",
+        "2026-12-11",
+        "",
+        "",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a date answered year first with slashes or with a two-digit year is read; a day past the month's end is its last day (#1295, #2021)", () => {
     expect(["2026/12/01", "12/15/26", "12-15-26", "Available 3/5/27", "2026-02-30", "02/29/2027", "02/29/2028"].map(dateAnswer)).toEqual([
       "2026-12-01",
       "2026-12-15",
       "2026-12-15",
       "2027-03-05",
-      "",
-      "",
+      "2026-02-28",
+      "2027-02-28",
       "2028-02-29",
     ]);
+  });
+
+  it("a start date given as a time from now counts from today; an answer that names no time is no date (#2021)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["ASAP", "2026-12-03"],
+        ["As soon as possible", "2026-12-03"],
+        ["as soon as possible after an offer", "2026-12-03"],
+        ["Immediately", "2026-12-03"],
+        ["Available now", "2026-12-03"],
+        ["Today", "2026-12-03"],
+        ["Tomorrow", "2026-12-04"],
+        ["2 weeks", "2026-12-17"],
+        ["Two weeks after an offer", "2026-12-17"],
+        ["two-week notice", "2026-12-17"],
+        ["2-3 weeks", "2026-12-17"],
+        ["a couple of weeks", "2026-12-17"],
+        ["Within a week", "2026-12-10"],
+        ["10 days", "2026-12-13"],
+        ["1 month notice", "2027-01-03"],
+        // A count anchored on today, or a negated "immediately", is that long from today (#2052).
+        ["Two weeks from today", "2026-12-17"],
+        ["2 weeks from now", "2026-12-17"],
+        ["A month from now", "2027-01-03"],
+        ["I can start 3 weeks from today.", "2026-12-24"],
+        ["Not immediately; I need 4 weeks notice", "2026-12-31"],
+        ["Cannot start right away, 30 days notice", "2027-01-02"],
+        ["Three months after signing", "2027-03-03"],
+        ["Next month", "2027-01-03"],
+        ["I have 5 years experience and need 4 weeks notice", "2026-12-31"],
+        ["5 years in marketing", ""],
+        ["6 months of experience", ""],
+        ["Open to discuss", ""],
+        ["Augmented 3", ""],
+        ["15/13/2027", ""],
+        ["", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+      // A month from January 31 is the last day of February.
+      vi.setSystemTime(new Date(2027, 0, 31, 12));
+      expect(dateAnswer("1 month")).toBe("2027-02-28");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a weekday, part of a month, a month alone, a fortnight or a month and day with no year is a date (#2031)", () => {
+    // Thursday, December 3, 2026.
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["Next Monday", "2026-12-07"],
+        ["Monday", "2026-12-07"],
+        ["This Wednesday", "2026-12-09"],
+        ["Thursday", "2026-12-10"],
+        ["This Thursday", "2026-12-03"],
+        ["End of the week", "2026-12-04"],
+        ["End of the month", "2026-12-31"],
+        ["end of year", "2026-12-31"],
+        ["Early January", "2027-01-01"],
+        ["Beginning of February", "2027-02-01"],
+        ["Mid-January", "2027-01-15"],
+        ["the middle of May", "2027-05-15"],
+        ["End of January", "2027-01-31"],
+        ["Late Feb 2028", "2028-02-29"],
+        ["End of January 2027", "2027-01-31"],
+        ["Early December", "2026-12-03"],
+        ["January", "2027-01-01"],
+        ["Available in March", "2027-03-01"],
+        ["A fortnight", "2026-12-17"],
+        ["12/15", "2026-12-15"],
+        ["1/15", "2027-01-15"],
+        ["15/1", "2027-01-15"],
+        ["12/1", "2027-12-01"],
+        ["24/7", ""],
+        ["50/50", ""],
+        ["2 weeks from Monday", "2026-12-17"],
+        ["Maybe later", ""],
+        ["5 years in marketing", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a quarter, a season, a holiday, a part of next month or a year is a date (#2088)", () => {
+    // Thursday, December 3, 2026.
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["Q1 2027", "2027-01-01"],
+        ["Q2", "2027-04-01"],
+        ["Q4", "2026-12-03"],
+        ["End of Q1", "2027-03-31"],
+        ["mid-Q2 2027", "2027-05-15"],
+        ["Next quarter", "2027-01-01"],
+        ["Start of next quarter", "2027-01-01"],
+        ["End of the quarter", "2026-12-31"],
+        ["2027", "2027-01-01"],
+        ["Early 2027", "2027-01-01"],
+        ["Mid 2027", "2027-07-01"],
+        ["Late 2027", "2027-10-01"],
+        ["End of 2027", "2027-12-31"],
+        ["Next year", "2027-01-01"],
+        ["Early next year", "2027-01-01"],
+        ["Spring 2027", "2027-03-01"],
+        ["Summer", "2027-06-01"],
+        ["This summer", "2027-06-01"],
+        ["Late summer", "2027-08-01"],
+        ["Winter", "2026-12-03"],
+        ["Next winter", "2027-12-01"],
+        ["Winter 2027", "2027-01-01"],
+        ["In the fall", "2027-09-01"],
+        ["After the holidays", "2027-01-02"],
+        ["After New Year's", "2027-01-02"],
+        ["After Christmas", "2026-12-26"],
+        ["In the new year", "2027-01-01"],
+        ["Beginning of next month", "2027-01-01"],
+        ["End of next month", "2027-01-31"],
+        ["Mid next month", "2027-01-15"],
+        // Not a time: a past year, a place, a quarter of anything else.
+        ["Since 2019", ""],
+        ["Starting 2027", "2027-01-01"],
+        ["Sometime in early 2027.", "2027-01-01"],
+        ["2026-2027", ""],
+        ["Springfield", ""],
+        ["A quarter of my time", ""],
+        ["Flexible", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+      // In the middle of summer, "Summer" is today and "Next summer" a year on.
+      vi.setSystemTime(new Date(2027, 6, 10, 12));
+      expect([dateAnswer("Summer"), dateAnswer("Next summer"), dateAnswer("Q3"), dateAnswer("Next quarter")]).toEqual(["2027-07-10", "2028-06-01", "2027-07-10", "2027-10-01"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a one-choice <select> with several lines takes the first and reports the rest not filled (#1132)", async () => {
@@ -494,8 +784,8 @@ describe("runFill controls (#567)", () => {
     expect(page.did.some((d) => d.includes(`${q} Yes`))).toBe(false);
   });
 
-  for (const mark of ["*", "✱", " (required)"])
-    it(`checks a question-labeled radio marked "${mark.trim()}" (#1160)`, async () => {
+  for (const mark of ["*", "✱", " (required)", " (optional)", " (Optional)"])
+    it(`checks a question-labeled radio marked "${mark.trim()}" (#1160, #1769)`, async () => {
       const q = "Can you work onsite?";
       const id = await seed("approved", [{ kind: "field", prompt: q, content: "No", options: ["Yes", "No"] }]);
       page = fakePage([
@@ -520,6 +810,18 @@ describe("runFill controls (#567)", () => {
       expect(page.did).toContain(`check ${q} ${meant}`);
       expect(page.did.filter((d) => d.startsWith("check") || d.startsWith("uncheck"))).toHaveLength(1);
     });
+
+  it("ticks the meant box when question-labeled checkboxes carry (optional) (#1769)", async () => {
+    const q = "Are you 18 or older?";
+    const id = await seed("approved", [{ kind: "field", prompt: q, content: "Yes", options: ["No", "Yes"], required: false }]);
+    page = fakePage([
+      { kind: "control", type: "checkbox", role: "checkbox", label: `${q} (optional) No` },
+      { kind: "control", type: "checkbox", role: "checkbox", label: `${q} (optional) Yes` },
+    ]);
+    await runFill(id, "test");
+    expect(page.did).toContain(`check ${q} (optional) Yes`);
+    expect(page.did).not.toContain(`check ${q} (optional) No`);
+  });
 
   it("still checks a single consent box whose label holds the question (#1209)", async () => {
     const q = "I agree to the privacy policy";
@@ -679,6 +981,20 @@ describe("runFill controls (#567)", () => {
     expect(r.log[0]).toMatchObject({ ok: false, how: "option did not show: Paris" });
   });
 
+  it("picks the country the phone number dials from: United Kingdom for +44 (#1794)", async () => {
+    const id = await seed("approved", [{ kind: "field", prompt: "Phone", content: "+44 20 7946 0958" }]);
+    page = fakePage([
+      { kind: "control", label: "Phone", type: "tel" },
+      { kind: "control", label: "Country", role: "combobox" },
+      { kind: "option", label: "United States", role: "option" },
+      { kind: "option", label: "United Kingdom", role: "option" },
+    ]);
+    const r = await runFill(id, "test");
+    expect(r.log.at(-1)).toEqual({ prompt: "Phone country", ok: true, how: "picked United Kingdom" });
+    expect(page.did).toContain("click United Kingdom");
+    expect(page.did).not.toContain("click United States");
+  });
+
   it("logs the phone country as not filled when United States isn't listed, without stopping", async () => {
     const id = await seed("approved", [{ kind: "field", prompt: "Phone", content: "555-0100" }]);
     page = fakePage([
@@ -814,6 +1130,14 @@ describe("runFill controls (#567)", () => {
       expect(uploads()).toEqual(["upload Resume=Pat Lee - Acme Inc. Resume.docx", "upload Other documents=Pat Lee - Acme Inc. Cover Letter.docx"]);
     });
 
+    it("never takes a second upload labeled for another document, which keeps its own file (#2116)", async () => {
+      const id = await seed("approved", [RESUME, LETTER, { kind: "answer", prompt: "Transcript", content: "My transcript", fieldType: "file", required: true }]);
+      page = fakePage([{ kind: "file", label: "Resume", type: "file" }, { kind: "file", label: "Transcript", type: "file" }]);
+      const r = await runFill(id, "test");
+      expect(r.log.find((l) => l.prompt === "Cover Letter")).toMatchObject({ ok: false, how: "upload field not found" });
+      expect(uploads()).toEqual(["upload Resume=Pat Lee - Acme Inc. Resume.docx", "upload Transcript=Pat Lee - Acme Inc. Transcript.docx"]);
+    });
+
     it("with nowhere to go, counts as not filled instead of taking the resume's upload", async () => {
       const id = await seed("approved", [RESUME, LETTER]);
       page = fakePage([{ kind: "file", label: "Resume", type: "file" }]);
@@ -906,6 +1230,22 @@ describe("startFill test (#923)", () => {
     expect(a.report.fill).toEqual(submitted);
   });
 
+  it("a test fill after an older submit that stopped before the click records its result (#2065)", async () => {
+    const id = await seed("approved", ITEMS);
+    const stopped = { mode: "submit" as const, at: "2026-11-13T09:00:00.000Z", log: [], missing: ["Phone"], stopped: "Couldn't fill: Phone" };
+    const before = new Date("2026-11-13T09:00:00.000Z");
+    await db.update(schema.applications).set({ report: { applyUrl: "https://jobs.example.com/apply", fill: stopped }, updatedAt: before }).where(eq(schema.applications.id, id));
+    page = fakePage(FORM);
+    await startFill(id, "test");
+    const a = await vi.waitFor(async () => {
+      const a = await app(id);
+      if (a.updatedAt.getTime() === before.getTime()) throw new Error("still filling");
+      return a;
+    });
+    expect(a.report.fill?.mode).toBe("test");
+    expect(a.report.fill?.stopped).toBeUndefined();
+  });
+
   it("a test fill with no submit before it records its result", async () => {
     const id = await seed("approved", ITEMS);
     page = fakePage(FORM);
@@ -975,6 +1315,24 @@ describe("startFill submit (#385)", () => {
     const a = await settled(id);
     expect(a.status).toBe("submitted");
     expect(a.confirmation).toMatchObject({ text: "Thank you for applying to Acme!" });
+  });
+
+  it("a posting that said thanks, then a thank-you on the new page Submit opens, is submitted (#2003)", async () => {
+    const id = await seed("approved", ITEMS);
+    page = fakePage([...FORM, { kind: "confirm", label: "Thanks for applying to Acme!", before: true }, { kind: "confirm", label: "Thank you for your application.", after: true }], { navigates: true });
+    await startFill(id, "submit");
+    const a = await settled(id);
+    expect(a.status).toBe("submitted");
+    expect(a.confirmation).toMatchObject({ text: "Thank you for your application." });
+  });
+
+  it("the same posting text with no new page and nothing new after Submit is not submitted (#784)", async () => {
+    const id = await seed("approved", ITEMS);
+    page = fakePage([...FORM, { kind: "confirm", label: "Thanks for applying to Acme!" }]);
+    await startFill(id, "submit");
+    const a = await settled(id);
+    expect(a.status).toBe("manual");
+    expect(a.report.fill?.stopped).toMatch(/didn't see a confirmation/);
   });
 
   it("no confirmation after Submit ends in manual with a warning not to send twice", async () => {

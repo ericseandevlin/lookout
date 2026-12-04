@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Answers, AppState, Find, Link, RunInfo, SearchInfo, Settings } from "@/lib/types";
 import { latestOnly, nextPoll } from "@/lib/runState";
+import { anyApplying } from "@/lib/applyLabels";
 
 export async function api<T = unknown>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const { json, ...rest } = init ?? {};
@@ -69,6 +70,14 @@ function useStoreValue(initial: AppState) {
     return () => clearInterval(t);
   }, [scanning, refresh]);
 
+  // An application Lookout is drafting: reload until it's ready, so the find panel doesn't stay on "Reading the application" (#1662).
+  const applying = anyApplying(state.finds);
+  useEffect(() => {
+    if (!applying) return;
+    const t = setInterval(() => refresh().catch(() => {}), 4000);
+    return () => clearInterval(t);
+  }, [applying, refresh]);
+
   const patchFind = useCallback(
     (id: string, patch: Partial<Pick<Find, "pinned" | "archived" | "stage" | "notes" | "feedback">> & { seen?: true }) => {
       setState((s) => ({
@@ -111,8 +120,10 @@ function useStoreValue(initial: AppState) {
       try {
         const r = await api<{ savedAt: string | null }>("/api/profile", { method: "PUT", json: { answers, clearAuto, save } });
         if (save) setState((s) => ({ ...s, profile: { ...s.profile, savedAt: r.savedAt } }));
+        return true;
       } catch (e) {
         fail(e);
+        return false;
       }
     },
     [fail],
@@ -173,8 +184,10 @@ function useStoreValue(initial: AppState) {
           const { link } = await api<{ link: Link }>("/api/materials/links", { method: "POST", json: { url } });
           setState((s) => ({ ...s, materials: { ...s.materials, links: [...s.materials.links, link] } }));
           recheckLinks();
+          return true;
         } catch (e) {
           fail(e);
+          return false;
         }
       },
       async updateLink(id: string, patch: { url?: string; kind?: string | null }) {
@@ -272,7 +285,7 @@ export function StoreProvider({ initial, readOnly = false, children }: { initial
       putSettings: refuse,
       setName: refuse,
       editAnswers: () => void refuse(),
-      saveProfile: refuse,
+      saveProfile: async () => (await refuse(), false),
       addFindByUrl: refuse,
       searchNow: refuse,
       switchSearch: refuse,

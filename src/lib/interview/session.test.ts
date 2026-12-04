@@ -27,12 +27,12 @@ const declineKeywords = vi.fn(async (_app: string, _terms: string[]) => {});
 vi.mock("./keywords", async (orig) => ({ ...(await orig<typeof import("./keywords")>()), missingKeywords: async () => focus, declineKeywords }));
 vi.mock("@/lib/ai/runs", async (orig) => ({ ...(await orig<typeof import("@/lib/ai/runs")>()), assertBudget: async () => {} }));
 
-const { act, earlierTurns, interviewView, openInterview, EARLIER_PAGE, SITTING_GAP_MS } = await import("./session");
+const { act, earlierTurns, interviewView, openInterview, EARLIER_PAGE, SITTING_GAP_MS, STOP_NOTE } = await import("./session");
 const { FACTS_IN_PROMPT, TOPICS_IN_PROMPT } = await import("./interviewer");
 const { LOCK } = await import("./rules");
 
 const ALL_ANSWERS: schema.ProfileAnswers = { q1: "Director of Events", floor: "140000", target: "180000", modes: ["Hybrid"], area: "New York", q4: "Grew revenue 38%", q5: "No relocation" };
-const ask = (topic: string, question = `Tell me about ${topic}.`, type: InterviewTurnOut["next"]["type"] = "new_topic"): InterviewTurnOut => ({ backs: [], facts: [], next: { type, topic, question, why: "Asked by 3 of your top 5 finds.", closest: "" } });
+const ask = (topic: string, question = `Tell me about ${topic}.`, type: InterviewTurnOut["next"]["type"] = "new_topic"): InterviewTurnOut => ({ backs: [], facts: [], next: { type, topic, question, why: "Asked by 1 of your top finds.", closest: "" } });
 
 let seq = 0;
 async function seedUser(answers: schema.ProfileAnswers) {
@@ -313,7 +313,7 @@ describe("a plain question, and a question back (#1449)", () => {
     replies = [ask("B2B SaaS", "4 of your top 5 finds are B2B SaaS companies. Have you worked on B2B SaaS products?")];
     let v = await openInterview(user.id);
     expect(v.current?.question).toBe("Have you worked on B2B SaaS products?");
-    expect(v.current?.why).toBe("Asked by 3 of your top 5 finds.");
+    expect(v.current?.why).toBe("Asked by 1 of your top finds.");
 
     // A question back gets a one-line answer and the same question; that line stays in front of it.
     replies = [ask("B2B SaaS", "Most of your top finds sell software to businesses. Have you worked on B2B SaaS products?", "follow_up")];
@@ -336,7 +336,8 @@ describe("a question back that went unanswered (#2010)", () => {
     await act(user.id, first.id, "answer", "What is this in reference to?");
     v = await openInterview(user.id);
     expect(v.current?.followUp).toBe(true);
-    expect(v.current?.question).toBe("Asked by 3 of your top 5 finds. What did you build with AI-assisted prototyping yourself?");
+    // The reason the first question was asked, then the question again.
+    expect(v.current?.question).toMatch(/^Asked by .+ finds\. What did you build with AI-assisted prototyping yourself\?$/);
     expect(completeJSON.mock.calls[1][0].user).toContain("Their newest answer is a question back to you");
     // The thread is on screen: the first question and the question back.
     expect(v.turns.map((t) => t.answer)).toContain("What is this in reference to?");
@@ -507,5 +508,47 @@ describe("one interview, opened from an application's keywords (#1485)", () => {
     const t = await turns(user.id);
     expect(t.map((x) => [x.topic, x.outcome])).toEqual([["event sales", "skipped"], ["run of show", "pending"]]);
     expect(completeJSON.mock.calls.at(-1)![0].user).not.toContain("- event sales");
+  });
+});
+
+describe("the walkthrough faults (#1662)", () => {
+  it("backs only the keywords the question asked about or the answer names, and the note keeps its stops", async () => {
+    const APP = "00000000-0000-4000-8000-000000000001";
+    const { user } = await seedUser(ALL_ANSWERS);
+    focus = ["automated distribution systems", "SAP", "Kronos", "pick-to-light"];
+    replies = [ask("automated distribution systems", "Tell me about automated distribution systems you ran.")];
+    const v = await openInterview(user.id, APP);
+    const story = "I ran a sorter and a pick-to-light module. Uptime went from 91% to 98.5%.";
+    const fact = (text: string) => ({ text, kind: "result", namesPerson: false, complaint: false, confidential: false, personal: false });
+    replies = [{ facts: [fact("Ran a sorter and a pick-to-light module"), fact("Raised sorter uptime from 91% to 98.5%")], backs: ["automated distribution systems", "SAP", "Kronos", "pick-to-light"], next: { type: "done", topic: "", question: "", why: "", closest: "" } } as never];
+    await act(user.id, v.current!.id, "answer", story, APP);
+    const [p] = await db.select({ notes: schema.profiles.skillNotes }).from(schema.profiles).where(eq(schema.profiles.userId, user.id));
+    expect((p.notes ?? []).map((n) => n.skill).sort()).toEqual(["automated distribution systems", "pick-to-light"]);
+    expect(p.notes?.[0].story).toBe("Ran a sorter and a pick-to-light module. Raised sorter uptime from 91% to 98.5%");
+  });
+
+  it("shows the model the keyword the answer was asked about, so it can back it (#1662)", async () => {
+    const APP = "00000000-0000-4000-8000-000000000001";
+    const { user } = await seedUser(ALL_ANSWERS);
+    focus = ["financial reporting", "budgeting"];
+    replies = [ask("financial reporting", "Tell me about financial reporting you owned.")];
+    const v = await openInterview(user.id, APP);
+    replies = [{ backs: [], facts: [], next: { type: "new_topic", topic: "budgeting", question: "Tell me about a budget you built.", why: "", closest: "" } }];
+    await act(user.id, v.current!.id, "answer", "Each month I produce the consolidated statements and a variance pack for the board.", APP);
+    const prompt = completeJSON.mock.calls.at(-1)![0].user as string;
+    expect(prompt).toContain("<answer_keywords the newest answer was asked about; it can back these>\n- financial reporting\n</answer_keywords>");
+    expect(prompt).toContain("<priority_keywords from a job they are applying to; ask about these first>\n- budgeting\n</priority_keywords>");
+  });
+
+  it("stops when asked to: the facts are saved, no next question, and the note says it stopped", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    replies = [ask("F&B programs")];
+    const v = await openInterview(user.id);
+    // The model would ask another question; a stop request wins.
+    replies = [{ backs: [], facts: [{ text: "Ran F&B for 3 venues", kind: "result", private: false, reason: "" } as never], next: { type: "new_topic", topic: "Budgets", question: "Tell me about budgets.", why: "", closest: "" } }];
+    const r = await act(user.id, v.current!.id, "answer", "Ran F&B for 3 venues. Ok, enough for today, can we stop here?");
+    expect(r.note).toBe(STOP_NOTE);
+    expect((await turns(user.id)).filter((t) => t.outcome === "pending")).toHaveLength(0);
+    expect((await facts(user.id)).map((f) => f.text)).toContain("Ran F&B for 3 venues");
   });
 });

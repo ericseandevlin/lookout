@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = authed<Ctx>(async (_req, { user, params }) => {
   if (!canUseAutoApply(user)) throw new HttpError(404, "Not found");
   const d = await getApplicationDetail(user.id, (await params).id);
-  // AI spend is for admins; once auto-apply opens to everyone, the person applying doesn't see it (#1531).
+  // AI spend is for admins. The person applying doesn't see it (#1531).
   return json(isAdmin(user) ? d : { ...d, report: { ...d.report, usd: undefined } });
 });
 

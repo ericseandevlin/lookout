@@ -17,7 +17,7 @@ export const POST = authed(async (_req, { user }) => {
     for (const r of rows) {
       await tx
         .update(schema.userOpportunities)
-        .set({ pinned: false, archived: false, stage: kindOf(r.type).defaultStage, notes: "", seenAt: null })
+        .set({ pinned: false, archived: false, stage: kindOf(r.type).defaultStage, notes: "", seenAt: null, closedFrom: null })
         .where(
           and(
             eq(schema.userOpportunities.searchId, search.id),

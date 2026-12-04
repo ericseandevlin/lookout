@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { COMPARE_INK, compareComp, compareText, parseCurrentComp } from "@/lib/currentComp";
+import { COMPARE_INK, compareComp, compareText, parseCurrentComp, showCurrentComp } from "@/lib/currentComp";
 import type { Find } from "@/lib/types";
 import { api, useStore } from "./store";
 import { color, font } from "@/lib/tokens";
@@ -43,7 +43,7 @@ export function CurrentCompField() {
   const [draft, setDraft] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const value = draft ?? (amount ? amount.toLocaleString("en-US") : "");
+  const value = draft ?? showCurrentComp(amount);
   const parsed = parseCurrentComp(value);
 
   const run = async (fn: () => Promise<{ amount: number | null }>, done: string) => {

@@ -54,7 +54,7 @@ export function JobsPage({ inviteOnly, channel }: { inviteOnly: boolean; channel
               <Card title="It looks where jobs are">Job boards and company career pages. Roles already on your board are skipped.</Card>
               <Card title="It reads each one">The full posting, not the title and a snippet. Pay, location and level come from the page itself.</Card>
               <Card title="It scores it">A 1 to 5 match and the reasons, in plain words. You can see why a role ranked where it did.</Card>
-              <Card title="It follows your rules">A dealbreaker never makes the board. Under your pay floor or off on location, it&apos;s marked down, not hidden.</Card>
+              <Card title="It follows your rules">A dealbreaker or a role under your pay floor never makes the board. Off on location, it&apos;s marked down, not hidden.</Card>
               <Card title="It shows its work">After each search: what it looked at, what it threw out and why, and a tip when your answers are too narrow.</Card>
             </div>
           </section>

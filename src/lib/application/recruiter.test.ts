@@ -114,6 +114,23 @@ Design Systems Lead
     }
   });
 
+  it("doesn't read 0-to-1, 24/7 or 360-degree as a number, but keeps real scale (#1999)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of [
+      "Led 0-to-1 design of the payments app.",
+      "Led 0→1 work on onboarding.",
+      "Took the product from 0 to 1.",
+      "Led zero-to-one product discovery.",
+      "Ran 24/7 on-call support for the design system.",
+      "Kept a 24x7 status page.",
+      "Designed the 360-degree customer view.",
+      "Ran 360 feedback for the team.",
+    ])
+      expect(bareOf(line), line).toBe(true);
+    for (const line of ["Grew the app from 0 to 1M users.", "Took 0-to-1 work to 40% adoption.", "Managed 360 accounts.", "Ran 24/7 support for 3 regions."]) expect(bareOf(line), line).toBe(false);
+  });
+
   it("doesn't read a year or a version as a number, but keeps real scale (#1653)", () => {
     const bareOf = (line: string) =>
       recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
@@ -164,6 +181,19 @@ Design Systems Lead
     expect(f.some((x) => x.what.includes('"Accessibility Concepts"'))).toBe(true);
   });
 
+  it.each(["Familiar with Kubernetes, Terraform", "Exposure to Python and SQL", "Working knowledge of SQL", "Basic knowledge of Swift"])(
+    "flags %j at the start of a skills line (#1836)",
+    (skill) => {
+      const r = `# Maya Ortiz\nSenior Product Designer\n\n## Experience\n### Senior Product Designer, Acme\n- Grew the design system to 40 teams\n\n## Skills\n- ${skill}`;
+      expect(recruiterChecks("resume", r).filter((x) => x.what.endsWith("reads as vague."))).toHaveLength(1);
+    },
+  );
+
+  it("does not read lowercase 'design principles' as vague (#1836)", () => {
+    const r = "# Maya Ortiz\n\n## Skills\n- Strong design principles, Figma";
+    expect(recruiterChecks("resume", r).some((x) => x.what.endsWith("reads as vague."))).toBe(false);
+  });
+
   it("every finding says what, why and how", () => {
     for (const x of f) expect(x.what && x.why && x.fix).toBeTruthy();
   });
@@ -200,6 +230,17 @@ describe("recruiterChecks: cover letter", () => {
     expect(recruiterChecks("cover_letter", `Dear Team,\n\n${body} One more line of detail here.\n\n${contact}`).find((x) => x.dim === "length")!.what).toBe("About 224 words.");
   });
 
+  it("leaves the contact block out after 'Yours sincerely', 'Respectfully' and the other sign-offs (#1846)", () => {
+    const body = `I grew Acme's design system to 40 teams. ${"More detail here. ".repeat(70)}`.trim();
+    for (const so of ["Yours sincerely,", "Yours truly,", "Yours faithfully,", "Sincerely yours,", "Respectfully,", "Many thanks,", "With gratitude,", "With appreciation,", "Gratefully,", "Thank you for your consideration,", "Thank you for your time and consideration,"]) {
+      const contact = `${so}\nMaya Ortiz\nmaya@example.com\n555 123 4567\nlinkedin.com/in/mayaortiz\nmayaortiz.design`;
+      expect(recruiterChecks("cover_letter", `Dear Team,\n\n${body}\n\n${contact}`), so).toEqual([]);
+    }
+    // A closing sentence is still letter: "Thank you for your time." ends with a full stop.
+    const long = `Dear Team,\n\n${body}\n\nThank you for your time and consideration of my application today.\n\nBest,\nMaya`;
+    expect(recruiterChecks("cover_letter", long).find((x) => x.dim === "length")!.what).toBe("About 229 words.");
+  });
+
   it("flags the person moving into a field, not a team or product changing (#768)", () => {
     const framed = (s: string) => recruiterChecks("cover_letter", `Dear Team,\n\n${s}\n\nBest,\nMaya`).some((x) => x.dim === "relevance");
     for (const s of [
@@ -225,6 +266,42 @@ describe("recruiterChecks: cover letter", () => {
     for (const s of ["I’m writing to apply for the role.", "I’d like to apply for the role.", "I am reaching out about the role.", "I would love to join your team."]) expect(stock(s)).toBe(true);
     expect(stock("I’ve grown Acme's design system to 40 teams.")).toBe(false);
   });
+
+  it.each(["I am very excited to apply for the Product Designer role at Acme.", "I am so excited to apply for the role.", "I’m really excited to apply for the role.", "I was so excited to see this role."])(
+    "flags the stock opening %j with an adverb in it (#1837)",
+    (s) => {
+      expect(recruiterChecks("cover_letter", `Dear Hiring Manager,\n\n${s}\n\nBest,\nMaya`).some((x) => x.what === "The opening line is the stock one.")).toBe(true);
+    },
+  );
+
+  it("does not flag an opening that only starts with 'I am so' (#1837)", () => {
+    expect(recruiterChecks("cover_letter", "Dear Team,\n\nI am so used to shipping weekly that Acme's pace fits me.\n\nBest,\nMaya").some((x) => x.what === "The opening line is the stock one.")).toBe(false);
+  });
+
+  it.each([
+    "I am eager to apply for the Senior Designer role at Acme.",
+    "I’m keen to apply for this role.",
+    "I am delighted to apply for the Senior Designer role.",
+    "I am happy to apply for this role.",
+    "I was delighted to see the Senior Designer opening.",
+    "I am submitting my application for the Senior Designer role.",
+    "Please consider my application for the Senior Designer role.",
+    "I came across your posting for a Senior Designer and knew I had to apply.",
+    "I recently came across the Senior Designer role.",
+    "It is with great enthusiasm that I apply for the Senior Designer role.",
+    "I would be thrilled to join Acme.",
+    "I’d be delighted to join the team.",
+    "Allow me to introduce myself.",
+  ])("flags the stock opening %j (#1888)", (s) => {
+    expect(recruiterChecks("cover_letter", `Dear Hiring Team,\n\n${s} I led the checkout redesign, which lifted conversion 12%.\n\nBest regards,\nMaya`).some((x) => x.what === "The opening line is the stock one.")).toBe(true);
+  });
+
+  it.each(["I am confident Acme's checkout can convert 12% better; I did it at Shopco.", "I am happy shipping weekly, and I grew Acme's design system to 40 teams.", "I came to design from journalism and grew Acme's newsroom tools to 40 teams."])(
+    "does not flag %j (#1888)",
+    (s) => {
+      expect(recruiterChecks("cover_letter", `Dear Team,\n\n${s}\n\nBest,\nMaya`).some((x) => x.what === "The opening line is the stock one.")).toBe(false);
+    },
+  );
 
   it("passes a strong short letter", () => {
     expect(recruiterChecks("cover_letter", "Dear Team,\n\nI grew Acme's design system to 40 teams in two years.\n\nBest,\nMaya")).toEqual([]);
@@ -293,6 +370,16 @@ describe("recruiterChecks: a greeting with no comma (#1396)", () => {
   it.each(["Hello! ", "Hi there! ", "Dear Ms. Lee, "])("finds the stock opening after %j", (greeting) => {
     expect(whats(greeting + body)).toContain("The opening line is the stock one.");
   });
+
+  // Other greetings (#1761).
+  it.each(["To the Hiring Team,\n\n", "To the hiring manager: ", "Greetings,\n", "Hey team, ", "Good morning, "])("finds the stock opening after %j", (greeting) => {
+    expect(whats(greeting + body)).toContain("The opening line is the stock one.");
+  });
+
+  it("keeps a first sentence that starts 'To the'", () => {
+    const f = recruiterChecks("cover_letter", "To the best of my knowledge, I am writing to apply.\n\nBest,\nEric");
+    expect(f.map((x) => x.what)).not.toContain("The opening line is the stock one.");
+  });
 });
 
 describe("recruiterChecks: length counts words, not markdown marks (#1447)", () => {
@@ -312,4 +399,38 @@ describe("recruiterChecks: length counts words, not markdown marks (#1447)", () 
     // 10 roles of 6 bullets: 975 words.
     expect(length(draft(10, 6))?.what).toBe("About 975 words, likely more than two pages.");
   });
+});
+
+describe("recruiterChecks: the summary is judged whole (#2082)", () => {
+  const top = "# Ann Lee\nProduct Designer\nann@x.com\n\n## Summary\n";
+  const rest = "\n\n## Experience\n### Designer, Acme | 2019 – Present\n- Grew signups 20% with a new onboarding flow\n";
+  it("checks a summary written as a bullet for 'moving into' framing", () => {
+    const f = recruiterChecks("resume", top + "- Visual designer with eight years at agencies, now looking to move into product design at a startup." + rest);
+    expect(f.some((x) => x.dim === "relevance")).toBe(true);
+  });
+  it("counts a summary wrapped over two lines as one", () => {
+    const f = recruiterChecks(
+      "resume",
+      top +
+        "Product designer with eight years building consumer apps at agencies and fast-growing startups, leading user research, rapid prototyping\nand design systems work for teams of up to twelve people across web, iOS and Android, with a focus on onboarding." +
+        rest,
+    );
+    expect(f.filter((x) => /summary runs \d+ words/.test(x.what))).toHaveLength(1);
+  });
+  it("does not word-count a Summary made only of bullets", () => {
+    const bullets = Array.from({ length: 4 }, (_, i) => `- Led a team of ${i + 5} designers shipping a new checkout flow used by millions of customers each month`).join("\n");
+    expect(recruiterChecks("resume", top + bullets + rest).some((x) => /summary runs/.test(x.what))).toBe(false);
+  });
+});
+
+describe("recruiterChecks: 'Kindest regards', 'Warmest regards' and 'With best regards' are sign-offs (#2165)", () => {
+  const body = Array.from({ length: 215 }, (_, i) => (i % 2 ? "design" : "shipped")).join(" ") + ".";
+  const letter = (so: string) => `Dear Hiring Manager,\n\n${body}\n\n${so}\nJane Doe\njane.doe@example.com | (555) 123-4567 | linkedin.com/in/janedoe`;
+
+  it.each(["Kindest regards,", "Warmest regards,", "With best regards,", "With kind regards,", "Kind regards,", "Best regards,"])(
+    "leaves the contact block after %j out of the word count",
+    (so) => {
+      expect(recruiterChecks("cover_letter", letter(so)).map((f) => f.what)).toEqual([]);
+    },
+  );
 });

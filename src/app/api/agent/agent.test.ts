@@ -205,6 +205,23 @@ describe("POST /api/agent/runs/[id]/complete, other job types", () => {
     expect(sendDigest).toHaveBeenCalledWith(userId, r.id);
   });
 
+  it("sends pinned finds due soon when a scheduled run fails, and nothing for a manual one (#2124)", async () => {
+    const r = await run({ status: "running", trigger: "scheduled" });
+    expect((await post(r.id, { error: "Model down" })).status).toBe(200);
+    expect(sendDigest).toHaveBeenCalledWith(userId);
+    vi.mocked(sendDigest).mockClear();
+    const m = await run({ status: "running" });
+    await post(m.id, { error: "Model down" });
+    expect(sendDigest).not.toHaveBeenCalled();
+  });
+
+  it("sends pinned finds due soon when a scheduled run has no search left to save to (#2124)", async () => {
+    const r = await run({ status: "running", trigger: "scheduled" });
+    await db.delete(schema.searches);
+    expect((await post(r.id, { finds: [find] })).status).toBe(409);
+    expect(sendDigest).toHaveBeenCalledWith(userId);
+  });
+
   it("sends no digest after a manual run", async () => {
     const r = await run({ status: "running" });
     await post(r.id, { finds: [] });

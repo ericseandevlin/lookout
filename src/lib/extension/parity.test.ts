@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {}, schema: {} }));
-import { answersBox, checksBox, pickOne, pickOptions } from "@/lib/application/fillPlan";
+import { answersBox, checksBox, pickOne, pickOptions, placeName, placeOf } from "@/lib/application/fillPlan";
 import { dateAnswer, numberAnswer } from "@/lib/application/submit";
 
 /**
@@ -31,27 +31,39 @@ type Rules = {
   numberAnswer: (t: string) => string;
   dateAnswer: (t: string) => string;
   pickOne: (a: string, labels: string[]) => number;
+  placeOf: (t: string) => string | null;
+  placeName: (t: string) => string | null;
   pickOptions: (c: string, o: string[]) => string[];
   checksBox: (a: string) => boolean;
   answersBox: (a: string) => boolean;
 };
-const NAMES = ["norm", "startsWord", "compact", "sameText", "pickOptions", "checksBox", "answersBox", "pickOne", "numberAnswer", "dateAnswer"];
-const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, dateAnswer, pickOne, pickOptions, checksBox, answersBox };`)() as Rules;
+const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "pickOne", "numberAnswer", "dateAnswer"];
+const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
 
 describe("fill.js answer rules match the worker's (#1541)", () => {
   it("reads the same number", () => {
-    for (const t of ["$165,000", "$165k", "165K", "$120-150k", "120 - 150k", "100 to 120k", "$1.5M", "1.2m", "$95.50", "12", "5+ years", "Over a decade", "", "$1,200,000", "150k-180k", "about 2,000 hours", "$120 K", "$120 K - $150 K", "165 thousand", "1.2 million", "5 m", "5 months", "2 Months", "120 TO 150K"])
+    for (const t of ["$165,000", "$165k", "165K", "$120-150k", "120 - 150k", "100 to 120k", "$1.5M", "1.2m", "$95.50", "12", "5+ years", "Over a decade", "", "$1,200,000", "150k-180k", "about 2,000 hours", "$120 K", "$120 K - $150 K", "165 thousand", "1.2 million", "5 m", "5 months", "2 Months", "120 TO 150K", "€90.000", "90.000,00 €", "1.250.000", "$2.300K", "150 000 €", "CHF 150'000", "1\u00a0250\u00a0000", "150 000,00 €", "12 3456", "CHF 150’000", "1’250’000", "€ 90.000,-", "90.000,-- EUR", "150 000,- €", "it’s 5 years", "Between 150 and 170k", "150 and 170k", "5 years and 3 months", "1,2 Mio", "1.2 mil", "$1.2MM", "25 lakh", "30L", "25-30 lakh", "1.5 crore", "5 l", "5 mm", "3 miles", "Mid 170s", "Low 200s", "$180s", "high $90s", "late 20s", "1990s", "$120-150,000", "$120 - $150,000", "150 to 180,000", "5 - 10 years", "2 to 3", "5 to 10,000"])
       expect(ext.numberAnswer(t), t).toBe(numberAnswer(t));
   });
 
   it("reads the same date", () => {
     for (const t of [
+      "January 2027",
+      "Jan. 2027",
+      "01/2027",
+      "2027-01",
+      "market 2026",
       "12/01/2026",
       "12-01-2026",
       "2026-12-01",
       "2026/12/1",
       "12/15/26",
       "December 1, 2026",
+      "1-Dec-2026",
+      "1st of December 2026",
+      "2026.12.01",
+      "01.12.2026",
+      "31.02.2026",
       "Dec. 1st, 2026",
       "Sept 3 2026",
       "1 Dec 2026",
@@ -60,8 +72,66 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       "02/29/2028",
       "02/29/2027",
       "13/01/2026",
+      "15/01/2027",
+      "31-12-2026",
+      "15/13/2027",
+      "Dec-2026",
+      "December-2026",
+      "2026-12-01T09:00:00Z",
       "Two weeks after an offer",
+      "Two weeks from today",
+      "A month from now",
+      "Not immediately; I need 4 weeks notice",
+      "Dec 1",
+      "1 December",
+      "the 1st of December",
+      "Jan 5",
+      "Feb 30",
+      "I may start in 2 weeks",
+      "May 2 weeks after an offer",
       "ASAP",
+      "As soon as possible",
+      "Immediately",
+      "Available now",
+      "Tomorrow",
+      "2 weeks",
+      "two-week notice",
+      "2-3 weeks",
+      "a couple of weeks",
+      "1 month notice",
+      "Three months after signing",
+      "Next month",
+      "5 years in marketing",
+      "6 months of experience",
+      "Open to discuss",
+      "Feb 29",
+      "Next Monday",
+      "This Thursday",
+      "End of the week",
+      "End of the month",
+      "Mid-January",
+      "End of January 2027",
+      "Early December",
+      "Available in March",
+      "A fortnight",
+      "12/15",
+      "15/1",
+      "24/7",
+      "Maybe later",
+      // #2088
+      "Q1 2027",
+      "End of Q1",
+      "Next quarter",
+      "Early 2027",
+      "Next year",
+      "Summer",
+      "Next winter",
+      "Winter 2027",
+      "After the holidays",
+      "After Christmas",
+      "In the new year",
+      "End of next month",
+      "Since 2019",
       "",
     ])
       expect(ext.dateAnswer(t), t).toBe(dateAnswer(t));
@@ -79,9 +149,20 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["LinkedIn", "Company website", "Referral from an employee"],
       ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years", "10+ years"],
       ["0-1", "1-2", "1.5", "12+"],
+      ["United States", "United Kingdom", "Ukraine", "Australia", "India"],
+      ["USA", "UK", "Canada"],
+      ["New Jersey", "New York", "Nevada", "Indiana", "District of Columbia"],
+      ["NY", "NJ", "IN", "DC"],
     ];
-    const answers = ["No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", ""];
+    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", ""];
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
+  it("reads the same place names (#2032)", () => {
+    for (const t of ["USA", "U.S.A.", "Usa", "us", "The Netherlands", "Korea, Republic of", "NY", "ny", "Me", "ME", "Washington, D.C.", "District of Columbia", "Paris", "", "GB"]) {
+      expect(ext.placeOf(t), t).toBe(placeOf(t));
+      expect(ext.placeName(t), t).toBe(placeName(t));
+    }
   });
 
   it("ticks the same boxes on a select-all question", () => {

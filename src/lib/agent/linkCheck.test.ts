@@ -13,7 +13,7 @@ vi.mock("@/lib/db", () => ({ db, schema }));
 
 // Each posting URL answers with whatever the test put here: page text, or an error to throw.
 const pages = new Map<string, string | Error>();
-const fetchPage = vi.fn(async (url: string) => {
+const fetchPage = vi.fn(async (url: string): Promise<{ url: string; html: string; redirects?: string[] }> => {
   const p = pages.get(url);
   if (p instanceof Error) throw p;
   return { url, html: `<p>${p ?? ""}</p>` };
@@ -85,6 +85,33 @@ describe("closeGonePostings", () => {
     expect(f.linkCheck?.goneSince).toBe(T0.toISOString());
   });
 
+  // job-boards.greenhouse.io/airbnb/jobs/1 -> /airbnb?error=true -> careers.airbnb.com/positions/ (#1925).
+  it("closes a Greenhouse job whose redirect passes ?error=true on its way to the company's careers page (#1925)", async () => {
+    const url = "https://job-boards.greenhouse.io/airbnb/jobs/4001234005";
+    const id = await addFind(url);
+    const careers = "https://careers.airbnb.com/positions/";
+    const landed = { url: careers, html: "<h1>Open positions</h1><p>Engineering, Design, Product</p>", redirects: ["https://job-boards.greenhouse.io/airbnb?error=true", careers] };
+    fetchPage.mockImplementationOnce(async () => landed).mockImplementationOnce(async () => landed);
+    await closeGonePostings(userId, T0);
+    expect(await closeGonePostings(userId, hoursLater(20))).toBe(1);
+    const f = await find(id);
+    expect(f.stage).toBe("Closed");
+    expect(f.linkCheck).toMatchObject({ state: "gone", reason: "the job board says it's closed" });
+  });
+
+  // breezy-hr.breezy.hr/p/<id> -> breezy-hr.breezy.hr/ (#1928).
+  it("closes a job the board sends up to its list of jobs (#1928)", async () => {
+    const url = "https://breezy-hr.breezy.hr/p/0123456789ab-product-designer";
+    const id = await addFind(url);
+    const landed = { url: "https://breezy-hr.breezy.hr/", html: "<h1>Open positions</h1><p>Engineering, Design, Product</p>", redirects: ["https://breezy-hr.breezy.hr/"] };
+    fetchPage.mockImplementationOnce(async () => landed).mockImplementationOnce(async () => landed);
+    await closeGonePostings(userId, T0);
+    expect(await closeGonePostings(userId, hoursLater(20))).toBe(1);
+    const f = await find(id);
+    expect(f.stage).toBe("Closed");
+    expect(f.linkCheck).toMatchObject({ state: "gone", reason: "the job board sent it to its list of jobs" });
+  });
+
   it("dates the closed note in the app's zone, not UTC (#1223)", async () => {
     const id = await addFind("https://jobs.test/1");
     pages.set("https://jobs.test/1", "This job is no longer available.");
@@ -92,6 +119,29 @@ describe("closeGonePostings", () => {
     await closeGonePostings(userId, evening);
     expect(await closeGonePostings(userId, new Date(evening.getTime() + 20 * 3600_000))).toBe(1);
     expect((await find(id)).notes).toBe("Closed: the posting was gone (page says it's closed) as of 2026-11-12. Lookout archived it.");
+  });
+
+  it.each([
+    '<div class="closed-banner" style="display:none">This job is no longer accepting applications.</div><h1>Designer</h1>',
+    "<div hidden><p>This position has been filled.</p></div><h1>Designer</h1>",
+    '<template x-if="job.closed"><p>Sorry, this job is no longer available.</p></template><h1>Designer</h1>',
+    '<!-- <div class="alert"><p>This position has been filled.</p></div> --><h1>Designer</h1>',
+  ])("keeps a live job open when its closed text is hidden from the reader: %s (#1733)", async (html) => {
+    const id = await addFind("https://jobs.test/1");
+    pages.set("https://jobs.test/1", html);
+    await closeGonePostings(userId, T0);
+    expect(await closeGonePostings(userId, hoursLater(20))).toBe(0);
+    const f = await find(id);
+    expect(f.stage).toBe("Not applied");
+    expect(f.linkCheck?.state).toBe("open");
+  });
+
+  it("still closes a job whose closed text is shown, next to a hidden element (#1733)", async () => {
+    const id = await addFind("https://jobs.test/1");
+    pages.set("https://jobs.test/1", '<div style="display:none">Apply now</div><p>This position has been filled.</p>');
+    await closeGonePostings(userId, T0);
+    expect(await closeGonePostings(userId, hoursLater(20))).toBe(1);
+    expect((await find(id)).stage).toBe("Closed");
   });
 
   it("cancels a queued application for a posting it closes, and leaves one further along (#827)", async () => {
@@ -108,6 +158,10 @@ describe("closeGonePostings", () => {
     expect(await closeGonePostings(userId, hoursLater(20))).toBe(2);
     const status = Object.fromEntries((await db.select().from(schema.applications)).map((a) => [a.opportunityId, a.status]));
     expect(status).toEqual({ [queued]: "canceled", [drafted]: "needs_review" });
+    // Marked as the link check's cancel, with the day it was first seen gone, so a repost starts it again (#2098).
+    const reports = Object.fromEntries((await db.select().from(schema.applications)).map((a) => [a.opportunityId, a.report]));
+    expect(reports[queued]).toEqual({ canceledGone: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    expect(reports[drafted]).toEqual({});
   });
 
   it("keeps a note they typed while the run was checking links (#656)", async () => {

@@ -10,7 +10,7 @@ import { answersBox, checksBox, pickOne, pickOptions } from "@/lib/application/f
  */
 const SOURCE = readFileSync(path.resolve(__dirname, "../../../extension/firefox/fill.js"), "utf8");
 
-type Step = { prompt: string; kind: string; content?: string; options?: string[]; required?: boolean; itemKind?: string; file?: { name: string; base64: string } };
+type Step = { prompt: string; kind: string; nth?: number; content?: string; options?: string[]; required?: boolean; itemKind?: string; file?: { name: string; base64: string } };
 type Packet = { steps: Step[]; phoneCountry?: string };
 type LogRow = { prompt: string; required?: boolean; ok: boolean; how: string };
 type Listener = (msg: unknown) => Promise<unknown>;
@@ -79,6 +79,15 @@ describe("extension fill: text fields", () => {
       [true, "typed"],
     ]);
     expect([p.value("#fn"), p.value("#em"), p.value("#li"), p.value("#why")]).toEqual(["Pat", "pat@example.com", "https://linkedin.com/in/pat", "Because."]);
+  });
+
+  it("puts a repeated follow-up into its own box, not the first one (#2084)", async () => {
+    const p = page(`
+      <label for="e1">If yes, please explain</label><textarea id="e1"></textarea>
+      <label for="e2">If yes, please explain</label><textarea id="e2"></textarea>`);
+    const log = await p.fill({ steps: [text("If yes, please explain", "First."), { ...text("If yes, please explain", "Second."), nth: 1 }] });
+    expect(log.map((r) => r.ok)).toEqual([true, true]);
+    expect([p.value("#e1"), p.value("#e2")]).toEqual(["First.", "Second."]);
   });
 
   it("counts Greenhouse's double label (label for plus aria-labelledby) once", async () => {
@@ -372,7 +381,7 @@ describe("extension fill: choices", () => {
     expect((p.doc.querySelector("#w-y") as HTMLInputElement).checked).toBe(false);
   });
 
-  it.each(["✱", "(required)"])("checks a question-labeled radio marked %s (#1160)", async (mark) => {
+  it.each(["✱", "(required)", "(optional)", "(Optional)"])("checks a question-labeled radio marked %s (#1160, #1769)", async (mark) => {
     const p = page(`<span id="q9">Can you work onsite? ${mark}</span>
       <input type="radio" name="w" id="w-y" aria-labelledby="q9 l1"><span id="l1">Yes</span>
       <input type="radio" name="w" id="w-n" aria-labelledby="q9 l2"><span id="l2">No</span>`);
@@ -459,14 +468,14 @@ describe("extension fill: choices", () => {
     expect((p.doc.querySelector("#o1") as HTMLInputElement).checked).toBe(false);
   });
 
-  it("ticks a lone labeled checkbox on any yes, by the same rule as the server (#669)", async () => {
-    const answers = ["Yes, I agree", "I acknowledge", "I certify", "No", "", "I do not agree", "Agreed", "I have read and agree", "I understand", "I have read and understand", "I authorize", "I attest"];
+  it("ticks a lone labeled checkbox on any yes, by the same rule as the server (#669, #1824)", async () => {
+    const answers = ["Yes, I agree", "I acknowledge", "I certify", "No", "", "I do not agree", "Agreed", "I have read and agree", "I understand", "I have read and understand", "I authorize", "I attest", "I have read, understood and agree", "I declare", "I give my consent"];
     const p = page(answers.map((_, i) => `<label><input type="checkbox" id="b${i}"> Consent ${i}</label>`).join(""));
     const log = await p.fill({ steps: answers.map((content, i) => ({ prompt: `Consent ${i}`, kind: "text", content, required: false })) });
     const ticked = answers.map((_, i) => (p.doc.querySelector(`#b${i}`) as HTMLInputElement).checked);
-    expect(ticked).toEqual([true, true, true, false, false, false, true, true, true, true, true, true]);
+    expect(ticked).toEqual([true, true, true, false, false, false, true, true, true, true, true, true, true, true, true]);
     expect(ticked).toEqual(answers.map(checksBox));
-    expect(log.map((l) => l.how)).toEqual(["checked", "checked", "checked", "left unchecked", "left unchecked", "left unchecked", "checked", "checked", "checked", "checked", "checked", "checked"]);
+    expect(log.map((l) => l.how)).toEqual(["checked", "checked", "checked", "left unchecked", "left unchecked", "left unchecked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked"]);
   });
 
   it("never unticks a box whose label only holds a text answer's question (#1112)", async () => {
@@ -744,6 +753,25 @@ describe("extension fill: custom dropdowns", () => {
     expect((p.doc.querySelector("#cc") as HTMLInputElement).dataset.picked).toBe("United States");
   });
 
+  it("sets the phone's picker to the country the packet names (#1794)", async () => {
+    const p = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><input id="cc" role="combobox">`);
+    combobox(p.w, "cc", ["United States", "United Kingdom +44"]);
+    const log = await p.fill({ steps: [text("Phone", "+44 20 7946 0958")], phoneCountry: "United Kingdom" });
+    expect(log[1]).toEqual({ prompt: "Phone country", ok: true, how: "picked option" });
+    expect((p.doc.querySelector("#cc") as HTMLInputElement).dataset.picked).toBe("United Kingdom +44");
+  });
+
+  it("selects the packet's country in a native <select>, and says so when it isn't there (#1794)", async () => {
+    const opts = `<option value="us">United States</option><option value="de">Germany</option>`;
+    const p = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><select id="cc">${opts}</select>`);
+    const log = await p.fill({ steps: [text("Phone", "+49 30 123456")], phoneCountry: "Germany" });
+    expect(log[1]).toEqual({ prompt: "Phone country", ok: true, how: "selected" });
+    expect(p.value("#cc")).toBe("de");
+    const q = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><select id="cc">${opts}</select>`);
+    const miss = await q.fill({ steps: [text("Phone", "+33 1 23 45 67 89")], phoneCountry: "France" });
+    expect(miss[1]).toEqual({ prompt: "Phone country", ok: false, how: "France not in the list" });
+  });
+
   it("picks United States from a native country <select> next to the phone", async () => {
     const p = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label>
       <select id="cc"><option value="um">United States Minor Outlying Islands</option><option value="us">United States</option></select>`);
@@ -838,6 +866,30 @@ describe("extension fill: uploads", () => {
     expect([name("a"), name("b")]).toEqual(["r.docx", "c.docx"]);
   });
 
+  it("never puts the letter in a second upload labeled for another document, so that upload keeps its file (#2116)", async () => {
+    const p = page(`<form><div><label for="cv">Resume/CV</label><input type="file" id="cv"></div><div><label for="tr">Transcript</label><input type="file" id="tr"></div></form>`);
+    const log = await p.fill({
+      steps: [
+        { prompt: "Resume/CV", kind: "file", itemKind: "resume", required: true, file: docx("Resume.docx") },
+        { prompt: "Cover letter", kind: "file", itemKind: "cover_letter", required: false, content: "Dear team", file: docx("Letter.docx") },
+        { prompt: "Transcript", kind: "file", itemKind: "answer", required: true, file: docx("Transcript.docx") },
+      ],
+    });
+    expect([fileName(p, "cv"), fileName(p, "tr")]).toEqual(["Resume.docx", "Transcript.docx"]);
+    expect(log.map((r) => r.how)).toEqual(["uploaded .docx", "upload field not found", "uploaded .docx"]);
+  });
+
+  it("still puts the letter in a second upload with a general label (#2116)", async () => {
+    const p = page(`<div><label for="cv">Resume/CV</label><input type="file" id="cv"></div><div><span>Additional documents</span><input type="file" id="ad"></div>`);
+    await p.fill({
+      steps: [
+        { prompt: "Resume/CV", kind: "file", itemKind: "resume", file: docx("Resume.docx") },
+        { prompt: "Cover letter", kind: "file", itemKind: "cover_letter", content: "Dear team", file: docx("Letter.docx") },
+      ],
+    });
+    expect(fileName(p, "ad")).toBe("Letter.docx");
+  });
+
   it("never puts another upload in the resume's input when its own label isn't found (#1030)", async () => {
     const p = page(`<div><label>Resume/CV</label><input type="file" id="cv"></div><div><span>Attach a file</span><input type="file" id="pf"></div>`);
     const log = await p.fill({
@@ -861,6 +913,18 @@ describe("extension fill: uploads", () => {
     expect(log.map((r) => r.how)).toEqual(["uploaded .docx", "typed the letter"]);
     expect((p.doc.getElementById("t") as HTMLTextAreaElement).value).toBe("Dear team,\nI build design systems.");
     expect(fileName(p, "cv")).toBe("Resume.docx");
+  });
+
+  it("says a typed letter is too long for a text box with a character limit (#2104)", async () => {
+    const p = page(`<div><label for="cv">Resume</label><input type="file" id="cv"></div><div><label for="t">Cover Letter</label><textarea id="t" maxlength="2000"></textarea></div>`);
+    const letter = "Dear team, ".repeat(220).trim();
+    const fits = "Dear team,\nI build design systems.";
+    const steps = (content: string) => [
+      { prompt: "Resume", kind: "file", itemKind: "resume", file: docx("Resume.docx") },
+      { prompt: "Cover Letter", kind: "file", itemKind: "cover_letter", content, file: docx("Letter.docx") },
+    ];
+    expect((await p.fill({ steps: steps(letter) }))[1]).toMatchObject({ ok: false, how: `answer is ${letter.length} characters, the field takes 2000` });
+    expect((await p.fill({ steps: steps(fits) }))[1]).toMatchObject({ ok: true, how: "typed the letter" });
   });
 
   it("reports a missing file or a page with no upload field", async () => {
@@ -988,12 +1052,31 @@ describe("extension probe and submit watch", () => {
     expect(log[0]).toMatchObject({ ok: true, how: "typed" });
   });
 
+  it("a number field reads the k of a range with £ on both ends, like the worker (#1771)", async () => {
+    const p = page(`<label for="s">Desired salary</label><input id="s" type="number">`);
+    const log = await p.fill({ steps: [{ prompt: "Desired salary", kind: "text", content: "£60 - £70k", required: true }] });
+    expect(p.value("#s")).toBe("60000");
+    expect(log[0]).toMatchObject({ ok: true, how: "typed" });
+  });
+
   it("a number field reads a k after the number, like the worker (#1168)", async () => {
     const p = page(`<label for="s">Desired salary</label><input id="s" type="number">`);
     const log = await p.fill({ steps: [{ prompt: "Desired salary", kind: "text", content: "$165k", required: true }] });
     expect(p.value("#s")).toBe("165000");
     expect(log[0]).toMatchObject({ ok: true, how: "typed" });
   });
+
+  for (const [content, want] of [
+    ["7,5", "7.5"],
+    ["1,5 years", "1.5"],
+    ["$85,50 per hour", "85.50"],
+    ["$150,000", "150000"],
+  ])
+    it(`a decimal comma is a decimal point: "${content}" goes in as ${want} (#2118)`, async () => {
+      const p = page(`<label for="y">Years of experience</label><input id="y" type="number">`);
+      await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content, required: true }] });
+      expect(p.value("#y")).toBe(want);
+    });
 
   it("a number field with no number in the answer is not filled (#1140)", async () => {
     const p = page(`<label for="y">Years of experience</label><input id="y" type="number">`);
@@ -1017,16 +1100,16 @@ describe("extension probe and submit watch", () => {
       expect(log[0]).toMatchObject({ ok: true, how: "typed" });
     });
 
-  it("a date field with an impossible day is not filled (#1295)", async () => {
+  it("a date field with a day past the month's end gets the month's last day (#2021)", async () => {
     const p = page(`<label for="d">Earliest start date</label><input id="d" type="date">`);
     const log = await p.fill({ steps: [{ prompt: "Earliest start date", kind: "text", content: "2026-02-30", required: true }] });
-    expect(p.value("#d")).toBe("");
-    expect(log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
+    expect(p.value("#d")).toBe("2026-02-28");
+    expect(log[0]).toMatchObject({ ok: true, how: "typed" });
   });
 
-  it("a date field with no date in the answer is not filled (#1242)", async () => {
+  it("a date field with no time in the answer is not filled (#1242, #2021)", async () => {
     const p = page(`<label for="d">Earliest start date</label><input id="d" type="date">`);
-    const log = await p.fill({ steps: [{ prompt: "Earliest start date", kind: "text", content: "Two weeks after an offer", required: true }] });
+    const log = await p.fill({ steps: [{ prompt: "Earliest start date", kind: "text", content: "Open to discuss", required: true }] });
     expect(p.value("#d")).toBe("");
     expect(log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
   });
@@ -1055,7 +1138,7 @@ describe("extension probe and submit watch", () => {
     expect(p.value("#c")).toBe("us");
   });
 
-  for (const legend of ["How did you hear about us? (required)", "How did you hear about us?✱"])
+  for (const legend of ["How did you hear about us? (required)", "How did you hear about us?✱", "How did you hear about us? (optional)"])
     it(`radio group "${legend}" beats the "If other" text box (#1150)`, async () => {
       const p = page(`<fieldset><legend>${legend}</legend>
           <label><input type="radio" name="src" id="li"> LinkedIn</label><label><input type="radio" name="src" id="ot"> Other</label></fieldset>
@@ -1065,6 +1148,14 @@ describe("extension probe and submit watch", () => {
       expect((p.doc.getElementById("li") as HTMLInputElement).checked).toBe(true);
       expect(p.value("#o")).toBe("");
     });
+
+  it('radio group "... (optional)" beats an "If other" text box placed before it (#2120)', async () => {
+    const p = page(`<label for="o">If other, how did you hear about us?</label><input id="o">
+        <fieldset><legend>How did you hear about us? (optional)</legend>
+        <label><input type="radio" name="src" id="li"> LinkedIn</label><label><input type="radio" name="src" id="rf"> Referral</label></fieldset>`);
+    await p.fill({ steps: [{ prompt: "How did you hear about us?", kind: "choice", content: "LinkedIn", options: ["LinkedIn", "Referral"], required: false }] });
+    expect([(p.doc.getElementById("li") as HTMLInputElement).checked, p.value("#o")]).toEqual([true, ""]);
+  });
 });
 
 describe("extension fill: button inputs are not fields (#1399)", () => {
