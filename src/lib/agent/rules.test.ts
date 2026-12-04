@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, hiddenByFloor, jobPageUrl, legacyFingerprint, looseModeFingerprint, listPage, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, legacyFingerprint, looseModeFingerprint, listPage, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -937,5 +937,20 @@ describe("hiddenByFloor (#1963)", () => {
     expect(hiddenByFloor({ ...find, pinned: true }, 220000)).toBe(false);
     expect(hiddenByFloor({ ...find, stage: "Applied" }, 220000)).toBe(false);
     expect(hiddenByFloor({ ...find, applied: true }, 220000)).toBe(false);
+  });
+});
+
+describe("fullTitle (#838, #2151)", () => {
+  it("keeps the parenthetical, so two teams stay two jobs", () => {
+    expect(fullTitle("Product Designer (Payments)")).toBe("product designer payments");
+    expect(fullTitle("Product Designer (Payments)")).not.toBe(fullTitle("Product Designer (Identity)"));
+  });
+  it("folds case, accents and punctuation the same way the fingerprint does", () => {
+    expect(fullTitle("Sénior UX/UI Designer — Café")).toBe("senior ux ui designer cafe");
+    expect(fullTitle("  Lead,  Design  ")).toBe("lead design");
+  });
+  it("keeps words in other scripts", () => {
+    expect(fullTitle("デザイナー")).not.toBe("");
+    expect(fullTitle("デザイナー")).not.toBe(fullTitle("エンジニア"));
   });
 });
