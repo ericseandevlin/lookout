@@ -197,7 +197,7 @@ export function Settings() {
       <Row title="Reset board" help="Clears pins, archives, stages, notes and new-find dots. Your finds, profile and materials stay.">
         <button onClick={resetBoard} className="h-danger" style={btn("danger")}>Reset board</button>
       </Row>
-      <Row title="Delete everything" danger help="Permanently removes your account, profile answers, resume, links, board activity and settings. This can’t be undone.">
+      <Row title="Delete everything" danger help="Permanently removes your account, profile answers, resume, links, what Lookout knows, applications, board activity and settings. This can’t be undone.">
         <button onClick={() => setDelModal(true)} className="h-danger-solid" style={btn("solid")}>Delete everything</button>
       </Row>
 
@@ -224,7 +224,7 @@ function DeleteModal({ close }: { close: () => void }) {
       setBusy(false);
     }
   };
-  const items = ["Profile answers", "Resume", "LinkedIn and links", "Pins and archives", "Stages and notes", "Settings"];
+  const items = ["Profile answers", "Resume", "LinkedIn and links", "What Lookout knows", "Applications", "Pins and archives", "Stages and notes", "Settings"];
   return (
     <>
       <div onClick={close} style={{ position: "fixed", inset: 0, background: "rgba(29,26,15,.45)", zIndex: 30 }} />
