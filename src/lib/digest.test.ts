@@ -309,6 +309,24 @@ describe("sendDigest", () => {
     expect(m.text).not.toContain("Archived");
   });
 
+  it("leaves out finds they already passed on or that ended, without archiving (#2123)", async () => {
+    for (const stage of ["Nope", "Not selected", "Ghosted", "Closed"]) await find(stage, { stage });
+    await find("Kept");
+    await find("Applied", { stage: "Applied" });
+    await sendDigest(userId);
+    const [m] = sent();
+    expect(m.subject).toBe("Lookout: 2 new finds");
+    expect(m.text).not.toMatch(/\/5 {2}(Nope|Not selected|Ghosted|Closed),/);
+  });
+
+  it("leaves out a posting they passed on one board when another search found it too (#2123)", async () => {
+    const id = await find("Passed", { stage: "Nope", ago: 3600_000 });
+    const [{ id: s2 }] = await db.insert(schema.searches).values({ userId, name: "Second", answers: {} }).returning();
+    await db.insert(schema.userOpportunities).values({ userId, searchId: s2, opportunityId: id, score: 5, addedVia: "agent" });
+    await sendDigest(userId);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
   it("leaves out links they added themselves and imports (#1127)", async () => {
     await find("Found by search");
     await find("Added by link", { via: "manual", score: 5 });
