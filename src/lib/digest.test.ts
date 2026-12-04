@@ -327,6 +327,23 @@ describe("sendDigest", () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 
+  it("leaves out a posting marked Nope in the app, which archives it, when another search found it in the same window (#2128)", async () => {
+    const id = await find("Passed", { stage: "Nope", archived: true, ago: 3600_000 });
+    const [{ id: s2 }] = await db.insert(schema.searches).values({ userId, name: "Second", answers: {} }).returning();
+    await db.insert(schema.userOpportunities).values({ userId, searchId: s2, opportunityId: id, score: 5, addedVia: "agent" });
+    await sendDigest(userId);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("still lists a posting the link check closed on another board (#2128)", async () => {
+    const id = await find("Repost", { stage: "Closed", archived: true, ago: 3600_000 });
+    await db.update(schema.userOpportunities).set({ closedFrom: "New" }).where(eq(schema.userOpportunities.opportunityId, id));
+    const [{ id: s2 }] = await db.insert(schema.searches).values({ userId, name: "Second", answers: {} }).returning();
+    await db.insert(schema.userOpportunities).values({ userId, searchId: s2, opportunityId: id, score: 5, addedVia: "agent" });
+    await sendDigest(userId);
+    expect(sent()[0].text).toContain("Repost");
+  });
+
   it("leaves out links they added themselves and imports (#1127)", async () => {
     await find("Found by search");
     await find("Added by link", { via: "manual", score: 5 });
