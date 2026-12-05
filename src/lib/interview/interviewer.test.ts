@@ -212,3 +212,10 @@ describe("a question back gets an answer to what was asked (walkthrough 12-04, #
     expect(p).toContain("answer what they asked in one short sentence (if they ask why, the reason Lookout asked: Coaching roles center on adult learning)");
   });
 });
+
+describe("why for a keyword question (#1662)", () => {
+  it("names the job, never our own word \"priority keyword\"", () => {
+    expect(INTERVIEW_SYSTEM).toContain(`why is "The job you're applying to asks for <keyword>."`);
+    expect(INTERVIEW_SYSTEM).toContain('Never write "priority keyword"');
+  });
+});
