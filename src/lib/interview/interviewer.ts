@@ -214,9 +214,11 @@ export type InterviewInput = {
   /** The newest answer is a question back ("what is this in reference to?"); askedWhy is why that question was asked. */
   askedBack?: boolean;
   askedWhy?: string;
-  /** Set on a retry: the topic the model picked that it may not ask, and why when it is not just the topic. */
-  refused?: string;
+  /** Set on a retry: the topics the model picked that it may not ask, and why the newest is refused when it is not just the topic. */
+  refused?: string[];
   refusedWhy?: string;
+  /** Nobody has been asked a gap question yet: a retry may not return "done" (#1662). */
+  mustAsk?: boolean;
   /** Keywords a job they are applying to asks for that their resume doesn't show yet: asked about first (#1485). */
   priority?: string[];
   /**
@@ -265,5 +267,5 @@ export function interviewPrompt(inp: InterviewInput) {
       }`
     : "\n\nNo answer to read this turn. Return no facts and pick the next question.";
   const answering = inp.thread?.length && inp.answering?.length ? `\n\n<answer_keywords the newest answer was asked about; it can back these>\n${inp.answering.map((t) => `- ${t}`).join("\n")}\n</answer_keywords>` : "";
-  return `<profile from the setup questions>\n${inp.profile || "(not given)"}\n</profile>\n\n<resume>\n${inp.resume.slice(0, 12000) || "(no resume yet)"}\n</resume>\n\n<known_facts>\n${facts.map((f) => `- ${f.text.slice(0, FACT_CHARS)}${f.shareable ? "" : " (private: understand it, never quote it)"}`).join("\n") || "(none yet)"}\n</known_facts>\n\n<top_finds the ${inp.finds.length} highest-match finds the person hasn't ruled out>\n${finds}\n</top_finds>\n\nTopics already covered: ${covered.join("; ") || "(none)"}\nNever ask again: ${closed.join("; ") || "(none)"}${inp.priority?.length ? `\n\n<priority_keywords from a job they are applying to; ask about these first>\n${inp.priority.map((t) => `- ${t}`).join("\n")}\n</priority_keywords>` : ""}${answering}${inp.refused ? `\nYou picked "${inp.refused}", which is not allowed${inp.refusedWhy ? `: ${inp.refusedWhy}` : ""}. Fix it or pick another question, or return "done".` : ""}${thread}`;
+  return `<profile from the setup questions>\n${inp.profile || "(not given)"}\n</profile>\n\n<resume>\n${inp.resume.slice(0, 12000) || "(no resume yet)"}\n</resume>\n\n<known_facts>\n${facts.map((f) => `- ${f.text.slice(0, FACT_CHARS)}${f.shareable ? "" : " (private: understand it, never quote it)"}`).join("\n") || "(none yet)"}\n</known_facts>\n\n<top_finds the ${inp.finds.length} highest-match finds the person hasn't ruled out>\n${finds}\n</top_finds>\n\nTopics already covered: ${covered.join("; ") || "(none)"}\nNever ask again: ${closed.join("; ") || "(none)"}${inp.priority?.length ? `\n\n<priority_keywords from a job they are applying to; ask about these first>\n${inp.priority.map((t) => `- ${t}`).join("\n")}\n</priority_keywords>` : ""}${answering}${inp.refused?.length ? `\nYou picked ${inp.refused.map((t) => `"${t}"`).join(", then ")}, which is not allowed${inp.refusedWhy ? `: ${inp.refusedWhy}` : ""}. ${inp.mustAsk ? "Pick a different topic: one the resume and known facts do not answer yet. They have not been asked anything, so do not return \"done\"." : 'Fix it or pick another question, or return "done".'}` : ""}${thread}`;
 }
