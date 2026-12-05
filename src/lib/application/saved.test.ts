@@ -439,6 +439,32 @@ describe("one question asked for two places (#1941)", () => {
   });
 });
 
+describe("a qualified answer keeps the plain one (#2167)", () => {
+  it("still answers the plain question after the qualified one is saved", () => {
+    let list = upsert([], "Phone", "212 555 0100");
+    list = upsert(list, "Phone (mobile)", "212 555 0199");
+    expect(list).toHaveLength(2);
+    expect(match(list, "Phone")).toBe("212 555 0100");
+    expect(match(list, "Phone (mobile)")).toBe("212 555 0199");
+  });
+
+  it("keeps the qualified answer when the plain one is saved after it", () => {
+    let list = upsert([], "Are you authorized to work? (United States)", "Yes");
+    list = upsert(list, "Are you authorized to work?", "No");
+    expect(list).toHaveLength(2);
+    expect(match(list, "Are you authorized to work? (United States)")).toBe("Yes");
+    expect(match(list, "Are you authorized to work?")).toBe("No");
+  });
+
+  it("still lets a hint or field marker fix the plain answer", () => {
+    let list = upsert([], "Phone", "555");
+    list = upsert(list, "Phone (Required)", "556");
+    list = upsert(list, "Phone (include country code)", "+1 557");
+    expect(list).toHaveLength(1);
+    expect(match(list, "Phone")).toBe("+1 557");
+  });
+});
+
 describe("a saved select-any answer (#2076)", () => {
   const q = "Which states are you authorized to work in?";
   const list = [{ key: answerKey(q), question: q, answer: "New Jersey\nNew York", updatedAt: "" }];
