@@ -23,6 +23,7 @@ import { AddLink } from "./finds/AddLink";
 import { FilterSheet } from "./finds/FilterSheet";
 import { Drawer } from "./finds/Drawer";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 export { Switch } from "./finds/Controls";
 
@@ -203,7 +204,7 @@ export function Finds() {
   const dense = settings.density === "Compact";
 
   const sub = state.running
-    ? state.running === "url" ? "Reading the posting you added…" : `Lookout is searching for new ${cfg.noun.many}…`
+    ? state.running === "url" ? "Reading the posting you added…" : `${BRAND.name} is searching for new ${cfg.noun.many}…`
     : state.lastRunAt ? `Updated ${shortDate(state.lastRunAt)}` : finds.length ? `${tally.all} ${cfg.noun.many}` : "No searches yet";
 
   return (

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PlusIcon } from "../icons";
 import { useStore } from "../store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 export function AddLink({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
   const { addFindByUrl, state } = useStore();
@@ -42,7 +43,7 @@ export function AddLink({ open, setOpen }: { open: boolean; setOpen: (v: boolean
           <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 5 }} />
           <div style={{ position: "absolute", right: 0, top: 46, zIndex: 6, width: 340, maxWidth: "calc(100vw - 32px)", background: "#fff", borderRadius: 12, boxShadow: "0 8px 28px rgba(29,26,15,.18)", padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ fontSize: font.base, fontWeight: 600 }}>Add a posting</div>
-            <div style={{ fontSize: font.base, color: color.t2, lineHeight: 1.45 }}>Paste a link. Lookout reads it, scores it against your profile and adds it to the board.</div>
+            <div style={{ fontSize: font.base, color: color.t2, lineHeight: 1.45 }}>Paste a link. {BRAND.name} reads it, scores it against your profile and adds it to the board.</div>
             <div style={{ display: "flex", gap: 6 }}>
               <input
                 autoFocus

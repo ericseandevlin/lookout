@@ -6,6 +6,7 @@ import { btn } from "../Settings";
 import { Modal } from "./Modal";
 import { muted, type Version } from "./shared";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 /**
  * What changed in a version and where its facts came from (#738): a link beside the version picker
@@ -13,7 +14,7 @@ import { color, font } from "@/lib/tokens";
  */
 export function VersionNotes({ v, label }: { v: Version; label?: boolean }) {
   const [open, setOpen] = useState(false);
-  const head = `v${v.version} by ${v.author === "ai" ? "Lookout" : "you"}`;
+  const head = `v${v.version} by ${v.author === "ai" ? BRAND.name : "you"}`;
   const points = parseNote(v.note);
   const sources = v.sources.filter((s) => s !== "you");
   if (!points.length && !sources.length) return label ? <span style={muted}>{head}</span> : null;

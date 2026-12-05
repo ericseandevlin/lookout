@@ -15,6 +15,7 @@ import { autoSubmitOn, CAPTCHA_STOP } from "./submitMode";
 import { patchReport } from "./reportStore";
 import { statusAfterFill, submitClicked } from "./flowRules";
 import { countryOption, phoneCountryOf } from "./phoneCountry";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Auto-apply step 5, browser half (#42): fill the real form with the approved versions in headless
@@ -138,11 +139,11 @@ export async function runFill(appId: string, mode: "test" | "submit"): Promise<F
         report.stopped = CAPTCHA_STOP;
         report.captcha = true;
       }
-      else if (outcome === "unknown") report.stopped = "Lookout clicked Submit but didn't see a confirmation. Check the screenshot and your email before sending again.";
+      else if (outcome === "unknown") report.stopped = `${BRAND.name} clicked Submit but didn't see a confirmation. Check the screenshot and your email before sending again.`;
       else report.confirmation = (await outcome.innerText().catch(() => "")).slice(0, 300);
     } catch (e) {
       const why = e instanceof Error ? e.message.split("\n")[0] : "an error";
-      report.stopped = `Lookout clicked Submit, then hit an error (${why}). Check your email before sending again.`;
+      report.stopped = `${BRAND.name} clicked Submit, then hit an error (${why}). Check your email before sending again.`;
     }
     return report;
   } finally {

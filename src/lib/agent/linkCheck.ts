@@ -7,6 +7,7 @@ import { stripHidden } from "@/lib/application/posting";
 import { classifyPage, closedNote, sentToBoardHome, type LinkState } from "./linkState";
 import { env } from "@/lib/env";
 import { dayKey } from "@/lib/spend";
+import { BRAND } from "@/lib/brand";
 
 /** Stored on opportunities.attributes so every person's board shares one check per posting. */
 type LinkCheck = { checkedAt: string; state: LinkState; reason: string; goneSince?: string };
@@ -62,7 +63,7 @@ async function ashbyJobExists(org: string, id: string): Promise<boolean | null> 
     // Fixed public host, so the plain client is fine (fetchPage only does GET).
     const res = await fetch("https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting", {
       method: "POST",
-      headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (compatible; LookoutBot/1.0)" },
+      headers: { "content-type": "application/json", "user-agent": `Mozilla/5.0 (compatible; ${BRAND.name}Bot/1.0)` },
       body: JSON.stringify({
         operationName: "ApiJobPosting",
         variables: { organizationHostedJobsPageName: org, jobPostingId: id },

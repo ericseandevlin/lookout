@@ -6,6 +6,7 @@ import { getAccessConfig } from "@/lib/config";
 import { alertDailyCap } from "@/lib/spendAlerts";
 import { USER_CAP_MESSAGE } from "@/lib/spend";
 import type { Usage } from "./llm";
+import { BRAND } from "@/lib/brand";
 
 /** A spend cap stopped AI work: "all" is the app-wide cap, "user" is this person's own (#990). */
 export class BudgetError extends Error {
@@ -81,7 +82,7 @@ async function overCap(userId: string, cfg: Caps, d: Db) {
 async function refuse(over: NonNullable<Awaited<ReturnType<typeof overCap>>>): Promise<never> {
   if (over.scope === "user") throw new BudgetError(USER_CAP_MESSAGE, "user");
   await alertDailyCap(over.usd);
-  throw new BudgetError("Lookout hit its daily spend cap. Try again tomorrow.");
+  throw new BudgetError(`${BRAND.name} hit its daily spend cap. Try again tomorrow.`);
 }
 
 /** Refuse new AI work once the rolling 24h spend (all users, or this user) reaches its cap. The app-wide cap emails the admins (#990). */

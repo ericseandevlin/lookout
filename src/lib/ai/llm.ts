@@ -4,6 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { getAiConfig, type AiConfig } from "@/lib/config";
 import { traceFields } from "./trace";
+import { BRAND } from "@/lib/brand";
 
 export type Usage = { input: number; output: number; searches: number; usd: number };
 export const emptyUsage = (): Usage => ({ input: 0, output: 0, searches: 0, usd: 0 });
@@ -113,7 +114,7 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
         "content-type": "application/json",
         ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}),
         // Attribution headers some gateways (OpenRouter) use; harmless elsewhere.
-        "x-title": "Lookout",
+        "x-title": BRAND.name,
       },
       body: JSON.stringify({
         model: cfg.model,

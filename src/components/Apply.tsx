@@ -13,6 +13,7 @@ import { api } from "./store";
 import type { SubmitMode } from "@/lib/application/submitMode";
 import { useFocusTrap } from "./useFocusTrap";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 type App = {
   id: string;
@@ -38,12 +39,12 @@ const STEPS = [
   ["Drafts everything", "A resume tuned to the posting's keywords, a cover letter, every answer, your portfolio picks, and one or two people worth messaging."],
   ["Shows its work", "Each draft next to the posting, with its sources and what it changed. Anything it doesn't know becomes a question for you."],
   ["You edit and approve", "Edit directly or chat to revise. Every change is saved as a version with a note. You approve the exact versions that go out."],
-  ["It applies", "The Lookout extension fills the form in your Firefox and you press Submit, or you follow a two-minute checklist. It records exactly what was sent."],
+  ["It applies", `The ${BRAND.name} extension fills the form in your Firefox and you press Submit, or you follow a two-minute checklist. It records exactly what was sent.`],
 ] as const;
 
 const GROUPS: { title: string; help: string; statuses: ApplicationStatus[] }[] = [
   { title: "Needs you", help: "Drafts waiting for your review, and anything to send.", statuses: ["needs_review", "approved", "manual", "failed"] },
-  { title: "In progress", help: "Lookout is working on these.", statuses: ["queued", "scanning", "drafting", "submitting"] },
+  { title: "In progress", help: `${BRAND.name} is working on these.`, statuses: ["queued", "scanning", "drafting", "submitting"] },
   { title: "Applied", help: "Sent, with a record of exactly what went out.", statuses: ["submitted"] },
 ];
 
@@ -132,7 +133,7 @@ export function ApplyPage() {
 
   return (
     <div className="page-pad lk-page w-page" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <PageHead eyebrow="Beta" title="Auto-apply" intro="Lookout drafts each application for your review and only sends what you approve. Open any row to check it." introStrong action={control} />
+      <PageHead eyebrow="Beta" title="Auto-apply" intro={`${BRAND.name} drafts each application for your review and only sends what you approve. Open any row to check it.`} introStrong action={control} />
       <InterviewBanner />
 
       {err && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{err}</div>}
@@ -142,7 +143,7 @@ export function ApplyPage() {
         <div style={{ padding: 22, borderRadius: 14, background: "#fff", border: `1.5px solid ${color.border}`, display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ fontSize: font.xl, fontWeight: 700 }}>Nothing queued yet</div>
           <p style={{ margin: 0, fontSize: font.base, lineHeight: 1.55, color: "#3B362C" }}>
-            Open a role on <Link href="/finds">your board</Link> and choose <b>Apply with Lookout</b>, or turn auto-apply on to queue strong matches as they come in. Lookout reads the application, drafts everything, and waits for your approval before anything is sent.
+            Open a role on <Link href="/finds">your board</Link> and choose <b>Apply with {BRAND.name}</b>, or turn auto-apply on to queue strong matches as they come in. {BRAND.name} reads the application, drafts everything, and waits for your approval before anything is sent.
           </p>
           <button onClick={() => setPanel(true)} style={{ ...btn("text"), alignSelf: "flex-start", height: 32, padding: 0 }}>How it works</button>
         </div>
@@ -324,7 +325,7 @@ function ExtensionSection() {
     <div style={{ borderTop: `1px solid ${color.border}`, paddingTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
       <h3 style={{ margin: 0, fontSize: font.lg, fontWeight: 700 }}>Firefox extension</h3>
       <div style={{ fontSize: font.base, lineHeight: 1.5, color: color.t2 }}>
-        Fills an approved application on the job&apos;s own page in your Firefox. You check it and press Submit. When the thank-you page shows, Lookout marks it Applied.{" "}
+        Fills an approved application on the job&apos;s own page in your Firefox. You check it and press Submit. When the thank-you page shows, {BRAND.name} marks it Applied.{" "}
         <a href="/ext/lookout-autofill.xpi" style={{ color: color.brick }}>Install the extension</a>
       </div>
       {token ? (

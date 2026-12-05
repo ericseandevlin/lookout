@@ -5,6 +5,7 @@ import { isIP, type LookupFunction } from "node:net";
 import { Agent, fetch } from "undici";
 import { decodeEntities, stripHtml } from "./entities";
 import { findPay, payLine } from "./pay";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Fetch a public web page safely. Users paste arbitrary links, so this must
@@ -188,7 +189,7 @@ async function fetchRaw(rawUrl: string): Promise<Fetched> {
       dispatcher: agent,
       signal: AbortSignal.timeout(15_000),
       headers: {
-        "user-agent": "Mozilla/5.0 (compatible; LookoutBot/1.0; +https://findsboard.com)",
+        "user-agent": `Mozilla/5.0 (compatible; ${BRAND.name}Bot/1.0; +https://findsboard.com)`,
         accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5",
         "accept-language": "en-US,en;q=0.9",
       },

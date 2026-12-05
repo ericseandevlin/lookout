@@ -6,6 +6,7 @@ import { PageHead } from "./Profile";
 import { Section } from "./Settings";
 import { api } from "./store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 type Rate = { eligible: number; rate: number | null };
 type Data = {
@@ -99,11 +100,11 @@ export function AdminMetrics() {
           measure: "Found Settings in week one",
           now: percent(d.weekOne.rate),
           note: d.weekOne.eligible
-            ? `${d.weekOne.reached} of ${d.weekOne.eligible} people who joined 7+ days ago opened Settings or changed how often Lookout searches in their first 7 days (${d.weekOne.opened} opened Settings, ${d.weekOne.changed} changed how often). Admins left out`
+            ? `${d.weekOne.reached} of ${d.weekOne.eligible} people who joined 7+ days ago opened Settings or changed how often ${BRAND.name} searches in their first 7 days (${d.weekOne.opened} opened Settings, ${d.weekOne.changed} changed how often). Admins left out`
             : "Nobody joined 7+ days ago since events started",
         },
         { measure: "Week-8 retention", now: percent(d.week8.rate), note: d.week8.eligible ? `${d.week8.retained} of ${d.week8.eligible} people active in their 8th week` : "Nobody has reached week 8 yet" },
-        { measure: "Finds acted on", now: share(d.quality.acted, d.quality.added), note: `${d.quality.acted} of ${d.quality.added} finds Lookout added, last ${d.quality.days} days` },
+        { measure: "Finds acted on", now: share(d.quality.acted, d.quality.added), note: `${d.quality.acted} of ${d.quality.added} finds ${BRAND.name} added, last ${d.quality.days} days` },
         {
           measure: "Not a fit",
           now: share(d.quality.notFit, d.quality.added),
@@ -141,7 +142,7 @@ export function AdminMetrics() {
 
   return (
     <div className="page-pad settings lk-page" style={{ display: "flex", flexDirection: "column", maxWidth: 1000, gap: 4 }}>
-      <PageHead eyebrow="Admin" title="Metrics" intro="The beta goals (through January 10, 2027) and where each one stands. Built from Lookout's own events, so numbers start the day events shipped. Disabled accounts are left out.">
+      <PageHead eyebrow="Admin" title="Metrics" intro={`The beta goals (through January 10, 2027) and where each one stands. Built from ${BRAND.name}'s own events, so numbers start the day events shipped. Disabled accounts are left out.`}>
         <Tabs />
       </PageHead>
       {err && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{err}</div>}

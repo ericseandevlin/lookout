@@ -3,6 +3,7 @@ import { Instrument_Sans, Syne } from "next/font/google";
 import { connection } from "next/server";
 import { env } from "@/lib/env";
 import "./globals.css";
+import { BRAND } from "@/lib/brand";
 
 const instrument = Instrument_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-instrument" });
 const syne = Syne({ subsets: ["latin"], weight: ["700"], variable: "--font-syne" });
@@ -12,7 +13,7 @@ const syne = Syne({ subsets: ["latin"], weight: ["700"], variable: "--font-syne"
 export function generateMetadata(): Metadata {
   return {
     metadataBase: new URL(env.appUrl),
-    title: "Lookout",
+    title: BRAND.name,
     description: "A search agent that finds opportunities that fit you, every week.",
     robots: { index: false, follow: false },
   };

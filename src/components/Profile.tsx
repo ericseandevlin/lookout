@@ -13,6 +13,7 @@ import { useCounts } from "./Shell";
 import { useStore } from "./store";
 import { color, font } from "@/lib/tokens";
 import { nextStep } from "@/lib/nextStep";
+import { BRAND } from "@/lib/brand";
 
 const inputBase: React.CSSProperties = {
   border: `1.5px solid ${color.border}`, background: "#fff", borderRadius: 10, fontSize: font.base, outline: "none", color: color.ink,
@@ -24,8 +25,8 @@ export function ProfileTabs() {
   const { state } = useStore();
   // With the interview on (#1449): Interview, Materials, What Lookout knows, as in the design.
   const tabs: [string, string][] = state.user.interview
-    ? [["/interview", "Interview"], ["/profile/materials", "Materials"], ["/profile/knows", "What Lookout knows"]]
-    : [["/profile", "Your answers"], ["/profile/materials", "Materials"], ["/profile/sees", "What Lookout sees"]];
+    ? [["/interview", "Interview"], ["/profile/materials", "Materials"], ["/profile/knows", `What ${BRAND.name} knows`]]
+    : [["/profile", "Your answers"], ["/profile/materials", "Materials"], ["/profile/sees", `What ${BRAND.name} sees`]];
   // Auto-apply beta: the answers it reuses on every application form (#108).
   if (state.user.autoApply) tabs.push(["/profile/application", "Application answers"]);
   // Each tab is its own page, so arrows move focus between tabs and Enter opens one (manual activation).
@@ -281,7 +282,7 @@ export function Profile() {
         )}
         <PageHead
           eyebrow="Search profile"
-          title={cfg.id === "rfp" ? "Tell Lookout about your business" : "Five questions from your recruiter"}
+          title={cfg.id === "rfp" ? `Tell ${BRAND.name} about your business` : "Five questions from your recruiter"}
           intro={cfg.id === "rfp"
             ? "These shape every score on your board."
             : "What you want next. These shape every score on your board."}
@@ -364,7 +365,7 @@ export function Profile() {
           <div />
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <label htmlFor={`q-${BONUS_KEY}`} style={{ fontSize: font.lg, fontWeight: 600 }}>Bonus context (optional)</label>
-            <div id={`q-${BONUS_KEY}-help`} style={{ fontSize: font.base, color: color.t2 }}>Anything else Lookout should know.</div>
+            <div id={`q-${BONUS_KEY}-help`} style={{ fontSize: font.base, color: color.t2 }}>Anything else {BRAND.name} should know.</div>
             <textarea id={`q-${BONUS_KEY}`} aria-describedby={`q-${BONUS_KEY}-help`} className="f-brick" value={str(BONUS_KEY)} onChange={set(BONUS_KEY)} rows={3} maxLength={4000} style={{ ...inputBase, resize: "vertical", padding: "11px 13px", lineHeight: 1.5 }} />
           </div>
         </div>

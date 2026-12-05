@@ -5,6 +5,7 @@ import { bullets } from "./notes";
 import { sameOption } from "./fillPlan";
 import { storiesBlock } from "./stories";
 import { STRATEGY, suggestStrategy } from "./letterStrategy";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Auto-apply step 3: draft every item (#40). Two model calls per application: the ATS resume, then
@@ -351,7 +352,7 @@ export function answersPrompt(inp: DraftInputs, items: DraftItem[]) {
 
 /** Keep a model answer only if it's usable: choice answers must be real options; otherwise it becomes a question. */
 export function checkAnswer(item: DraftItem, a: z.infer<typeof AnswersDraft>["items"][number] | undefined): Drafted {
-  if (!a) return { content: "", note: "Lookout didn't draft this one.", sources: [], question: `What should go in "${askedAs(item)}"?` };
+  if (!a) return { content: "", note: `${BRAND.name} didn't draft this one.`, sources: [], question: `What should go in "${askedAs(item)}"?` };
   let content = a.content.trim();
   let question = a.question.trim() || null;
   if (content && item.options?.length) {

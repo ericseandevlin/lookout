@@ -6,6 +6,7 @@ import { inFirstWeek, scheduleLabel } from "@/lib/firstWeek";
 import { useStore } from "../store";
 import { trackClient } from "../track";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 const KEY = "lookout.firstWeekTips";
 const readHidden = () => {
@@ -38,20 +39,20 @@ export function FirstWeek({ ready }: { ready: boolean }) {
   const tips = [
     {
       id: "frequency",
-      title: "How often Lookout searches",
+      title: `How often ${BRAND.name} searches`,
       body: `Now ${scheduleLabel(st)}. You can switch to twice a week or daily, and pick the days.`,
       href: "/settings#discovery",
       cta: "Change in Settings",
     },
     {
       id: "notes",
-      title: "Notes teach Lookout",
-      body: "Open a find and write what's right or wrong about it. Lookout reads your notes before its next search.",
+      title: `Notes teach ${BRAND.name}`,
+      body: `Open a find and write what's right or wrong about it. ${BRAND.name} reads your notes before its next search.`,
     },
     {
       id: "not-a-fit",
       title: "Not a fit",
-      body: "In a find, press Not a fit and say why. Lookout uses the reason to skip roles like it.",
+      body: `In a find, press Not a fit and say why. ${BRAND.name} uses the reason to skip roles like it.`,
     },
     {
       id: "email",
