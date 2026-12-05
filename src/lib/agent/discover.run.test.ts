@@ -251,6 +251,9 @@ describe("discover (#379)", () => {
     const planned = completeJSON.mock.calls.map((c) => c[0] as Call).find((c) => c.name === "queries");
     expect(planned?.user).toContain("site:schoolspring.com");
     expect(planned?.user).toContain("site:governmentjobs.com");
+    // Hotels and restaurant groups post on hospitality boards, not company ATS sites (walkthrough 12-05).
+    expect(planned?.user).toContain("site:harri.com");
+    expect(planned?.user).toContain("site:culinaryagents.com");
     const run = await runRow();
     // Three different pages opened: two scored, one on the board (#1649).
     expect(run.report).toMatchObject({ read: 3 });
