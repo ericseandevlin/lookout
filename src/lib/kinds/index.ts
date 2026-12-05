@@ -314,6 +314,9 @@ export function payProblem(floor: unknown, target: unknown): string | null {
 
 /** A plain dollar amount typed as digits ("115000") reads the way the welcome screen writes it ("$115,000") (#1662). */
 export function tidyPay(v: string): string {
+  // "95k" is an amount too, written the way people say it (#1662).
+  const k = v.match(/^\s*\$?\s*(\d+(?:\.\d+)?)\s*k\s*$/i);
+  if (k && Number(k[1]) >= 1) return `$${Math.round(Number(k[1]) * 1000).toLocaleString("en-US")}`;
   if (!/^\s*\$?\s*\d[\d,]*\s*$/.test(v)) return v;
   const n = parseMoney(v);
   // Only when the digits are the amount: "500", which parseMoney reads as $500k, stays as typed.

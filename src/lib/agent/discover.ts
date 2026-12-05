@@ -147,7 +147,7 @@ async function makeQueries(ctx: Context, usage: Usage) {
 
 Write 4 to 6 search queries for open roles that fit. Mix:
 - plain queries a person would type, e.g. "Director of Events jobs New York"
-- queries aimed at employer job pages, on the sites this field's employers really post on. Companies: "Director of Events" New York site:greenhouse.io OR site:lever.co OR site:myworkdayjobs.com OR site:ashbyhq.com. Schools and districts: site:schoolspring.com OR site:applitrack.com OR site:k12jobspot.com. Government: site:governmentjobs.com OR site:usajobs.gov. Hospitals and health systems: their own careers pages, e.g. "ICU nurse" careers Denver hospital.
+- queries aimed at employer job pages, on the sites this field's employers really post on. Companies: "Director of Events" New York site:greenhouse.io OR site:lever.co OR site:myworkdayjobs.com OR site:ashbyhq.com. Schools and districts: site:schoolspring.com OR site:applitrack.com OR site:k12jobspot.com. Government: site:governmentjobs.com OR site:usajobs.gov. Hospitals and health systems: their own careers pages, e.g. "ICU nurse" careers Denver hospital. Hotels and restaurants: site:harri.com OR site:culinaryagents.com OR site:poachedjobs.com OR site:hcareers.com, or a hotel brand's careers page.
 Use the candidate's target titles, close variants, and their city. Keep each under 120 characters.`,
   });
   const queries = distinct(out.queries).slice(0, MAX_QUERIES);

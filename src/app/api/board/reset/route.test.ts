@@ -134,6 +134,22 @@ describe("POST /api/board/reset (#8)", () => {
     expect(await row(shared, first.id)).toMatchObject(untouched);
   });
 
+  it("keeps a find with a draft waiting in Auto-applying, and a sent one in Applied (#1662)", async () => {
+    const s = await search(alice);
+    const waiting = await find(s, "job", "Auto-applying");
+    const sent = await find(s, "job", "Applied");
+    const dropped = await find(s, "job", "Auto-applying");
+    await db.insert(schema.applications).values([
+      { userId: alice.id, opportunityId: waiting, status: "needs_review" },
+      { userId: alice.id, opportunityId: sent, status: "submitted" },
+      { userId: alice.id, opportunityId: dropped, status: "canceled" },
+    ]);
+    expect((await reset()).status).toBe(200);
+    expect(await row(waiting)).toMatchObject({ stage: "Auto-applying", pinned: false, archived: false, notes: "" });
+    expect(await row(sent)).toMatchObject({ stage: "Applied", pinned: false });
+    expect(await row(dropped)).toMatchObject({ stage: "Not applied" });
+  });
+
   it("leaves other people's boards alone", async () => {
     const mine = await find(await search(alice));
     const theirs = await find(await search(bob));

@@ -353,3 +353,10 @@ describe("the resume keeps the field the person worked in (#1662)", () => {
     expect(RESUME_SYSTEM).toContain("This holds for the headline and the summary too.");
   });
 });
+
+describe("the resume never swaps a fact for a keyword (#1662)", () => {
+  it("says so in the system prompt, with the tag-on-the-end case", () => {
+    expect(RESUME_SYSTEM).toContain("Never swap what a line says the person did for a posting keyword");
+    expect(RESUME_SYSTEM).toContain("A keyword never goes on the end of a line as a tag");
+  });
+});
