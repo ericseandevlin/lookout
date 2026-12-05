@@ -10,6 +10,7 @@ import { compLabel } from "./digestComp";
 import { color } from "@/lib/tokens";
 import { scheduleLabel } from "./firstWeek";
 import { kinds } from "./kinds";
+import { BRAND } from "@/lib/brand";
 
 /** Every kind's ended stages: a find at one of them is over, so it is never a new find. */
 const ENDED = new Set(Object.values(kinds).flatMap((k) => k.endedStages));
@@ -92,7 +93,7 @@ export async function sendDigest(userId: string, runId?: string) {
   // The list stops at 15; the rest are named, so the count in the subject adds up (#931).
   const more = n - items.length;
   // Unsubscribe link, postal address and one-click headers, as for any bulk mail (#28).
-  const { footer, headers } = unsubscribeParts("digest", u.email, "You get this because the finds email is on in your Lookout settings.");
+  const { footer, headers } = unsubscribeParts("digest", u.email, `You get this because the finds email is on in your ${BRAND.name} settings.`);
   const [dg] = await db.insert(schema.digests).values({ userId, runId: runId ?? null, finds: n }).returning({ id: schema.digests.id });
   const link = (target: string) => goLink(env.appUrl, dg.id, target);
   const moreLabel = `${more} more on your board`;
@@ -113,7 +114,7 @@ export async function sendDigest(userId: string, runId?: string) {
   const settingsUrl = `${env.appUrl}/settings#discovery`;
   const when = scheduleLabel({ freq: s.freq, day: s.runDay, days: s.runDays });
   const first = !last?.at;
-  const lead = `Lookout searches ${when}. You can change how often, or turn off this email, in`;
+  const lead = `${BRAND.name} searches ${when}. You can change how often, or turn off this email, in`;
   const firstHtml = first ? `<div style="font-size:14px;color:#6B6358;margin-top:20px">${escapeHtml(lead)} <a href="${settingsUrl}" style="color:#99220F;font-weight:600">Settings</a>.</div>` : "";
   const headline = n ? `${n} new ${n === 1 ? "find" : "finds"} today` : `${due.length} pinned ${due.length === 1 ? "find" : "finds"} due soon`;
   const html = emailShell(
@@ -136,7 +137,7 @@ export async function sendDigest(userId: string, runId?: string) {
   try {
     await sendMail({
       to: u.email,
-      subject: n ? `Lookout: ${n} new ${n === 1 ? "find" : "finds"}${due.length ? `, ${due.length} due soon` : ""}` : `Lookout: ${headline}`,
+      subject: n ? `${BRAND.name}: ${n} new ${n === 1 ? "find" : "finds"}${due.length ? `, ${due.length} due soon` : ""}` : `${BRAND.name}: ${headline}`,
       text: `${text}\n\nOpen your board: ${link("board")}${firstText}\n\n--\n${footer.text}`,
       html,
       headers,

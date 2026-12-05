@@ -15,6 +15,7 @@ import type { LetterStrategy } from "@/lib/application/letterStrategy";
 import { color, font } from "@/lib/tokens";
 import { LETTER_STRATEGIES, STRATEGY } from "@/lib/application/letterStrategy";
 import { DownloadIcon, EyeIcon, PencilIcon, RedoIcon } from "../icons";
+import { BRAND } from "@/lib/brand";
 
 const iconBtn: React.CSSProperties = { ...btn("outline"), width: 38, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" };
 
@@ -71,9 +72,9 @@ export function ItemCard({ appId, item, locked, act, interview = false, template
   };
   // The chat box sends a revision, like the interview's composer: Enter sends, Shift+Enter makes a new line.
   const ask = () => {
-    if (instr.trim() && !dirty && !busy) run("revise", { action: "revise", instruction: instr, ...(shown ? { versionId: shown.id } : {}) }, "Lookout made a new version.");
+    if (instr.trim() && !dirty && !busy) run("revise", { action: "revise", instruction: instr, ...(shown ? { versionId: shown.id } : {}) }, `${BRAND.name} made a new version.`);
   };
-  const askPlaceholder = item.kind === "resume" ? "Ask Lookout to update your resume" : item.kind === "cover_letter" ? "Ask Lookout to update your letter" : outreach ? "Ask Lookout to update your message" : "Ask Lookout to update your answer";
+  const askPlaceholder = item.kind === "resume" ? `Ask ${BRAND.name} to update your resume` : item.kind === "cover_letter" ? `Ask ${BRAND.name} to update your letter` : outreach ? `Ask ${BRAND.name} to update your message` : `Ask ${BRAND.name} to update your answer`;
 
   return (
     <div style={{ ...card, display: "flex", flexDirection: "column", gap: 10, borderColor: isApproved ? "#9CC68E" : color.border }}>
@@ -111,7 +112,7 @@ export function ItemCard({ appId, item, locked, act, interview = false, template
           <span style={{ fontSize: font.lg, fontWeight: 700, color: color.ink }}>{item.salary.amount}</span>
           <InfoTip label="How this is calculated" text={item.salary.note} />
           {text.replace(/[^\d]/g, "") !== item.salary.amount.replace(/[^\d]/g, "") && (
-            <button onClick={() => run("save", { action: "edit", content: item.salary!.amount!, note: "Used Lookout's suggested ask." }, "Saved the suggested ask as a new version.")} disabled={!!busy} style={{ ...btn("outline"), height: 32, marginLeft: "auto" }}>
+            <button onClick={() => run("save", { action: "edit", content: item.salary!.amount!, note: `Used ${BRAND.name}'s suggested ask.` }, "Saved the suggested ask as a new version.")} disabled={!!busy} style={{ ...btn("outline"), height: 32, marginLeft: "auto" }}>
               Use it
             </button>
           )}
@@ -165,7 +166,7 @@ export function ItemCard({ appId, item, locked, act, interview = false, template
             )}
             {doc && !dirty && (
               <button
-                onClick={() => run("revise", { action: "redraft" }, item.kind === "resume" ? "Lookout wrote a fresh resume from the posting." : "Lookout wrote a fresh cover letter from the posting.")}
+                onClick={() => run("revise", { action: "redraft" }, item.kind === "resume" ? `${BRAND.name} wrote a fresh resume from the posting.` : `${BRAND.name} wrote a fresh cover letter from the posting.`)}
                 disabled={!!busy || blocked}
                 aria-label={blocked ? "Redraft from the posting (approve the keywords first)" : "Redraft from the posting"}
                 data-tip={blocked ? "Approve the keywords above first" : busy === "revise" ? "Working…" : "Redraft from the posting"}
@@ -184,7 +185,7 @@ export function ItemCard({ appId, item, locked, act, interview = false, template
               <select aria-label="Version" value={shown?.id} onChange={(e) => setPick(e.target.value)} style={{ height: 38, borderRadius: 10, border: `1.5px solid ${color.border}`, padding: "0 8px", fontSize: font.base }}>
                 {item.versions.map((v) => (
                   <option key={v.id} value={v.id}>
-                    v{v.version} · {v.author === "ai" ? "Lookout" : "you"}
+                    v{v.version} · {v.author === "ai" ? BRAND.name : "you"}
                     {v.id === item.approvedVersionId ? " · approved" : ""}
                   </option>
                 ))}
@@ -201,7 +202,7 @@ export function ItemCard({ appId, item, locked, act, interview = false, template
             >
               <div onFocus={() => setChatFocus(true)} onBlur={() => setChatFocus(false)} style={{ border: `1.5px solid ${chatFocus ? color.ink : color.border}`, borderRadius: 14, background: "#fff", padding: "4px 6px 4px", display: "flex", flexDirection: "column" }}>
                 <label htmlFor={`rv-${item.id}`} className="sr-only" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
-                  Ask Lookout to revise {item.prompt}
+                  Ask {BRAND.name} to revise {item.prompt}
                 </label>
                 <textarea
                   id={`rv-${item.id}`}
@@ -223,7 +224,7 @@ export function ItemCard({ appId, item, locked, act, interview = false, template
                   {/* The more Lookout knows, the better it can tie a story to this company (#1665). */}
                   {item.kind === "cover_letter" && interview && (
                     <Link href={`/interview?app=${appId}`} style={{ fontSize: font.sm, color: color.t2, textDecoration: "underline", textUnderlineOffset: 3 }}>
-                      Tell Lookout more for a richer letter
+                      Tell {BRAND.name} more for a richer letter
                     </Link>
                   )}
                   <span style={{ flex: 1 }} />

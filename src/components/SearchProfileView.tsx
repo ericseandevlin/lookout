@@ -7,6 +7,7 @@ import { PageHead, ProfileTabs } from "./Profile";
 import { btn } from "./Settings";
 import { api } from "./store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 type Data = {
   profile: SearchProfile | null;
@@ -58,7 +59,7 @@ export function SearchProfileView() {
       <ProfileTabs />
       <PageHead
         eyebrow="Search profile"
-        title="What Lookout sees"
+        title={`What ${BRAND.name} sees`}
         intro="Built from your answers and materials. Edit those to change it."
       />
 
@@ -76,7 +77,7 @@ export function SearchProfileView() {
       {data && !p && (
         <div style={{ ...card, fontSize: font.base, lineHeight: 1.5, color: "#3B362C" }}>
           {data.sources.answers || data.sources.resume || data.sources.linkedin ? (
-            data.canBuild ? "Lookout couldn't build your profile just now. Try Rebuild in a minute." : "Lookout builds this with its AI model, which isn't set up yet. Your answers and materials are still used on every search."
+            data.canBuild ? `${BRAND.name} couldn't build your profile just now. Try Rebuild in a minute.` : `${BRAND.name} builds this with its AI model, which isn't set up yet. Your answers and materials are still used on every search.`
           ) : (
             <>
               Nothing to work from yet. <Link href="/profile" style={{ color: color.brick }}>Answer the five questions</Link> or{" "}

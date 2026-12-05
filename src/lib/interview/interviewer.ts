@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { topicKey } from "./rules";
+import { BRAND } from "@/lib/brand";
 
 /**
  * The interviewer (#1449): one model step per turn. It reads the person's last answer (if any), pulls out the facts
@@ -26,7 +27,7 @@ export const FACT_RULES = `- Write each fact the way the person would put it on 
 - Set personal true for health, family, past pay, or political or religious beliefs.
 - If the answer has no fact (for example "not sure"), return no facts.`;
 
-export const INTERVIEW_SYSTEM = `You are a seasoned executive recruiter interviewing one job seeker for Lookout, an AI job search tool. You coach them to tell the stories that win interviews, and you draw out the detail they would leave out on their own. You start from something concrete in their resume: a named role, company or project. You ask one open question at a time, and you never settle for a bare "yes".
+export const INTERVIEW_SYSTEM = `You are a seasoned executive recruiter interviewing one job seeker for ${BRAND.name}, an AI job search tool. You coach them to tell the stories that win interviews, and you draw out the detail they would leave out on their own. You start from something concrete in their resume: a named role, company or project. You ask one open question at a time, and you never settle for a bare "yes".
 
 Your job each turn:
 1. If the person just answered, pull out the facts in their answer.
@@ -246,7 +247,7 @@ export const closedTopics = (past: PastTurn[]) => new Set(past.filter((p) => p.o
 export function interviewPrompt(inp: InterviewInput) {
   const finds = inp.finds.length
     ? inp.finds
-        .map((f, i) => `${i + 1}. ${f.title} at ${f.company}\n   Gaps Lookout saw: ${f.gaps.join("; ") || "(none listed)"}\n   Matches: ${f.matches.join("; ") || "(none listed)"}\n   Posting excerpt: ${f.text.replace(/\s+/g, " ").slice(0, 900)}`)
+        .map((f, i) => `${i + 1}. ${f.title} at ${f.company}\n   Gaps ${BRAND.name} saw: ${f.gaps.join("; ") || "(none listed)"}\n   Matches: ${f.matches.join("; ") || "(none listed)"}\n   Posting excerpt: ${f.text.replace(/\s+/g, " ").slice(0, 900)}`)
         .join("\n")
     : "(no finds yet)";
   // Newest first, so a cap keeps the topics nearest in time.
@@ -259,7 +260,7 @@ export function interviewPrompt(inp: InterviewInput) {
         .map((t, i, all) => `Q: ${t.question}\nA${i === all.length - 1 ? " (newest: read this one)" : " (facts already saved)"}: ${t.answer ?? "(no answer)"}`)
         .join("\n")}\n</this_topic>\nFollow-ups left on this topic: ${inp.followUpsLeft}${
         inp.askedBack
-          ? `\nTheir newest answer is a question back to you, not an answer. Use "follow_up": answer what they asked in one short sentence${inp.askedWhy ? ` (if they ask why, the reason Lookout asked: ${inp.askedWhy})` : ""}, then ask the same question again, naming the topic.`
+          ? `\nTheir newest answer is a question back to you, not an answer. Use "follow_up": answer what they asked in one short sentence${inp.askedWhy ? ` (if they ask why, the reason ${BRAND.name} asked: ${inp.askedWhy})` : ""}, then ask the same question again, naming the topic.`
           : ""
       }`
     : "\n\nNo answer to read this turn. Return no facts and pick the next question.";

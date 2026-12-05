@@ -24,6 +24,7 @@ import { jobKey } from "@/lib/extension/match";
 import { CLOSED_NOTE_SQL, repostedNote } from "./linkState";
 import { dayKey } from "@/lib/spend";
 import { env } from "@/lib/env";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Discovery pipeline, built to work with small, cheap models:
@@ -375,11 +376,11 @@ export async function scorePages(ctx: Context, pages: Page[], usage: Usage, repo
       }
     } catch (e) {
       console.error("[discover] scoring batch failed", e);
-      if (strict) throw new Error("Lookout couldn't score that posting just now. Try adding it again.");
+      if (strict) throw new Error(`${BRAND.name} couldn't score that posting just now. Try adding it again.`);
       failed++;
     }
   }
-  if (batches && failed === batches) throw new Error(`Lookout read ${pages.length} postings but couldn't score any of them. It will try again later.`);
+  if (batches && failed === batches) throw new Error(`${BRAND.name} read ${pages.length} postings but couldn't score any of them. It will try again later.`);
   return out;
 }
 

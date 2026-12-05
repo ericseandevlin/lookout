@@ -16,6 +16,7 @@ import { QuestionRow } from "./review/QuestionRow";
 import { SendForMe } from "./review/SendForMe";
 import { color, font } from "@/lib/tokens";
 import { btn } from "./Settings";
+import { BRAND } from "@/lib/brand";
 
 export { DocPreview } from "./review/DocPreview";
 
@@ -25,7 +26,7 @@ const POLL: ApplicationStatus[] = [...WORKING, "submitting"];
 const SECTIONS: { title: string; kinds: string[]; help?: string }[] = [
   { title: "Resume", kinds: ["resume"] },
   { title: "Cover letter", kinds: ["cover_letter"] },
-  { title: "People to reach", kinds: ["outreach"], help: "Drafts only. Lookout never sends these." },
+  { title: "People to reach", kinds: ["outreach"], help: `Drafts only. ${BRAND.name} never sends these.` },
   { title: "Questions", kinds: ["answer", "portfolio"] },
   { title: "Basic fields", kinds: ["field"], help: "No approval needed." },
 ];
@@ -65,7 +66,7 @@ export function ApplicationReview({ id }: { id: string }) {
       const ok = await ask({
         eyebrow: "Submit for me",
         title: `Send your application to ${d?.company}?`,
-        body: "Lookout fills the form with the versions you approved, then sends it. If Lookout can't complete the form (a CAPTCHA, a field it can't fill), it sends nothing and you finish with the checklist.",
+        body: `${BRAND.name} fills the form with the versions you approved, then sends it. If ${BRAND.name} can't complete the form (a CAPTCHA, a field it can't fill), it sends nothing and you finish with the checklist.`,
         confirmLabel: "Send it",
       });
       if (!ok) return;
@@ -87,7 +88,7 @@ export function ApplicationReview({ id }: { id: string }) {
     try {
       const r = await api<{ status: ApplicationStatus; question?: string | null }>(`/api/apply/${id}/items/${itemId}`, { method: "POST", json: payload });
       await load();
-      setSaid(r.question ? `Lookout asks: ${r.question}` : done);
+      setSaid(r.question ? `${BRAND.name} asks: ${r.question}` : done);
       return true;
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Couldn't save");
@@ -99,7 +100,7 @@ export function ApplicationReview({ id }: { id: string }) {
     setD((x) => (x ? { ...x, template } : x));
     try {
       await api("/api/apply", { method: "PATCH", json: { template } });
-      setSaid(`${TEMPLATE_STYLE[template].label} design. Your resume and cover letter use it, here and in the files Lookout uploads.`);
+      setSaid(`${TEMPLATE_STYLE[template].label} design. Your resume and cover letter use it, here and in the files ${BRAND.name} uploads.`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Couldn't save");
     }
@@ -116,7 +117,7 @@ export function ApplicationReview({ id }: { id: string }) {
   };
 
   const submitted = async () => {
-    const ok = await ask({ eyebrow: "Mark as applied", title: `Did you submit the application to ${d?.company}?`, body: "Lookout records exactly what you approved and moves the role to Applied on your board.", confirmLabel: "Yes, I applied" });
+    const ok = await ask({ eyebrow: "Mark as applied", title: `Did you submit the application to ${d?.company}?`, body: `${BRAND.name} records exactly what you approved and moves the role to Applied on your board.`, confirmLabel: "Yes, I applied" });
     if (!ok) return;
     try {
       await api(`/api/apply/${id}/submitted`, { method: "POST" });
@@ -167,7 +168,7 @@ export function ApplicationReview({ id }: { id: string }) {
       <div aria-live="polite" style={{ ...muted, minHeight: 20 }}>{said}</div>
       {err && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{err}</div>}
 
-      {working && <div style={card}>Lookout is {d.status === "drafting" ? "drafting your application" : "reading the application"}. This takes a minute or two; the page updates on its own.</div>}
+      {working && <div style={card}>{BRAND.name} is {d.status === "drafting" ? "drafting your application" : "reading the application"}. This takes a minute or two; the page updates on its own.</div>}
       {d.status === "failed" && <div role="alert" style={{ ...card, borderColor: "#E8B4AA", color: color.brick }}>{d.report.error ?? "This one didn't work."} Go back to the list to try again.</div>}
 
       {!working && d.items.length > 0 && (
@@ -176,7 +177,7 @@ export function ApplicationReview({ id }: { id: string }) {
             {!locked && (
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ fontSize: font.lg, fontWeight: 600 }}>
-                  Lookout filled this application. Check each part, approve what should go out, then send it.
+                  {BRAND.name} filled this application. Check each part, approve what should go out, then send it.
                 </div>
                 {approved === required.length ? (
                   <div style={{ ...muted, color: color.greenText }}>Everything is approved. Send it below.</div>
@@ -188,7 +189,7 @@ export function ApplicationReview({ id }: { id: string }) {
 
             {open.length > 0 && !locked && (
               <section id="s-needs" aria-labelledby="qs" style={{ ...card, borderColor: color.orange, background: "#FFF9F3" }}>
-                <h2 id="qs" style={{ margin: "0 0 4px", fontSize: font.xl, fontWeight: 700 }}>Lookout needs you for {open.length === 1 ? "one thing" : `${open.length} things`}</h2>
+                <h2 id="qs" style={{ margin: "0 0 4px", fontSize: font.xl, fontWeight: 700 }}>{BRAND.name} needs you for {open.length === 1 ? "one thing" : `${open.length} things`}</h2>
                 <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                   {open.map((i) => (
                     <QuestionRow key={i.id} item={i} onSave={(content) => act(i.id, { action: "edit", content, note: "Answered by you." }, "Saved. Common answers like this one are kept on your profile for next time.")} />
@@ -201,7 +202,7 @@ export function ApplicationReview({ id }: { id: string }) {
               <section aria-labelledby="traps" style={{ ...card, borderColor: "#E8B4AA", background: "#FFF6F4" }}>
                 <h2 id="traps" style={{ margin: "0 0 4px", fontSize: font.xl, fontWeight: 700 }}>This posting tries to catch automated applications</h2>
                 <p style={{ ...muted, margin: "0 0 10px" }}>
-                  Lookout didn&apos;t follow {d.report.traps.length === 1 ? "it" : "them"}. Follow a visible one yourself if you want to.
+                  {BRAND.name} didn&apos;t follow {d.report.traps.length === 1 ? "it" : "them"}. Follow a visible one yourself if you want to.
                 </p>
                 <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6, fontSize: font.base }}>
                   {d.report.traps.map((t, i) => (

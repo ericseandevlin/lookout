@@ -10,6 +10,7 @@ import { CheckIcon, XIcon } from "./icons";
 import { useStore } from "./store";
 import { trackClient } from "./track";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 const DISMISS_KEY = "lookout:dismissed-run";
 
@@ -72,7 +73,7 @@ export function SearchPanel({ ready, reportOpen = false }: { ready: boolean; rep
     return (
       <Shell>
         <Eyebrow>You&apos;re all set</Eyebrow>
-        <Title>Lookout is ready to start looking</Title>
+        <Title>{BRAND.name} is ready to start looking</Title>
         <Body>It takes a few minutes. New finds show up here with a green dot.</Body>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
           <button onClick={start} disabled={starting} style={primaryBtn}>{starting ? "Starting…" : "Start first search"}</button>

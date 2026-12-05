@@ -1,11 +1,14 @@
 /** Pure classification of a posting check, kept apart from the DB code so it's testable. */
+import { BRAND } from "@/lib/brand";
 import { listPage } from "./rules";
 
 export type LinkState = "open" | "gone" | "unknown";
 
 /** The line Lookout adds to a find's notes when it closes the posting. */
-export const closedNote = (reason: string, day: string) => `Closed: the posting was gone (${reason}) as of ${day}. Lookout archived it.`;
-const CLOSED_NOTE = /^Closed: the posting was gone \(.*\) as of \d{4}-\d{2}-\d{2}\. Lookout archived it\.$/gm;
+export const closedNote = (reason: string, day: string) => `Closed: the posting was gone (${reason}) as of ${day}. ${BRAND.name} archived it.`;
+// Notes saved before a rename say "Lookout archived it", so the match takes the old name and the current one (#30).
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const CLOSED_NOTE = new RegExp(String.raw`^Closed: the posting was gone \(.*\) as of \d{4}-\d{2}-\d{2}\. (?:Lookout|${escapeRe(BRAND.name)}) archived it\.$`, "gm");
 
 /** The same closed line for Postgres (newline-sensitive "n" flag), to drop closed-only notes inside a query (#1050). */
 export const CLOSED_NOTE_SQL = CLOSED_NOTE.source;

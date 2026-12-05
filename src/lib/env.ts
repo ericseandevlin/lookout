@@ -1,4 +1,5 @@
 import "server-only";
+import { BRAND } from "@/lib/brand";
 
 function required(name: string): string {
   const v = process.env[name];
@@ -44,7 +45,7 @@ export const env = {
     return process.env.SMTP_URL || "";
   },
   get mailFrom() {
-    return process.env.MAIL_FROM || "Lookout <lookout@localhost>";
+    return process.env.MAIL_FROM || `${BRAND.name} <lookout@localhost>`;
   },
   /** Where replies go. The From address only sends, so without this, replies are lost. Defaults to the first admin. */
   get mailReplyTo() {

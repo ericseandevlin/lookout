@@ -3,9 +3,10 @@ import { getSessionUser } from "@/lib/auth/session";
 import { kindOf } from "@/lib/kinds";
 import { getActiveSearch } from "@/lib/searches";
 import { Welcome } from "@/components/Welcome";
+import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Welcome · Lookout" };
+export const metadata = { title: `Welcome · ${BRAND.name}` };
 
 export default async function WelcomePage() {
   const user = await getSessionUser();

@@ -8,6 +8,7 @@ import { kinds } from "@/lib/kinds";
 import { AiConfigError, completeJSON, type Usage } from "@/lib/ai/llm";
 import { getAiConfig } from "@/lib/config";
 import { LOOKOUT_NOTES_SQL, ownNotes } from "./linkState";
+import { BRAND } from "@/lib/brand";
 
 /**
  * The search profile is what every search actually uses: one compact picture of
@@ -87,7 +88,7 @@ export async function loadRawInputs(searchId: string): Promise<RawInputs & { sto
     .slice(0, 15)
     .map(
       (n) =>
-        `Find: "${n.title}" at ${n.company}\nLookout said: ${[...n.ok.map((r) => "+ " + r), ...n.gap.map((r) => "- " + r)].join(" | ") || "(no bullets)"}\nTheir note: ${n.own.slice(0, 400)}`,
+        `Find: "${n.title}" at ${n.company}\n${BRAND.name} said: ${[...n.ok.map((r) => "+ " + r), ...n.gap.map((r) => "- " + r)].join(" | ") || "(no bullets)"}\nTheir note: ${n.own.slice(0, 400)}`,
     );
   const brief = kind.brief(answers);
   const hash = hashProfileInputs({ brief, resume: resumeText, linkedin, links, notes });
@@ -119,7 +120,7 @@ const Shape = z.object({
   corrections: z
     .array(z.string())
     .describe(
-      "From their notes on finds, only feedback about how Lookout reads them or what it shows: a bullet that's wrong, a wrong assumption about their background, more or less of something. Write each as a plain fact about them, e.g. 'Has 5 years in banking and commercial digital; banking is not new to them'. Ignore notes that are their own thoughts on a job, to-dos, contacts or anything else. Empty if none.",
+      `From their notes on finds, only feedback about how ${BRAND.name} reads them or what it shows: a bullet that's wrong, a wrong assumption about their background, more or less of something. Write each as a plain fact about them, e.g. 'Has 5 years in banking and commercial digital; banking is not new to them'. Ignore notes that are their own thoughts on a job, to-dos, contacts or anything else. Empty if none.`,
     ),
 });
 
@@ -164,7 +165,7 @@ export async function ensureSearchProfile(searchId: string, usage: Usage, opts: 
       usage,
       maxTokens: 1500,
       system:
-        "You turn a job seeker's answers and background into a compact search profile. Their own answers outrank anything inferred from the resume. Only use facts given; never invent employers, numbers or credentials. Their notes on finds are mostly private jottings; use a note only when it is feedback about how Lookout read them, and then let it override the resume and the rest of the profile.",
+        `You turn a job seeker's answers and background into a compact search profile. Their own answers outrank anything inferred from the resume. Only use facts given; never invent employers, numbers or credentials. Their notes on finds are mostly private jottings; use a note only when it is feedback about how ${BRAND.name} read them, and then let it override the resume and the rest of the profile.`,
       user: `<answers>\n${raw.brief}\n</answers>\n<resume>\n${raw.resume || "(none)"}\n</resume>` +
         (raw.linkedin ? `\n<linkedin_profile>\n${raw.linkedin}\n</linkedin_profile>` : "") +
         (raw.links.length ? `\n<their_links>\n${raw.links.map((l) => `${l.url}\n${l.text}`).join("\n---\n")}\n</their_links>` : "") +

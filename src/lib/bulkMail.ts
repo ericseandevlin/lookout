@@ -5,6 +5,7 @@ import { emailShell, sendMail } from "@/lib/email";
 import { mailFooter, type MailList, readUnsubscribeToken, unsubscribeHeaders, unsubscribeToken } from "@/lib/emailRules";
 import { env } from "@/lib/env";
 import { normalizeEmail } from "@/lib/users";
+import { BRAND } from "@/lib/brand";
 
 // Sending and stopping bulk mail (#28). Everything that isn't a sign-in link, invite or email
 // change goes through here, so the unsubscribe link, postal address and opt-out check can't be skipped.
@@ -52,7 +53,7 @@ export type NewsMail = { to: string; subject: string; title: string; bodyHtml: s
 export async function sendNewsMail(m: NewsMail): Promise<"sent" | "opted_out"> {
   if (!env.mailPostalAddress) throw new Error("MAIL_POSTAL_ADDRESS isn't set; news and waitlist mail can't send without it (CAN-SPAM, #28)");
   if (await isOptedOut(m.to)) return "opted_out";
-  const { footer, headers } = unsubscribeParts("news", m.to, "You're getting this because you asked for a Lookout invite or have an account.");
+  const { footer, headers } = unsubscribeParts("news", m.to, `You're getting this because you asked for a ${BRAND.name} invite or have an account.`);
   await sendMail({ to: m.to, subject: m.subject, text: `${m.text}\n\n--\n${footer.text}`, html: emailShell(m.title, m.bodyHtml + footer.html), headers });
   return "sent";
 }
