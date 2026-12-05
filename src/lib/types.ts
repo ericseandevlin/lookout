@@ -51,6 +51,9 @@ export type Settings = {
   interviewBannerClosed: boolean;
 };
 
+import type { Release } from "./releaseRules";
+export type { Release };
+
 export type Answers = Record<string, string | string[]>;
 
 /** One of an account's searches, for the switcher (#8). */
@@ -59,6 +62,8 @@ export type SearchInfo = { id: string; name: string; kind: string };
 export type AppState = {
   user: { name: string; email: string; joinedAt: string; isAdmin: boolean; autoApply: boolean; events: boolean; searches: boolean; /** The interview and What Lookout knows (#1449). */ interview?: boolean; /** The interview has a question waiting for them. */ interviewOpen?: boolean };
   settings: Settings;
+  /** The release whose "What's new" modal this person has not closed yet, or null (#1950). */
+  release?: Release | null;
   /** Every search the account holds; the board, profile and runs follow `searchId` (#8). */
   searches: SearchInfo[];
   searchId: string;

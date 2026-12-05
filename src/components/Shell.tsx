@@ -11,6 +11,7 @@ import { useStore } from "./store";
 import { TooltipLayer } from "./Tooltip";
 import { ConfirmProvider } from "./Confirm";
 import { SurveyDialog } from "./SurveyDialog";
+import { ReleaseModal } from "./ReleaseModal";
 import { SearchSwitcher } from "./SearchSwitcher";
 import { trackClient } from "./track";
 import { HEARTBEAT_SECONDS } from "@/lib/events";
@@ -273,6 +274,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       )}
       <TooltipLayer />
       <SurveyDialog />
+      <ReleaseModal />
     </div>
     </ConfirmProvider>
   );
