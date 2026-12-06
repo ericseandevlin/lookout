@@ -128,17 +128,19 @@ describe("POST /api/apply/[id]/items/[itemId] gate (#553)", () => {
     expect((await send(...ids, { action: "redraft" })).status).toBe(401);
   });
 
-  it("is 404 while auto-apply is off or outside the beta", async () => {
+  it("is 404 while auto-apply is off", async () => {
     process.env.FEATURE_AUTO_APPLY = "off";
     expect((await send(...ids, { action: "edit", content: "x" })).status).toBe(
       404,
     );
-    process.env.FEATURE_AUTO_APPLY = "on";
+    expect(steps.editItem).not.toHaveBeenCalled();
+  });
+
+  it("is open to someone who is not an admin (#1953)", async () => {
     me = await user("carol@example.com", false);
     expect((await send(...ids, { action: "edit", content: "x" })).status).toBe(
-      404,
+      200,
     );
-    expect(steps.editItem).not.toHaveBeenCalled();
   });
 
   it.each([

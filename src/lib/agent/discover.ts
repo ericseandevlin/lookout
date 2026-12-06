@@ -4,8 +4,8 @@ import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/kinds";
 import { fetchPage, FetchError, pageToText } from "@/lib/ai/fetchPage";
-import { findPay, type Pay } from "@/lib/ai/pay";
-import type { RunReport, RunTally, SearchProfile } from "@/lib/db/schema";
+import { findPay, foreignPayOnly, type Pay } from "@/lib/ai/pay";
+import { APPLICATION_STATUSES, type RunReport, type RunTally, type SearchProfile } from "@/lib/db/schema";
 import { ensureSearchProfile, loadRawInputs, renderSearchProfile } from "./searchProfile";
 import { buildTips, emptyTally } from "./report";
 import { doneStep } from "./runOutcome";
@@ -15,7 +15,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, fingerprint, fullTitle, legacyFingerprint, listPage, normUrl, placeId, placesDiffer, suffixedFingerprint } from "./rules";
+import { applyRules, fingerprint, fullTitle, jobPageUrl, legacyFingerprint, listPage, looseModeFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -24,6 +24,7 @@ import { jobKey } from "@/lib/extension/match";
 import { CLOSED_NOTE_SQL, repostedNote } from "./linkState";
 import { dayKey } from "@/lib/spend";
 import { env } from "@/lib/env";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Discovery pipeline, built to work with small, cheap models:
@@ -64,7 +65,15 @@ export async function loadContext(searchId: string): Promise<Context> {
   const raw = await loadRawInputs(searchId);
   const userId = raw.stored!.userId;
   const rows = await db
-    .select({ url: schema.opportunities.sourceUrl, title: schema.opportunities.title, company: schema.opportunities.company, feedback: schema.userOpportunities.feedback })
+    .select({
+      url: schema.opportunities.sourceUrl,
+      title: schema.opportunities.title,
+      company: schema.opportunities.company,
+      feedback: schema.userOpportunities.feedback,
+      stage: schema.userOpportunities.stage,
+      closedFrom: schema.userOpportunities.closedFrom,
+      attributes: schema.opportunities.attributes,
+    })
     .from(schema.userOpportunities)
     .innerJoin(schema.opportunities, eq(schema.opportunities.id, schema.userOpportunities.opportunityId))
     .where(eq(schema.userOpportunities.searchId, searchId));
@@ -84,7 +93,12 @@ export async function loadContext(searchId: string): Promise<Context> {
     searchProfile: raw.stored?.searchProfile ?? null,
     rejected,
     floor: parseMoney(raw.answers.floor),
-    knownUrls: rows.map((k) => k.url).filter((u): u is string => !!u),
+    // A find Lookout closed whose posting is live again (another board saved the repost) isn't "already on the board":
+    // the run has to reach save() to bring it back here too (#2070).
+    knownUrls: rows
+      .filter((k) => !repostedHere(k))
+      .map((k) => k.url)
+      .filter((u): u is string => !!u),
     answers: raw.answers,
     hasResume: raw.sources.resume || raw.sources.linkedin,
   };
@@ -133,7 +147,7 @@ async function makeQueries(ctx: Context, usage: Usage) {
 
 Write 4 to 6 search queries for open roles that fit. Mix:
 - plain queries a person would type, e.g. "Director of Events jobs New York"
-- queries aimed at employer job pages, e.g. "Director of Events" New York site:greenhouse.io OR site:lever.co OR site:myworkdayjobs.com OR site:ashbyhq.com
+- queries aimed at employer job pages, on the sites this field's employers really post on. Companies: "Director of Events" New York site:greenhouse.io OR site:lever.co OR site:myworkdayjobs.com OR site:ashbyhq.com. Schools and districts: site:schoolspring.com OR site:applitrack.com OR site:k12jobspot.com. Government: site:governmentjobs.com OR site:usajobs.gov. Hospitals and health systems: their own careers pages, e.g. "ICU nurse" careers Denver hospital. Hotels and restaurants: site:harri.com OR site:culinaryagents.com OR site:poachedjobs.com OR site:hcareers.com, or a hotel brand's careers page.
 Use the candidate's target titles, close variants, and their city. Keep each under 120 characters.`,
   });
   const queries = distinct(out.queries).slice(0, MAX_QUERIES);
@@ -149,7 +163,7 @@ Use the candidate's target titles, close variants, and their city. Keep each und
 type Report = (pct: number, step: string) => Promise<void>;
 
 /**
- * One key per job on Greenhouse, Lever, Ashby, Workday, iCIMS, Paylocity (#1435), SmartRecruiters (#1520), Workable and Teamtailor (#1522), whatever host or path the link uses. A posting is saved
+ * One key per job on Greenhouse, Lever, Ashby, Workday, iCIMS, Paylocity (#1435), SmartRecruiters (#1520), Workable and Teamtailor (#1522), Dayforce (#1671), Oracle Recruiting Cloud (#1708), Rippling (#1901), BambooHR (#1903), whatever host or path the link uses. A posting is saved
  * under the URL it redirected to, and search often returns the old one (boards.greenhouse.io for job-boards.greenhouse.io),
  * so text alone missed it and the run read and scored it again (#670). Other sites keep the exact URL match.
  */
@@ -165,13 +179,17 @@ async function gatherHits(ctx: Context, queries: string[], usage: Usage, report:
   // Results already on the board, counted once each: a run that only finds those says so, not "nothing matched" (#1125).
   const onBoard = new Set<string>();
   const results: PromiseSettledResult<SearchHit[]>[] = [];
+  let fallbacks = 0;
+  const onFallback = () => void fallbacks++;
   for (const [i, q] of queries.entries()) {
     await report(10 + (25 * i) / queries.length, `Searching “${q}”`);
-    results.push(await webSearch(q, usage).then((value) => ({ status: "fulfilled" as const, value }), (reason) => ({ status: "rejected" as const, reason })));
+    results.push(await webSearch(q, usage, undefined, { onFallback }).then((value) => ({ status: "fulfilled" as const, value }), (reason) => ({ status: "rejected" as const, reason })));
   }
   for (const r of results) {
     if (r.status !== "fulfilled") continue;
-    for (const h of r.value) {
+    for (const hit of r.value) {
+      // A board search link that names one job is that job (#1813).
+      const h = { ...hit, url: jobPageUrl(hit.url) };
       const keys = [normUrl(h.url), atsKey(h.url)].filter((k): k is string => !!k);
       if (listPage(h.url) || keys.some((k) => seen.has(k))) continue;
       if (keys.some((k) => known.has(k))) {
@@ -186,7 +204,7 @@ async function gatherHits(ctx: Context, queries: string[], usage: Usage, report:
   if (!hits.length && results.length && results.every((r) => r.status === "rejected")) {
     throw (results[0] as PromiseRejectedResult).reason;
   }
-  return { hits: hits.slice(0, 60), onBoard: onBoard.size };
+  return { hits: hits.slice(0, 60), onBoard: onBoard.size, fallbacks };
 }
 
 const Picks = z.object({ picks: z.array(z.number().int()).describe("Indexes of the most promising single job postings") });
@@ -207,7 +225,23 @@ async function pickHits(ctx: Context, hits: SearchHit[], usage: Usage) {
     return { picks: [] as number[] };
   });
   const chosen = [...new Set(out.picks)].filter((i) => i >= 0 && i < hits.length).map((i) => hits[i]);
-  return chosen.length ? chosen.slice(0, MAX_PICKS) : hits.slice(0, MAX_PICKS);
+  return chosen.length ? topUpPicks(hits, chosen.slice(0, MAX_PICKS)) : hits.slice(0, MAX_PICKS);
+}
+
+const MIN_PICKS = 8;
+
+/**
+ * A short pick list is filled from the results nobody picked, in search order (2026-12-01 walkthrough, #1662): the model
+ * picked 4 of 60, all on one site that answered "gone", and a first search added nothing. Sites not picked yet go first.
+ */
+export function topUpPicks<T extends { url: string }>(hits: T[], chosen: T[]): T[] {
+  if (chosen.length >= MIN_PICKS) return chosen;
+  const taken = new Set(chosen.map((h) => h.url));
+  const used = new Set(chosen.map((h) => host(h.url)));
+  const rest = hits.filter((h) => !taken.has(h.url));
+  const fresh = rest.filter((h) => !used.has(host(h.url)));
+  const again = rest.filter((h) => used.has(host(h.url)));
+  return [...chosen, ...fresh, ...again].slice(0, MIN_PICKS);
 }
 
 // --- 4. fetch ------------------------------------------------------------------
@@ -222,7 +256,21 @@ const host = (u: string) => {
   }
 };
 
-async function fetchAll(urls: string[], report?: Report): Promise<Page[]> {
+/**
+ * Results to read in place of picks that would not open (#1662). One site answered "gone" for 6 of 7 picks, and a
+ * first search ended with 1 find while 53 results went unread. As many as failed, in search order, from results that
+ * were not picked, and none from a site where every pick failed: it will not open the next one either.
+ */
+export function replacements(hits: { url: string }[], picked: string[], failed: string[]): string[] {
+  if (!failed.length) return [];
+  const bad = new Set(failed);
+  const dead = new Set(failed.map(host).filter((h) => picked.every((u) => host(u) !== h || bad.has(u))));
+  const taken = new Set(picked);
+  return hits.map((h) => h.url).filter((u) => !taken.has(u) && !dead.has(host(u))).slice(0, failed.length);
+}
+
+/** failed: collects the URLs that gave no readable page, so the run can read others in their place (#1662). */
+async function fetchAll(urls: string[], report?: Report, failed?: string[]): Promise<Page[]> {
   const out: Page[] = [];
   const queue = [...urls];
   let done = 0;
@@ -235,8 +283,12 @@ async function fetchAll(urls: string[], report?: Report): Promise<Page[]> {
         const text = pageToText(html, 7000);
         if (text.length > 300) out.push({ url, text, pay: findPay(html) });
         // Usually a page that needs JavaScript. Logged so a host the reader can't read shows up (#724).
-        else console.warn(`[fetch] ${host(u)}: too little text (${text.length} chars), skipped`);
+        else {
+          failed?.push(u);
+          console.warn(`[fetch] ${host(u)}: too little text (${text.length} chars), skipped`);
+        }
       } catch (e) {
+        failed?.push(u);
         // Dead, blocked or non-HTML pages are skipped, but logged so a broken reader shows up.
         console.warn(`[fetch] ${host(u)}: ${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : e}`);
       }
@@ -251,6 +303,8 @@ async function fetchAll(urls: string[], report?: Report): Promise<Page[]> {
 const Scored = z.object({
   index: z.number().int().describe("The [n] of the page this entry is about"),
   is_open_job_posting: z.boolean().describe("True only if the page is one specific job that still looks open"),
+  // Optional so the search agent's older answers still read (#1662).
+  is_job_posting: z.boolean().optional().describe("True if the page is one specific job posting, open or closed. False for an article, a company page, a list of jobs or anything else"),
   company: z.string(),
   title: z.string(),
   location: z.string().describe("City and state, plus (on-site), (hybrid) or (remote) when known"),
@@ -271,7 +325,7 @@ export type ScoredT = z.infer<typeof Scored> & { url: string; currency?: string 
 
 // Built per call: the server runs for days between deploys, and the date decides what still looks open (#608).
 const scorerSystem = () => `You score job postings for one candidate. Today is ${today()}.
-Only use facts on the page. Never invent pay or dates; use null when the page doesn't state them. Annualize hourly pay only if it is clearly full time.
+Only use facts on the page. Never invent pay or dates; use null when the page doesn't state them. A pay range the job site marks as its own estimate is not posted pay: use null. Annualize hourly pay only if it is clearly full time.
 Reasons are read on a phone: short, concrete, no filler. No em dashes.
 Read the resume before you write a reason it may not fit. Never claim a gap the resume contradicts: if it lists an iOS app, the person is not "web only".`;
 
@@ -315,15 +369,18 @@ export async function scorePages(ctx: Context, pages: Page[], usage: Usage, repo
         // Pay posted in another currency: the model copies the posted numbers as dollars, so the page's read and its
         // currency win, and the USD floor leaves it alone (#1095).
         if (page.pay && page.pay.currency !== "USD") out.push({ ...f, comp_min: page.pay.min, comp_max: page.pay.max, currency: page.pay.currency, url: page.url });
+        // Pay in a currency the page reader can't parse ("70-90k € brutto", "¥8,000,000"): the model's numbers aren't
+        // dollars, so the find keeps no pay rather than be cut by the USD floor or shown as "$" in the email (#1709).
+        else if (!page.pay && foreignPayOnly(page.text)) out.push({ ...f, comp_min: null, comp_max: null, url: page.url });
         else out.push({ ...f, ...comp, url: page.url, ...((comp.comp_min == null || comp.comp_max == null || unconverted(comp, page.pay)) && page.pay && { comp_min: page.pay.min, comp_max: page.pay.max }) });
       }
     } catch (e) {
       console.error("[discover] scoring batch failed", e);
-      if (strict) throw new Error("Lookout couldn't score that posting just now. Try adding it again.");
+      if (strict) throw new Error(`${BRAND.name} couldn't score that posting just now. Try adding it again.`);
       failed++;
     }
   }
-  if (batches && failed === batches) throw new Error(`Lookout read ${pages.length} postings but couldn't score any of them. It will try again later.`);
+  if (batches && failed === batches) throw new Error(`${BRAND.name} read ${pages.length} postings but couldn't score any of them. It will try again later.`);
   return out;
 }
 
@@ -338,11 +395,15 @@ export const unscoredCount = (pages: Pick<Page, "url">[], scored: Pick<ScoredT, 
 /**
  * A real calendar day, or null: "2026-02-30" passes a pattern check but Postgres rejects it and the run fails (#626).
  * "2026-11-00" or "2026-13-01" make an invalid Date, whose toISOString throws, and year 0 is no date Postgres takes (#1057).
+ * A posting can't go up in the future: a date past tomorrow is the deadline read as the posted day, and it would read
+ * "today" on the board until then and stick there (#1718). A timestamp keeps its day.
  */
-export const realDate = (d: string | null) => {
-  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d) || Number(d.slice(0, 4)) < 1900) return null;
+export const realDate = (raw: string | null, now = Date.now()) => {
+  const d = raw?.match(/^(\d{4}-\d{2}-\d{2})(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/)?.[1];
+  if (!d || Number(d.slice(0, 4)) < 1900) return null;
   const t = new Date(`${d}T00:00:00Z`);
-  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d ? d : null;
+  if (Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== d) return null;
+  return t.getTime() <= now + 864e5 ? d : null;
 };
 
 /**
@@ -361,20 +422,48 @@ function unconverted(comp: { comp_min: number | null; comp_max: number | null },
 
 const annualPay = (n: number | null) => (n != null && Number.isFinite(n) && n >= 10_000 && n < 2 ** 31 ? Math.round(n) : null);
 
-/** In an insert's conflict update: the shared row's link check says gone and the new find is at another URL (#830). */
-const reposted = sql`(${schema.opportunities.attributes} -> 'linkCheck' ->> 'state' = 'gone' and excluded.source_url is distinct from ${schema.opportunities.sourceUrl})`;
+/**
+ * The link check still counts the posting gone: it read gone, or read unknown since (a maintenance page or a timeout
+ * keeps goneSince, and the next gone result closes it at once). Read unknown as open and a repost was missed (#2094).
+ */
+function stillGone(attributes: unknown) {
+  const lc = (attributes as { linkCheck?: { state?: string; goneSince?: string } } | null)?.linkCheck;
+  return lc?.state === "gone" || !!lc?.goneSince;
+}
+
+/** In an insert's conflict update: the shared row's link check still counts it gone and the new find is at another URL (#830, #2094). */
+const goneSql = sql`(${schema.opportunities.attributes} -> 'linkCheck' ->> 'state' = 'gone' or ${schema.opportunities.attributes} -> 'linkCheck' ->> 'goneSince' is not null)`;
+const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${schema.opportunities.sourceUrl})`;
 
 /** In an insert's conflict update: the shared row has no pay stored (#846). */
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #1645
- * ("Acme, Inc." keyed with its legal form), then the one from before #1269 ("Montréal" saved with the é as a space). So a
- * posting saved last week is matched, not saved again.
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2056
+ * ("Designer, Growth - Remote" keyed as "Designer"), then the one from before #1915
+ * ("Designer - New York" keyed with its place), then the one from before #1914
+ * ("The Home Depot" keyed with its "The"), then the one from before #1913
+ * ("VP of Design" keyed as written), then the one from before #1830
+ * ("New York City" keyed as written), then the one from before #1831 ("Acme Pvt Ltd" keyed as "acme pvt"), then the one from before #1828
+ * ("Sr. Designer" keyed with "sr"), then the one from before #1645 ("Acme, Inc." keyed with its legal form), then the one
+ * from before #1269 ("Montréal" saved with the é as a space). So a posting saved last week is matched, not saved again.
  */
 async function baseKey(f: { company: string; title: string; location: string }) {
   const fp = fingerprint(f.company, f.title, f.location);
-  const keys = [...new Set([fp, suffixedFingerprint(f.company, f.title, f.location), legacyFingerprint(f.company, f.title, f.location)])];
+  const keys = [
+    ...new Set([
+      fp,
+      looseModeFingerprint(f.company, f.title, f.location),
+      placedTitleFingerprint(f.company, f.title, f.location),
+      withTheFingerprint(f.company, f.title, f.location),
+      rankOnlyFingerprint(f.company, f.title, f.location),
+      unspelledCityFingerprint(f.company, f.title, f.location),
+      usFormFingerprint(f.company, f.title, f.location),
+      unspelledFingerprint(f.company, f.title, f.location),
+      suffixedFingerprint(f.company, f.title, f.location),
+      legacyFingerprint(f.company, f.title, f.location),
+    ]),
+  ];
   if (keys.length === 1) return fp;
   const rows = await db
     .select({ fp: schema.opportunities.fingerprint })
@@ -386,16 +475,21 @@ async function baseKey(f: { company: string; title: string; location: string }) 
 /**
  * The posting's dedupe key. The fingerprint drops title parentheticals, so "Designer (Payments)" and "Designer (Identity)"
  * at one company and city share it, and the second job was saved onto the first's row and never shown (#838). When the
- * titles differ and both links name a different ATS job, the second gets a key of its own.
+ * titles differ and both links name a different job on the same site, the second gets a key of its own. A key from a job
+ * board next to one from an ATS says nothing about whether they are two jobs: "Designer (Remote)" on Greenhouse and
+ * "Designer" on LinkedIn are one, so the fingerprint stands, or the split row whose full title it shares (#1679).
  */
-async function postingKey(f: { company: string; title: string; location: string; url: string }) {
-  const stored = async (k: string) =>
+type KeyRow = { title: string; sourceUrl: string | null; location: string };
+
+async function postingKey(f: { company: string; title: string; location: string; url: string }, cut: Map<string, KeyRow> = new Map()) {
+  // A posting this run cut is never stored, so a lookalike is judged against what was cut, as against a stored row (#2114).
+  const stored = async (k: string): Promise<KeyRow | undefined> =>
     (
       await db
         .select({ title: schema.opportunities.title, sourceUrl: schema.opportunities.sourceUrl, location: schema.opportunities.location })
         .from(schema.opportunities)
         .where(eq(schema.opportunities.fingerprint, k))
-    )[0];
+    )[0] ?? cut.get(k);
   const base = await baseKey(f);
   const first = await stored(base);
   // The fingerprint keeps only the city, so "Remote, US" and "Remote, Canada" share it. A posting in another state or
@@ -407,11 +501,28 @@ async function postingKey(f: { company: string; title: string; location: string;
   const hit = fp === base ? first : await stored(fp);
   const theirs = hit?.sourceUrl ? atsKey(hit.sourceUrl) : null;
   if (!hit || !theirs || theirs === mine || fullTitle(hit.title) === fullTitle(f.title)) return fp;
-  return `${fp}:${mine}`;
+  if (site(theirs) === site(mine)) return `${fp}:${mine}`;
+  const split = await db
+    .select({ title: schema.opportunities.title, fingerprint: schema.opportunities.fingerprint })
+    .from(schema.opportunities)
+    .where(sql`starts_with(${schema.opportunities.fingerprint}, ${`${fp}:`})`);
+  return split.find((o) => fullTitle(o.title) === fullTitle(f.title))?.fingerprint ?? fp;
 }
+
+/** The site a job key names: "greenhouse" for "greenhouse:4001234005", "linkedin" for "linkedin:3901234567". */
+const site = (key: string) => key.slice(0, key.indexOf(":"));
 
 /** Finds the link check closed before they applied: a repost brings these back (Eric, #922). */
 const REOPENABLE = ["Not applied", "Auto-applying"];
+
+/**
+ * This board's find was closed by the link check before they applied, but the shared posting is no longer marked gone:
+ * another board saved the repost first, which moved the shared row to the new link and dropped the check (#2070).
+ */
+function repostedHere(r: { stage: string; closedFrom: string | null; attributes: unknown }) {
+  if (r.stage !== "Closed" || !r.closedFrom || !REOPENABLE.includes(r.closedFrom)) return false;
+  return !stillGone(r.attributes);
+}
 
 /**
  * A job the link check closed came back at a new link (#922). On this board, a find closed before they applied is back as
@@ -432,8 +543,11 @@ async function reopenReposted(searchId: string, opportunityId: string, url: stri
       addedAt: new Date(),
     })
     .where(and(mine, inArray(uo.closedFrom, REOPENABLE)))
-    .returning({ score: uo.score });
-  if (back) return back.score;
+    .returning({ score: uo.score, userId: uo.userId });
+  if (back) {
+    await resumeAutoApply(searchId, back.userId, opportunityId);
+    return back.score;
+  }
   // Closed before #922 recorded the stage: Lookout's closed line says it was Lookout's, so it gets the note, not a guess.
   const line = repostedNote(dayKey(new Date(), env.timezone), url);
   await db
@@ -441,6 +555,33 @@ async function reopenReposted(searchId: string, opportunityId: string, url: stri
     .set({ notes: sql`case when ${uo.notes} ~ '\\S' then regexp_replace(${uo.notes}, '\\s+$', '') || ${`\n\n${line}`} else ${line} end` })
     .where(and(mine, sql`(${uo.closedFrom} is not null or ${uo.notes} ~ ${`(?n)${CLOSED_NOTE_SQL}`})`));
   return null;
+}
+
+/** Application statuses still in progress: the board shows these as Auto-applying (#182). */
+const IN_PROGRESS = APPLICATION_STATUSES.filter((s) => !["canceled", "failed", "submitted"].includes(s));
+
+/**
+ * A reopened repost had an application (#2098). One the link check canceled while queued starts again; the scheduler's
+ * sweep, or opening Applications, picks it up. One still in progress stays. Either way the find is Auto-applying again,
+ * as before it closed. One the person canceled, or one that failed, stays as it is (#822).
+ */
+async function resumeAutoApply(searchId: string, userId: string, opportunityId: string) {
+  const a = schema.applications;
+  const [app] = await db.select().from(a).where(and(eq(a.userId, userId), eq(a.opportunityId, opportunityId)));
+  if (!app) return;
+  if (app.status === "canceled" && app.report.canceledGone) {
+    const restarted = await db
+      .update(a)
+      .set({ status: "queued", updatedAt: new Date(), report: sql`${a.report} - 'canceledGone'` })
+      .where(and(eq(a.id, app.id), eq(a.status, "canceled")))
+      .returning({ id: a.id });
+    if (!restarted.length) return;
+  } else if (!IN_PROGRESS.includes(app.status)) return;
+  const uo = schema.userOpportunities;
+  await db
+    .update(uo)
+    .set({ stage: "Auto-applying" })
+    .where(and(eq(uo.searchId, searchId), eq(uo.opportunityId, opportunityId), eq(uo.stage, "Not applied")));
 }
 
 /** A link's URL text and, on a known ATS, its job key: both say "already on the board" (#670, #1146). */
@@ -474,13 +615,14 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
   const fresh = new Set<string>();
   const freshIds = new Set<string>();
   // Posting keys cut in this run, by the rules or the floor: one job at two links is cut once, not twice (#1637).
-  const cut = new Set<string>();
+  const cut = new Map<string, KeyRow>();
   const t = emptyTally();
   const newFinds: { id: string; score: number }[] = [];
   for (const raw of finds) {
     // A reply with the ends the wrong way round ($200,000 low, $150,000 high) is one range: the top judges the floor (#1526).
     const [lo, hi] = [annualPay(raw.comp_min), annualPay(raw.comp_max)];
-    const f = { ...raw, ...(lo != null && hi != null && lo > hi ? { comp_min: hi, comp_max: lo } : { comp_min: lo, comp_max: hi }) };
+    // In agent mode the model may send back a board search link that names one job: save that job's own page (#1813).
+    const f = { ...raw, ...(via === "agent" ? { url: jobPageUrl(raw.url) } : {}), ...(lo != null && hi != null && lo > hi ? { comp_min: hi, comp_max: lo } : { comp_min: lo, comp_max: hi }) };
     // In agent mode this is the only list-page check gatherHits would have made; a link the person added is theirs (#1631).
     if (!f.is_open_job_posting || !f.company || !f.title || (via === "agent" && listPage(f.url))) {
       t.notPostings++;
@@ -492,7 +634,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
       t.known++;
       continue;
     }
-    const key = await postingKey(f);
+    const key = await postingKey(f, cut);
     // A copy of a find this run already cut by the rules or the floor isn't a second posting (#1637).
     if (cut.has(key)) {
       t.postings--;
@@ -557,13 +699,13 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     }
     if (stored) {
       const [mine] = await db
-        .select({ id: schema.userOpportunities.opportunityId })
+        .select({ id: schema.userOpportunities.opportunityId, stage: schema.userOpportunities.stage, closedFrom: schema.userOpportunities.closedFrom })
         .from(schema.userOpportunities)
         .where(and(eq(schema.userOpportunities.searchId, ctx.searchId), eq(schema.userOpportunities.opportunityId, stored.id)));
       if (mine) {
         // Same test as `reposted` in the upsert, read before the upsert drops the old check (#922).
-        const lc = (stored.attributes as { linkCheck?: { state?: string } } | null)?.linkCheck;
-        const isRepost = lc?.state === "gone" && stored.sourceUrl !== f.url.slice(0, 1000);
+        // Or another board already saved the repost, so only this board's own closed row still says so (#2070).
+        const isRepost = (stillGone(stored.attributes) && stored.sourceUrl !== f.url.slice(0, 1000)) || repostedHere({ ...mine, attributes: stored.attributes });
         await upsert();
         const score = isRepost ? await reopenReposted(ctx.searchId, stored.id, f.url.slice(0, 1000)) : null;
         if (score != null) {
@@ -591,7 +733,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     );
     if (!ruled) {
       t.dealbreaker++;
-      cut.add(key);
+      cut.set(key, { title: f.title, sourceUrl: f.url, location: f.location });
       continue;
     }
     // A range that tops out under the floor does not make the board (#740). A link the person adds still goes on, marked down.
@@ -600,7 +742,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     if (floor && top && top < floor) {
       t.belowFloor++;
       if (via !== "manual") {
-        cut.add(key);
+        cut.set(key, { title: f.title, sourceUrl: f.url, location: f.location });
         continue;
       }
     }
@@ -668,12 +810,17 @@ export async function discover(searchId: string, trigger: "scheduled" | "manual"
     ctx.searchProfile = sp.profile;
     await report(6, "Planning searches");
     const queries = await makeQueries(ctx, usage);
-    const { hits, onBoard } = await gatherHits(ctx, queries, usage, report);
+    const { hits, onBoard, fallbacks } = await gatherHits(ctx, queries, usage, report);
     await report(37, `Found ${hits.length} new results. Picking the most promising`);
     const picks = await pickHits(ctx, hits, usage);
-    const landed = uniquePages(await fetchAll(picks.map((h) => h.url), report), ctx.knownUrls);
+    const failed: string[] = [];
+    const opened = await fetchAll(picks.map((h) => h.url), report, failed);
+    // Picks that would not open are replaced once from the results nobody picked (#1662).
+    const more = replacements(hits, picks.map((h) => h.url), failed);
+    if (more.length) opened.push(...(await fetchAll(more, report)));
+    const landed = uniquePages(opened, ctx.knownUrls);
     const pages = landed.pages;
-    await report(75, `Read ${pages.length} postings`);
+    await report(75, `Read ${pages.length} ${pages.length === 1 ? "posting" : "postings"}`);
     const scored = await scorePages(ctx, pages, usage, report);
     await report(97, "Saving new finds");
     const { newFinds, ...tally } = await save(ctx, scored, "agent");
@@ -691,7 +838,7 @@ export async function discover(searchId: string, trigger: "scheduled" | "manual"
     await progress(run.id, 100, doneStep(tally) + eventsNote);
     // A page that opened onto a find already on the board was still read: without it, a run whose every pick redirects
     // to the board reported read 0, told the person no page could be opened, and counted as failed in Metrics (#1649).
-    const summary = makeReport(ctx, { queries, results: hits.length + onBoard, picked: picks.length, read: pages.length + landed.onBoard, tally });
+    const summary = makeReport(ctx, { queries, results: hits.length + onBoard, picked: picks.length, read: pages.length + landed.onBoard, tally, ...(fallbacks ? { fallbacks } : {}), ...(failed.length ? { unopened: failed.length } : {}) });
     await finishRun(run.id, usage, { found, added, report: summary });
     return { found, added, runId: run.id };
   } catch (e) {
@@ -705,7 +852,8 @@ export async function discover(searchId: string, trigger: "scheduled" | "manual"
  * the scorer calls it closed. The in-process read and the search agent's answer both come through here (#876).
  */
 export async function saveAddedLink(ctx: Context, runId: string, url: string, scored: ScoredT[], usage: Usage) {
-  const one = scored.slice(0, 1).map((s) => ({ ...s, url, is_open_job_posting: s.is_open_job_posting || !!s.title }));
+  // A closed posting is kept; a page that is not a job at all (an article about warehouses) is not (#1662).
+  const one = scored.slice(0, 1).map((s) => ({ ...s, url, is_open_job_posting: s.is_job_posting !== false && (s.is_open_job_posting || !!s.title) }));
   // save() counts an entry with no company or title as not a posting; only a counted posting can be "already on your board" (#668).
   const { added, postings } = await save(ctx, one, "manual");
   if (postings) await progress(runId, 100, added ? `Added ${one[0].title} at ${one[0].company}` : "That posting is already on your board");

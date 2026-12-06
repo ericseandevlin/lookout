@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ConsentCheck } from "./ConsentCheck";
 import { AuthCard, Eyebrow, h1, p, primary } from "./Login";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 /** Asked once of accounts from before #21, and again whenever the Terms or Privacy version changes. */
 export function Consent({ updated }: { updated: boolean }) {
@@ -28,8 +29,8 @@ export function Consent({ updated }: { updated: boolean }) {
   return (
     <AuthCard>
       <Eyebrow>{updated ? "Updated" : "One thing first"}</Eyebrow>
-      <h1 style={h1}>{updated ? "The terms have changed" : "Agree to keep using Lookout"}</h1>
-      <p style={p}>{updated ? "Have a look at what changed, then tick the box to carry on." : "Lookout now asks everyone to agree before using it. Read the pages, then tick the box to carry on."}</p>
+      <h1 style={h1}>{updated ? "The terms have changed" : `Agree to keep using ${BRAND.name}`}</h1>
+      <p style={p}>{updated ? "Have a look at what changed, then tick the box to carry on." : `${BRAND.name} now asks everyone to agree before using it. Read the pages, then tick the box to carry on.`}</p>
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 22, marginTop: 24 }}>
         <ConsentCheck checked={agree} onChange={setAgree} />
         <button type="submit" disabled={busy || !agree} style={{ ...primary, opacity: agree ? 1 : 0.6 }}>{busy ? "Saving…" : "Continue"}</button>

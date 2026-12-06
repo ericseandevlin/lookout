@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gt, gte, inArray, lte, max } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, lte, max, not } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { emailShell, escapeHtml, sendMail } from "@/lib/email";
 import { unsubscribeParts } from "@/lib/bulkMail";
@@ -9,6 +9,11 @@ import { dueLabel, pickDueSoon, stillDue } from "./digestDue";
 import { compLabel } from "./digestComp";
 import { color } from "@/lib/tokens";
 import { scheduleLabel } from "./firstWeek";
+import { kinds } from "./kinds";
+import { BRAND } from "@/lib/brand";
+
+/** Every kind's ended stages: a find at one of them is over, so it is never a new find. */
+const ENDED = new Set(Object.values(kinds).flatMap((k) => k.endedStages));
 
 /** Email the finds a search added in the last day, plus pinned finds due in the next week (#304), if the user has the summary turned on. Links go through /go so clicks count (#34).
  * Due-soon finds alone send it too, but at most once a day, since this runs after every scheduled search. */
@@ -28,15 +33,39 @@ export async function sendDigest(userId: string, runId?: string) {
     .orderBy(desc(schema.userOpportunities.score));
   // A posting two of their searches found is one find, shown with its best score (#657).
   // A posting already on the board from another search before this window isn't new, even if a later search added it (#823).
+  // A row the link check closed doesn't count: a repost brought back on one board is new until the others catch up (#2101).
+  const uo = schema.userOpportunities;
   const earlier = scored.length
     ? await db
-        .select({ id: schema.userOpportunities.opportunityId })
-        .from(schema.userOpportunities)
-        .where(and(eq(schema.userOpportunities.userId, userId), lte(schema.userOpportunities.addedAt, since), inArray(schema.userOpportunities.opportunityId, scored.map((r) => r.opportunities.id))))
+        .select({ id: uo.opportunityId })
+        .from(uo)
+        .where(
+          and(
+            eq(uo.userId, userId),
+            lte(uo.addedAt, since),
+            inArray(uo.opportunityId, scored.map((r) => r.opportunities.id)),
+            not(and(eq(uo.stage, "Closed"), isNotNull(uo.closedFrom))!),
+          ),
+        )
     : [];
   // Only finds a search added count (#1127): links they added by hand or imported are already on their board, even if a search found them too.
   const own = scored.filter((r) => r.user_opportunities.addedVia !== "agent").map((r) => r.opportunities.id);
-  const seen = new Set<string>([...earlier.map((r) => r.id), ...own]);
+  // A find they already passed on (Nope) or that ended (Not selected, Ghosted, Closed by hand) isn't new, on any board (#2123).
+  // Ending a find in the app also archives it, so this reads every row, archived or not; the link check's closes don't count (#2128).
+  const passed = scored.length
+    ? await db
+        .select({ id: uo.opportunityId })
+        .from(uo)
+        .where(
+          and(
+            eq(uo.userId, userId),
+            inArray(uo.opportunityId, scored.map((r) => r.opportunities.id)),
+            inArray(uo.stage, [...ENDED]),
+            not(and(eq(uo.stage, "Closed"), isNotNull(uo.closedFrom))!),
+          ),
+        )
+    : [];
+  const seen = new Set<string>([...earlier.map((r) => r.id), ...own, ...passed.map((r) => r.id)]);
   const rows = scored.filter((r) => r.user_opportunities.addedVia === "agent" && !seen.has(r.opportunities.id) && !!seen.add(r.opportunities.id));
   const pinned = await db
     .select()
@@ -64,7 +93,7 @@ export async function sendDigest(userId: string, runId?: string) {
   // The list stops at 15; the rest are named, so the count in the subject adds up (#931).
   const more = n - items.length;
   // Unsubscribe link, postal address and one-click headers, as for any bulk mail (#28).
-  const { footer, headers } = unsubscribeParts("digest", u.email, "You get this because the finds email is on in your Lookout settings.");
+  const { footer, headers } = unsubscribeParts("digest", u.email, `You get this because the finds email is on in your ${BRAND.name} settings.`);
   const [dg] = await db.insert(schema.digests).values({ userId, runId: runId ?? null, finds: n }).returning({ id: schema.digests.id });
   const link = (target: string) => goLink(env.appUrl, dg.id, target);
   const moreLabel = `${more} more on your board`;
@@ -85,7 +114,7 @@ export async function sendDigest(userId: string, runId?: string) {
   const settingsUrl = `${env.appUrl}/settings#discovery`;
   const when = scheduleLabel({ freq: s.freq, day: s.runDay, days: s.runDays });
   const first = !last?.at;
-  const lead = `Lookout searches ${when}. You can change how often, or turn off this email, in`;
+  const lead = `${BRAND.name} searches ${when}. You can change how often, or turn off this email, in`;
   const firstHtml = first ? `<div style="font-size:14px;color:#6B6358;margin-top:20px">${escapeHtml(lead)} <a href="${settingsUrl}" style="color:#99220F;font-weight:600">Settings</a>.</div>` : "";
   const headline = n ? `${n} new ${n === 1 ? "find" : "finds"} today` : `${due.length} pinned ${due.length === 1 ? "find" : "finds"} due soon`;
   const html = emailShell(
@@ -108,7 +137,7 @@ export async function sendDigest(userId: string, runId?: string) {
   try {
     await sendMail({
       to: u.email,
-      subject: n ? `Lookout: ${n} new ${n === 1 ? "find" : "finds"}${due.length ? `, ${due.length} due soon` : ""}` : `Lookout: ${headline}`,
+      subject: n ? `${BRAND.name}: ${n} new ${n === 1 ? "find" : "finds"}${due.length ? `, ${due.length} due soon` : ""}` : `${BRAND.name}: ${headline}`,
       text: `${text}\n\nOpen your board: ${link("board")}${firstText}\n\n--\n${footer.text}`,
       html,
       headers,

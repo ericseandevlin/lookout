@@ -1,14 +1,18 @@
 import type { ApplicationItemKind } from "@/lib/db/schema";
+import { copyIndex } from "./scan";
 
 /** One thing the browser worker puts into the form: an upload, a choice or typed text. */
-export type FillStep = { prompt: string; required: boolean; itemKind: ApplicationItemKind; kind: "file" | "choice" | "text"; content: string; options?: string[]; file?: string };
+/** nth: which copy of a repeated label this is ("If yes, please explain" twice), from 0; only set from 1 up (#2084). */
+export type FillStep = { prompt: string; required: boolean; itemKind: ApplicationItemKind; kind: "file" | "choice" | "text"; content: string; options?: string[]; file?: string; nth?: number };
 
 type ItemRow = { id: string; kind: ApplicationItemKind; prompt: string; required: boolean; fieldType: string | null; options: string[] | null; approvedVersionId: string | null };
 
 /** Approved versions only, in form order. Optional items the user didn't approve are left blank on the form. */
 export function planFill(items: ItemRow[], versions: { id: string; content: string }[], opts: { skipLetter?: boolean } = {}): FillStep[] {
   const out: FillStep[] = [];
-  for (const i of items) {
+  // Counted over every item, approved or not, so the second "If yes, please explain" goes to the second box (#2084).
+  const nth = copyIndex(items);
+  for (const [n, i] of items.entries()) {
     // Outreach is for the person to send themselves; it is never an application-form field.
     if (i.kind === "outreach") continue;
     // A letter the published form never asked for is for email or referral use; guessing an upload put it in "Transcript" (#1210).
@@ -16,7 +20,7 @@ export function planFill(items: ItemRow[], versions: { id: string; content: stri
     const v = versions.find((x) => x.id === i.approvedVersionId);
     if (!v) continue;
     const kind: FillStep["kind"] = i.kind === "resume" || i.kind === "cover_letter" || i.fieldType === "file" ? "file" : i.options?.length ? "choice" : "text";
-    out.push({ prompt: i.prompt, required: i.required, itemKind: i.kind, kind, content: v.content, ...(i.options?.length ? { options: i.options } : {}) });
+    out.push({ prompt: i.prompt, required: i.required, itemKind: i.kind, kind, content: v.content, ...(i.options?.length ? { options: i.options } : {}), ...(nth[n] ? { nth: nth[n] } : {}) });
   }
   return out;
 }
@@ -40,8 +44,44 @@ export function uploadLabels(steps: Pick<FillStep, "kind" | "itemKind" | "prompt
   });
 }
 
-/** a starts b and ends on a word boundary there: "no" starts "no, thanks" but not "none" (#632). A blank option starts nothing (#722). */
-const startsWord = (a: string, b: string) => !!a && b.startsWith(a) && (b.length === a.length || /\W/.test(b[a.length]) || /\W/.test(a[a.length - 1]));
+/**
+ * The short forms of country and US state names people and models write (#2032): "USA" and "US" are "United States", "UK"
+ * is "United Kingdom", "NY" is "New York". The first name in each group is the full one. fill.js carries the same list.
+ */
+const PLACE_GROUPS = [
+  "united states|us|usa|united states of america", "united kingdom|uk|great britain|britain|gb", "united arab emirates|uae", "south korea|korea republic of|republic of korea|korea south",
+  "netherlands|holland", "czechia|czech republic", "russia|russian federation", "vietnam|viet nam", "turkey|turkiye|türkiye",
+  "alabama|al", "alaska|ak", "arizona|az", "arkansas|ar", "california|ca", "colorado|co", "connecticut|ct", "delaware|de", "florida|fl", "georgia|ga", "hawaii|hi",
+  "idaho|id", "illinois|il", "indiana|in", "iowa|ia", "kansas|ks", "kentucky|ky", "louisiana|la", "maine|me", "maryland|md", "massachusetts|ma", "michigan|mi",
+  "minnesota|mn", "mississippi|ms", "missouri|mo", "montana|mt", "nebraska|ne", "nevada|nv", "new hampshire|nh", "new jersey|nj", "new mexico|nm", "new york|ny",
+  "north carolina|nc", "north dakota|nd", "ohio|oh", "oklahoma|ok", "oregon|or", "pennsylvania|pa", "rhode island|ri", "south carolina|sc", "south dakota|sd",
+  "tennessee|tn", "texas|tx", "utah|ut", "vermont|vt", "virginia|va", "washington|wa", "west virginia|wv", "wisconsin|wi", "wyoming|wy",
+  "district of columbia|dc|washington dc",
+];
+const PLACES = new Map(PLACE_GROUPS.flatMap((g) => g.split("|").map((n) => [n, g.split("|")[0]] as const)));
+
+/**
+ * The full name of the place an answer or option names, lowercase, or null. A short form counts only in capitals or with
+ * dots ("NY", "U.S."), so "us", "me", "or" and "in" stay words. "The Netherlands" is "Netherlands".
+ */
+export const placeOf = (t: string): string | null => {
+  const raw = t.replace(/[*✱]/g, "").trim();
+  const key = raw.toLowerCase().replace(/\./g, "").replace(/[,()]/g, " ").replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+  if (key.length <= 3 && !raw.includes(".") && raw !== raw.toUpperCase()) return null;
+  return PLACES.get(key) ?? null;
+};
+
+/** The full name to type into a list that loads its options as you type: "USA" is "United States" (#2032). */
+export const placeName = (t: string): string | null => {
+  const p = placeOf(t);
+  return p && p.replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
+};
+
+/**
+ * a starts b and ends on a word boundary there: "no" starts "no, thanks" but not "none" (#632). A blank option starts nothing
+ * (#722). "#" and "+" are part of a name, so "c" starts neither "c#" nor "c++" (#1939). fill.js carries the same rule.
+ */
+const startsWord = (a: string, b: string) => !!a && b.startsWith(a) && (b.length === a.length || /[^\w#+]/.test(b[a.length]) || /\W/.test(a[a.length - 1]));
 
 /**
  * An option or answer as compared: a required mark ("Yes*") is not part of it (#1061), and curly quotes match straight
@@ -66,7 +106,13 @@ const compactChoice = (t: string) => normChoice(t).replace(/(\d)[\s'".-]+(?=\d)/
 export const sameOption = (answer: string, options: string[]): string | undefined => {
   const a = normChoice(answer);
   if (!a) return undefined;
-  return options.find((o) => normChoice(o) === a) ?? options.find((o) => !!compactChoice(o) && compactChoice(o) === compactChoice(answer));
+  const place = placeOf(answer);
+  return (
+    options.find((o) => normChoice(o) === a) ??
+    options.find((o) => !!compactChoice(o) && compactChoice(o) === compactChoice(answer)) ??
+    // "USA" is the option "United States", "NY" is "New York" (#2032).
+    (place ? options.find((o) => placeOf(o) === place) : undefined)
+  );
 };
 
 /**
@@ -97,6 +143,10 @@ export function pickOne(answer: string, labels: string[]): number {
   const a = norm(answer);
   const exact = labels.findIndex((l) => norm(l) === a);
   if (exact >= 0) return exact;
+  // "USA" is "United States", "NY" is "New York", "United States" is "USA": whole options only (#2032).
+  const place = placeOf(answer);
+  const named = place ? labels.findIndex((l) => placeOf(l) === place) : -1;
+  if (named >= 0) return named;
   const [hit] = pickOptions(answer, labels);
   if (hit != null) return labels.indexOf(hit);
   const same = (x: string, y: string) => !!x && !!y && (x === y || x.startsWith(y.slice(0, 80)) || y.startsWith(x.slice(0, 80)));
@@ -112,10 +162,19 @@ export function pickOne(answer: string, labels: string[]): number {
  * has been submitted" (#1154). "You have submitted your application" and "You've submitted your application" count (#1452).
  * "Your application is complete" and a bare "Application complete" count, but not "make sure your application is
  * complete" or a progress label like "Application complete: 80%" (#1621). "Submission complete" and "Applied successfully!"
- * count too (#1647).
+ * count too (#1647). So do "You have successfully completed the application", "Your application is in!", "Thank-you for
+ * applying" and "Your resume has been submitted" (#1728). "You've applied!" and "You have applied to Acme." too, but not "Have you
+ * applied before?" or "You have applied to this job before." (#1777).
+ * Nor a phrase led in by "could not confirm", "unable to verify" and the like: "We could not confirm your application has
+ * been received" is a failed submit (#1802).
+ * "Your application is on its way", "Application completed successfully" and "Applied!" on a line of its own count, and
+ * "submitted unsuccessfully" doesn't (#1858). "Thank you so much for applying", "Thank you very much for your application" and
+ * "Thanks again for applying" count (#1875).
+ * "Your application is submitted", "is now submitted" and "Your submission is received" count, but not "is not submitted",
+ * "Make sure your application is submitted" or "is submitted only after the last step" (#1886).
  * extension/firefox/fill.js and background.js carry the same pattern.
  */
-export const CONFIRMATION = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?:thank(?:s| you) for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b|application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b)/i;
+export const CONFIRMATION = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?<!\b(?:could(?:n['’]t| not)|can(?:['’]t|not)|(?:unable|failed) to)\s+(?:confirm|verify|tell|determine|check|ensure|guarantee)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you)(?: (?:so (?:very )?much|very much|again))? for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) is (?:now )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+(?:unsuccessfully|only|once|when|after|until|if)\b)|application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$))|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)application (?:for|to|with) [^.!?\n]{1,80}? (?:is|has been|was) (?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<=(?:^|[.!?\n])\s*)you applied (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?(?=\s*(?:[.!\n]|$))|\byour application is (?:now )?on its way\b|(?:^|\n)\s*applied!(?=\s*(?:\n|$)))/i;
 
 /**
  * Whether an answer reads as one for a checkbox at all: a yes, a no or nothing. A text answer ("https://linkedin.com/in/...")
@@ -132,9 +191,10 @@ export function answersBox(answer: string): boolean {
  * past tense too ("Agreed"), and "I have read and agree", "I understand" (#681), "I have read and understand", "I've read and understood" (#796),
  * "I hereby agree", "I hereby certify", a bare "Understood" and "Read and agreed" (#899).
  * "I authorize", "I attest" and "I affirm", for background-check and attestation boxes (#911).
+ * "I have read, understood and agree", "I have reviewed and agree", "I declare" and "I give my consent" (#1824).
  * Anything else, including empty, leaves the box as it is.
  */
 export function checksBox(answer: string): boolean {
   const a = answer.replace(/\*/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-  return /^(yes|true|(i(( have|'ve|’ve)? read| understand) and |read and |i (hereby )?)?(agreed?|acknowledged?|confirm(ed)?|consent(ed)?|certif(y|ied)|accept(ed)?|authori[sz]e[ds]?|attest(ed)?|affirm(ed)?)|(i(( have|'ve|’ve)? read and)? |read and )?underst(and|ood))\b/.test(a);
+  return /^(yes|true|(i(( have|'ve|’ve)? (read|reviewed)(,? understood,?)?| understand) and |(read|reviewed)(,? understood,?)? and |i (hereby )?)?(agreed?|acknowledged?|confirm(ed)?|consent(ed)?|certif(y|ied)|accept(ed)?|authori[sz]e[ds]?|attest(ed)?|affirm(ed)?|declared?)|i (hereby )?give (my )?consent|(i(( have|'ve|’ve)? (read|reviewed) and)? |(read|reviewed) and )?underst(and|ood))\b/.test(a);
 }

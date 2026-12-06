@@ -5,6 +5,7 @@ import { isIP, type LookupFunction } from "node:net";
 import { Agent, fetch } from "undici";
 import { decodeEntities, stripHtml } from "./entities";
 import { findPay, payLine } from "./pay";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Fetch a public web page safely. Users paste arbitrary links, so this must
@@ -21,7 +22,11 @@ function publicV4(ip: string): boolean {
   if (a === 192 && b === 168) return false;
   if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT
   if (a >= 224) return false; // multicast + reserved
-  if (a === 192 && b === 0) return false;
+  // Only 192.0.0.0/24 (IETF) and 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 (documentation) are special. The rest of
+  // 192.0.0.0/16 is public: WordPress.com (192.0.78.x) and WordPress VIP (192.0.66.x) host careers pages there (#1970).
+  const c = Number(ip.split(".")[2]);
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+  if ((a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113)) return false;
   if (a === 198 && (b === 18 || b === 19)) return false;
   return true;
 }
@@ -81,7 +86,26 @@ const agent = new Agent({ connect: { timeout: 8_000, lookup: safeLookup } });
 
 const MAX_BYTES = 2_000_000;
 
-export class FetchError extends Error {}
+export class FetchError extends Error {
+  /** The HTTP status, when the page answered with one. */
+  status?: number;
+  /** How long the site asked us to wait (Retry-After), in milliseconds, when it said (#1724). */
+  retryAfterMs?: number;
+  constructor(message: string, opts: { status?: number; retryAfterMs?: number } = {}) {
+    super(message);
+    this.status = opts.status;
+    this.retryAfterMs = opts.retryAfterMs;
+  }
+}
+
+/** Retry-After as milliseconds: seconds ("5") or an HTTP date. Undefined when missing or unreadable (#1724). */
+export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
+  const v = header?.trim();
+  if (!v) return undefined;
+  if (/^\d+$/.test(v)) return Number(v) * 1000;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? Math.max(0, t - now) : undefined;
+}
 
 /**
  * Workday posting pages are JavaScript shells with no posting text (#724). The same posting is public JSON at
@@ -132,7 +156,10 @@ export function workdayToHtml(json: string): string | null {
   }
 }
 
-export async function fetchPage(rawUrl: string): Promise<{ url: string; html: string }> {
+/** url: where the page landed. redirects: every address a redirect sent it to, in order, the last being url; only when there were any (#1925). */
+export type Fetched = { url: string; html: string; redirects?: string[] };
+
+export async function fetchPage(rawUrl: string): Promise<Fetched> {
   const api = workdayApi(rawUrl);
   if (api) {
     try {
@@ -146,8 +173,12 @@ export async function fetchPage(rawUrl: string): Promise<{ url: string; html: st
   return fetchRaw(rawUrl);
 }
 
-async function fetchRaw(rawUrl: string): Promise<{ url: string; html: string }> {
+async function fetchRaw(rawUrl: string): Promise<Fetched> {
   let url = new URL(rawUrl);
+  // A closed Greenhouse job goes to the board with ?error=true, and that board may send it on to the company's own
+  // careers page, so the last address alone doesn't say the job closed (#1925).
+  const redirects: string[] = [];
+  const landed = (html: string): Fetched => ({ url: url.toString(), html, ...(redirects.length ? { redirects } : {}) });
   for (let hop = 0; hop < 4; hop++) {
     if (!/^https?:$/.test(url.protocol)) throw new FetchError("Only http and https links are supported");
     if (url.port && url.port !== "80" && url.port !== "443") throw new FetchError("That port isn't allowed");
@@ -158,7 +189,7 @@ async function fetchRaw(rawUrl: string): Promise<{ url: string; html: string }> 
       dispatcher: agent,
       signal: AbortSignal.timeout(15_000),
       headers: {
-        "user-agent": "Mozilla/5.0 (compatible; LookoutBot/1.0; +https://findsboard.com)",
+        "user-agent": `Mozilla/5.0 (compatible; ${BRAND.name}Bot/1.0; +https://findsboard.com)`,
         accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5",
         "accept-language": "en-US,en;q=0.9",
       },
@@ -167,13 +198,14 @@ async function fetchRaw(rawUrl: string): Promise<{ url: string; html: string }> 
       const loc = res.headers.get("location");
       if (!loc) throw new FetchError("Redirect without a location");
       url = new URL(loc, url);
+      redirects.push(url.toString());
       continue;
     }
-    if (!res.ok) throw new FetchError(`The page answered ${res.status}`);
+    if (!res.ok) throw new FetchError(`The page answered ${res.status}`, { status: res.status, retryAfterMs: retryAfterMs(res.headers.get("retry-after")) });
     const type = res.headers.get("content-type") ?? "";
     if (!/html|json|text\/plain|xml/i.test(type)) throw new FetchError("That link isn't a web page");
     const reader = res.body?.getReader();
-    if (!reader) return { url: url.toString(), html: "" };
+    if (!reader) return landed("");
     const chunks: Uint8Array[] = [];
     let size = 0;
     for (;;) {
@@ -186,7 +218,7 @@ async function fetchRaw(rawUrl: string): Promise<{ url: string; html: string }> 
       }
       chunks.push(value);
     }
-    return { url: url.toString(), html: decodeBody(Buffer.concat(chunks), type) };
+    return landed(decodeBody(Buffer.concat(chunks), type));
   }
   throw new FetchError("Too many redirects");
 }
@@ -264,16 +296,12 @@ export function dropChrome(html: string) {
   return out + html.slice(at);
 }
 
-export function pageToText(html: string, maxChars = 9000) {
-  const ld: string[] = [];
-  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    // Clean, then cut: cut first, a long description is no longer valid JSON and keeps its HTML (#1387).
-    if (/JobPosting/i.test(m[1])) ld.push(cleanJsonLd(m[1].trim()).slice(0, 6000));
-  }
-  const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
-  const text = decodeEntities(
+function htmlText(html: string) {
+  return decodeEntities(
     dropChrome(html)
       .replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, " ")
+      // A comment is never shown, and the tag strip below would keep its words: "<!-- <p>Position filled</p> -->" (#1733).
+      .replace(/<!--[\s\S]*?-->/g, " ")
       .replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr)>/gi, "\n")
       .replace(/<[^>]+>/g, " "),
   )
@@ -284,8 +312,36 @@ export function pageToText(html: string, maxChars = 9000) {
     .join("\n")
     .replace(/\n\s*\n+/g, "\n")
     .trim();
+}
+
+// A board's own box for the job text. LinkedIn's guest page puts its sign-up wall, "Report this job" and the rest of
+// its chrome around it (#1662, a repeat of #1312). Only a box with real text in it counts.
+const JOB_BODY = /<(div)\b[^>]*\bclass\s*=\s*["'][^"']*\bshow-more-less-html__markup\b[^"']*["'][^>]*>/i;
+
+/** The job text's own box, when the page has one, or null. */
+export function jobBody(html: string): string | null {
+  const m = JOB_BODY.exec(html);
+  if (!m) return null;
+  const from = m.index + m[0].length;
+  const end = closeOf(html, m[1], from);
+  if (end < 0) return null;
+  const inner = html.slice(from, end);
+  return inner.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length >= 200 ? inner : null;
+}
+
+export function pageToText(html: string, maxChars = 9000) {
+  const ld: string[] = [];
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    // Clean, then cut: cut first, a long description is no longer valid JSON and keeps its HTML (#1387).
+    if (/JobPosting/i.test(m[1])) ld.push(cleanJsonLd(m[1].trim()).slice(0, 6000));
+  }
+  const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const whole = htmlText(html);
+  const main = jobBody(html);
+  const text = main ? htmlText(main) : whole;
   // Pay goes right under the title: ATS pages often list it last, where the length cap would cut it off.
-  const pay = findPay(html, text);
+  // Read from the whole page: a board's own pay box sits outside the job text.
+  const pay = findPay(html, whole);
   return [title && `TITLE: ${title}`, pay && payLine(pay), ld.length && `STRUCTURED DATA:\n${ld.join("\n")}`, `TEXT:\n${text}`]
     .filter(Boolean)
     .join("\n\n")

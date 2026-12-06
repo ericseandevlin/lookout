@@ -12,6 +12,7 @@ import { api, useStore } from "./store";
 import { useConfirm } from "./Confirm";
 import { useFocusTrap } from "./useFocusTrap";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 const ORDER = Object.keys(DAYS);
 
@@ -89,7 +90,7 @@ export function Settings() {
   };
 
   const resetBoard = async () => {
-    if (!(await ask({ eyebrow: "Reset board", title: "Reset your board?", body: "Pins, archives, stages, notes and new-role dots are cleared. Your finds, profile and materials stay.", confirmLabel: "Reset board", danger: true }))) return;
+    if (!(await ask({ eyebrow: "Reset board", title: "Reset your board?", body: "Pins, archives, stages, notes and new-find dots are cleared. Your finds, profile and materials stay.", confirmLabel: "Reset board", danger: true }))) return;
     await api("/api/board/reset", { method: "POST" }).catch(fail);
     await refresh().catch(() => {});
   };
@@ -117,15 +118,15 @@ export function Settings() {
       <PageHead eyebrow="Settings" title="Account and preferences" intro="Changes save automatically." />
 
       <Section>Profile</Section>
-      <Row title="Name" help="Shown in the sidebar and used when Lookout drafts applications.">
+      <Row title="Name" help={`Shown in the sidebar and used when ${BRAND.name} drafts applications.`}>
         <input value={name} onChange={(e) => setNameDraft(e.target.value)} placeholder="Your full name" aria-label="Name" maxLength={120} className="f-brick" style={{ width: "100%", maxWidth: 360, height: 42, border: `1.5px solid ${color.border}`, background: "#fff", borderRadius: 10, padding: "0 13px", fontSize: font.base, outline: "none", color: color.ink }} />
       </Row>
-      <Row title="Email" help="You sign in with this address. Discovery summaries are sent here too.">
+      <Row title="Email" help="You sign in with this address. The finds email goes here too.">
         <EmailChange current={state.user.email} />
       </Row>
-      <Row title="Email summary" help="A short list of new matches after each run.">
+      <Row title="Finds email" help="A short list of new finds after each search.">
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Switch on={st.digest} onClick={() => put({ digest: !st.digest })} tip="Email summary" />
+          <Switch on={st.digest} onClick={() => put({ digest: !st.digest })} tip="Finds email" />
           <span style={{ fontSize: font.base, color: color.t2 }}>{st.digest ? `On · sent to ${state.user.email}` : "Off"}</span>
         </div>
       </Row>
@@ -137,12 +138,12 @@ export function Settings() {
       </Row>
 
       <Section>Invite a friend</Section>
-      <Row title="Your link" help="Send it to someone who's looking. They join the waitlist, and Lookout knows you sent them.">
+      <Row title="Your link" help={`Send it to someone who's looking. They join the waitlist, and ${BRAND.name} knows you sent them.`}>
         <ReferralLink />
       </Row>
 
-      <Section id="discovery">Discovery</Section>
-      <Row title="How often to search" help="Lookout checks job boards and company sites on this schedule.">
+      <Section id="discovery">Search</Section>
+      <Row title="How often to search" help={`${BRAND.name} checks job boards and company sites on this schedule.`}>
         <Seg opts={[["Weekly", "Weekly"], ["Twice a week", "Twice a week"], ["Daily", "Daily"]]} cur={st.freq} pick={(v) => put({ freq: v })} />
       </Row>
       {st.freq !== "Daily" && (
@@ -165,39 +166,39 @@ export function Settings() {
       </Row>
 
       <Section>Board</Section>
-      <Row title="Density" help="Row spacing in the roles table.">
+      <Row title="Density" help="Row spacing in the Finds table.">
         <Seg opts={[["Comfortable", "Comfortable"], ["Compact", "Compact"]]} cur={st.density} pick={(v) => put({ density: v })} />
       </Row>
       <Row title="Getting started guide" help="The setup steps above the board.">
         <Seg opts={[["Until complete", "Until complete"], ["Always", "Always"], ["Never", "Never"]]} cur={st.setup} pick={(v) => put({ setup: v })} />
       </Row>
-      <Row title="Mark as new for" help="How long an untouched role keeps its green dot.">
+      <Row title="Mark as new for" help="How long an untouched find keeps its green dot.">
         <Seg opts={[["3 days", 3], ["7 days", 7], ["14 days", 14]]} cur={st.newDays} pick={(v) => put({ newDays: v })} />
       </Row>
 
       {state.user.isAdmin && (
         <>
           <Section>Admin</Section>
-          <Row title="Admin" help="Invite people, see who's using Lookout and what it costs, and set the AI model and search.">
+          <Row title="Admin" help={`Invite people, see who's using ${BRAND.name} and what it costs, and set the AI model and search.`}>
             <Link href="/admin" style={{ ...btn("outline"), display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Open admin</Link>
           </Row>
         </>
       )}
 
       <Section>Your data</Section>
-      <Row title="Terms" help="The rules for using Lookout during the beta.">
+      <Row title="Terms" help={`The rules for using ${BRAND.name} during the beta.`}>
         <a href="/terms" target="_blank" rel="noopener" style={{ ...btn("outline"), display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Read the terms</a>
       </Row>
-      <Row title="Privacy" help="What Lookout keeps, who sees it, and the services it uses.">
+      <Row title="Privacy" help={`What ${BRAND.name} keeps, who sees it, and the services it uses.`}>
         <a href="/privacy" target="_blank" rel="noopener" style={{ ...btn("outline"), display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Read the privacy page</a>
       </Row>
-      <Row title="Export" help="Download your roles, stages, notes and profile as a file.">
+      <Row title="Export" help="Download your finds, stages, notes and profile as a file.">
         <a href="/api/export" download style={{ ...btn("outline"), display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Export data</a>
       </Row>
-      <Row title="Reset board" help="Clears pins, archives, stages, notes and new-role dots. Your profile and materials stay.">
+      <Row title="Reset board" help="Clears pins, archives, stages, notes and new-find dots. Your finds, profile and materials stay.">
         <button onClick={resetBoard} className="h-danger" style={btn("danger")}>Reset board</button>
       </Row>
-      <Row title="Delete everything" danger help="Permanently removes your account, profile answers, resume, links, board activity and settings. This can’t be undone.">
+      <Row title="Delete everything" danger help={`Permanently removes your account, profile answers, resume, links, what ${BRAND.name} knows, applications, board activity and settings. This can’t be undone.`}>
         <button onClick={() => setDelModal(true)} className="h-danger-solid" style={btn("solid")}>Delete everything</button>
       </Row>
 
@@ -224,7 +225,7 @@ function DeleteModal({ close }: { close: () => void }) {
       setBusy(false);
     }
   };
-  const items = ["Profile answers", "Resume", "LinkedIn and links", "Pins and archives", "Stages and notes", "Settings"];
+  const items = ["Profile answers", "Resume", "LinkedIn and links", `What ${BRAND.name} knows`, "Applications", "Pins and archives", "Stages and notes", "Settings"];
   return (
     <>
       <div onClick={close} style={{ position: "fixed", inset: 0, background: "rgba(29,26,15,.45)", zIndex: 30 }} />
@@ -232,7 +233,7 @@ function DeleteModal({ close }: { close: () => void }) {
         <div style={{ background: color.ink, color: "#fff", padding: "22px 24px 20px", display: "flex", alignItems: "flex-start", gap: 12 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: font.base, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: color.orange }}>Delete everything</div>
-            <div id="del-title" style={{ fontSize: font["2xl"], fontWeight: 700, letterSpacing: "-0.01em", marginTop: 6 }}>Start Lookout from scratch?</div>
+            <div id="del-title" style={{ fontSize: font["2xl"], fontWeight: 700, letterSpacing: "-0.01em", marginTop: 6 }}>Delete your account?</div>
           </div>
           <button onClick={close} aria-label="Close" style={{ border: 0, background: "rgba(255,255,255,.1)", color: "#fff", width: 30, height: 30, borderRadius: "50%", cursor: "pointer", fontSize: font.lg, lineHeight: 1, flex: "none" }}>×</button>
         </div>

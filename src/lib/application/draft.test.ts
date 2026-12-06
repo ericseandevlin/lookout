@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answersPrompt, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -74,6 +74,21 @@ describe("keywords", () => {
     // A short skill is its own word, not a piece of R&D, go-to-market or C-suite (#1087).
     expect(hasKeyword("Ran the R&D design team of 12", "R")).toBe(false);
     expect(hasKeyword("Led go-to-market launches", "Go")).toBe(false);
+    // Nor go-live, go-ahead, go-forward or a go/no-go call (#1759).
+    expect(hasKeyword("Led the go-live of the billing platform", "Go")).toBe(false);
+    expect(hasKeyword("Got the go-ahead on the rollout", "Go")).toBe(false);
+    expect(hasKeyword("Set the go-forward plan", "Go")).toBe(false);
+    expect(hasKeyword("Ran the go/no-go review", "Go")).toBe(false);
+    expect(hasKeyword("Built Go-based services", "Go")).toBe(true);
+    // A lowercase "go", or "Go live" with a space, is English too (#2134).
+    expect(hasKeyword("Took three products from concept to go live", "Go")).toBe(false);
+    expect(hasKeyword("Built an on-the-go ordering app", "Go")).toBe(false);
+    expect(hasKeyword("Let go of 3 vendors", "Go")).toBe(false);
+    expect(hasKeyword("Go live in six weeks", "Go")).toBe(false);
+    expect(hasKeyword("Owned the Go to market plan", "Go")).toBe(false);
+    expect(hasKeyword("Go, Python and SQL", "Go")).toBe(true);
+    expect(hasKeyword("Services in GO and Rust", "Go")).toBe(true);
+    expect(shortWordAt("built go services", 6, "go")).toBe(true);
     expect(hasKeyword("Presented to the C-suite", "C")).toBe(false);
     expect(hasKeyword("Owned the P&L", "P")).toBe(false);
     expect(hasKeyword("Built models in Python or R.", "R")).toBe(true);
@@ -96,7 +111,7 @@ describe("keywords", () => {
       { term: "GraphQL", before: false, after: false },
     ]);
     expect(resumeNote(r, { keywords: [], resume: "", changes: [], notes: ["Moved a11y work up."] }, ["17+"])).toBe(
-      "- Keyword match 1/3 → 2/3\n- Added:\n  - accessibility (Experience: Citi)\n- Moved a11y work up.\n- Check these numbers, they aren't in your master resume: 17+",
+      "- Approved keywords in the resume 1/3 → 2/3\n- Added:\n  - accessibility (Experience: Citi)\n- Moved a11y work up.\n- Check these numbers, they aren't in your master resume: 17+",
     );
   });
 });
@@ -128,9 +143,67 @@ describe("newNumbers", () => {
 
   it("doesn't take the next word's first letter as a unit (#891)", () => {
     expect(newNumbers("Mentored 6 designers across 3 teams.", "Mentored 6 mid-level designers across 3 business teams.")).toEqual([]);
+    // A number word in the master is the same fact as its digits in the draft (#1760).
+    expect(newNumbers("Managed a team of five designers", "Managed a team of 5 designers")).toEqual([]);
+    expect(newNumbers("Ran Twelve launches across three regions.", "Ran 12 launches across 3 regions.")).toEqual([]);
+    expect(newNumbers("Managed a team of five designers", "Managed a team of 8 designers")).toEqual(["8"]);
+    expect(newNumbers("One of the leads on the team", "1 of 4 leads")).toEqual(["1", "4"]);
     expect(newNumbers("Cut load time to 100ms for 5 brands.", "Cut load time to 100ms for 5 key brands.")).toEqual([]);
     expect(newNumbers("Raised $2M with 10x growth.", "Raised $3M with 10x growth and 10+ hires.")).toEqual(["$3m", "10+"]);
     expect(newNumbers("Led 4 teams.", "Led 4 teams and $5 million in spend.")).toEqual(["$5m"]);
+  });
+
+  it("doesn't take a word like B2B, K-12 or M&A after a number as its unit (#1932)", () => {
+    expect(newNumbers("Launched 3 B2B products", "Launched 3 products")).toEqual([]);
+    expect(newNumbers("Built tools for 4 K-12 districts", "Built tools for 4 school districts")).toEqual([]);
+    expect(newNumbers("Supported 12 M&A deals", "Supported 12 deals")).toEqual([]);
+    expect(newNumbers("Launched 3 products", "Launched 3 B2B products")).toEqual([]);
+    // Units still read: a range, a plus, and a unit before a stop.
+    expect(newNumbers("Raised $5M-$10M from 50K+ users", "Raised $5M-$10M from 50K+ users")).toEqual([]);
+    expect(newNumbers("Raised $5M.", "Raised $6M.")).toEqual(["$6m"]);
+    expect(newNumbers("Grew to 5K users", "Grew from 5K-10K users")).toEqual(["10k"]);
+  });
+
+  it("reads tens, hundreds, a dozen and 'per cent' in the master as the draft's digits (#1798)", () => {
+    expect(newNumbers("Led thirty engineers", "Led 30 engineers")).toEqual([]);
+    expect(newNumbers("Opened Forty stores", "Opened 40 stores")).toEqual([]);
+    expect(newNumbers("Managed twenty-five designers and sixty one vendors", "Managed 25 designers and 61 vendors")).toEqual([]);
+    expect(newNumbers("Served one hundred clients", "Served 100 clients")).toEqual([]);
+    expect(newNumbers("Served two hundred and fifty clients", "Served 250 clients")).toEqual([]);
+    expect(newNumbers("Ran a dozen launches", "Ran 12 launches")).toEqual([]);
+    expect(newNumbers("Cut costs by ten percent", "Cut costs by 10%")).toEqual([]);
+    expect(newNumbers("Grew revenue by 35 per cent", "Grew revenue by 35%")).toEqual([]);
+    expect(newNumbers("Grew revenue by 35%", "Grew revenue by 35 per cent")).toEqual([]);
+    expect(newNumbers("Reached ten thousand users", "Reached 10,000 users")).toEqual([]);
+    // Still flagged: a different number, and "hundreds" or "dozens" are no count.
+    expect(newNumbers("Led thirty engineers", "Led 35 engineers")).toEqual(["35"]);
+    expect(newNumbers("Served hundreds of clients across dozens of teams", "Served 100 clients across 12 teams")).toEqual(["100", "12"]);
+    expect(newNumbers("One of the leads on the team", "1 of the leads")).toEqual(["1"]);
+  });
+
+  it("flags a made-up number the draft spells out (#1931)", () => {
+    expect(newNumbers("Managed a team of 6 designers", "Managed a team of twelve designers")).toEqual(["12"]);
+    expect(newNumbers("10 years in product design", "I bring fifteen years of product design")).toEqual(["15"]);
+    expect(newNumbers("Reached 10,000 users", "Reached one million users")).toEqual(["1m"]);
+    // The same fact in words on either side, and a lone "one", stay unflagged.
+    expect(newNumbers("Managed a team of 6 designers", "Managed a team of six designers")).toEqual([]);
+    expect(newNumbers("Led thirty engineers", "Led thirty engineers")).toEqual([]);
+    expect(newNumbers("Led 4 teams", "One of the leads across 4 teams")).toEqual([]);
+  });
+
+  it("reads 'one million', 'a thousand' and 'half a million' in the master as the draft's digits (#1920)", () => {
+    expect(newNumbers("Reached one million users", "Reached 1 million users")).toEqual([]);
+    expect(newNumbers("Reached One Million users", "Reached 1M users")).toEqual([]);
+    expect(newNumbers("Opened one thousand stores", "Opened 1,000 stores")).toEqual([]);
+    expect(newNumbers("Served a million riders", "Served 1M riders")).toEqual([]);
+    expect(newNumbers("Managed one billion dollars in spend", "Managed 1 billion dollars in spend")).toEqual([]);
+    expect(newNumbers("Grew to half a million users", "Grew to 500K users")).toEqual([]);
+    expect(newNumbers("Grew to half a million users", "Grew to 500,000 users")).toEqual([]);
+    expect(newNumbers("Processed half a billion events", "Processed 500M events")).toEqual([]);
+    // Still flagged: a different count, and a lone "one" is no count.
+    expect(newNumbers("Reached one million users", "Reached 2 million users")).toEqual(["2m"]);
+    expect(newNumbers("Grew to half a million users", "Grew to 600K users")).toEqual(["600k"]);
+    expect(newNumbers("One of the leads on the team", "1 of the leads")).toEqual(["1"]);
   });
 
   it("reads a + after a unit the way it reads one after a plain number (#1611)", () => {
@@ -161,6 +234,13 @@ describe("newNumbers", () => {
     expect(newNumbers("Led a team of 12.", "Shipped to 1,950 stores.")).toEqual(["1950"]);
     // A bare year is still a year.
     expect(newNumbers("Led a team of 12.", "Led a team of 12 since 2019.")).toEqual([]);
+  });
+});
+
+describe("repeated follow-ups (#2084)", () => {
+  it("names the question a follow-up belongs to, in the draft and in the question back", () => {
+    const item = { index: 4, kind: "answer" as const, prompt: "If yes, please explain", required: true, follows: "Are you bound by a non-compete?" };
+    expect(checkAnswer(item, undefined).question).toBe('What should go in "If yes, please explain (after "Are you bound by a non-compete?")"?');
   });
 });
 
@@ -255,5 +335,28 @@ describe("newNumbers: a digit inside a word is not a number (#1393)", () => {
 
   it("still flags a real new number next to one", () => {
     expect(newNumbers("Grew B2B revenue.", "Grew B2B revenue 40%.")).toEqual(["40%"]);
+  });
+});
+
+describe("todayLine (#1662)", () => {
+  it("gives the drafting prompts the month, so a role that runs to present is counted to today", () => {
+    expect(todayLine(new Date("2026-11-29T15:00:00Z"))).toContain("Today is November 2026.");
+    const inp = { name: "Dana", email: "d@example.com", brief: "", resume: "Senior Accountant, March 2021 to present", links: [], posting: { title: "Accounting Manager", company: "Acme", text: "Own the close." } } as unknown as DraftInputs;
+    expect(resumePrompt(inp).startsWith("Today is ")).toBe(true);
+    expect(answersPrompt(inp, [{ index: 0, kind: "cover_letter", prompt: "Cover letter", required: false }]).startsWith("Today is ")).toBe(true);
+  });
+});
+
+describe("the resume keeps the field the person worked in (#1662)", () => {
+  it("says so in the system prompt, for the headline and the summary too", () => {
+    expect(RESUME_SYSTEM).toContain("Keep the field and specialty each line states");
+    expect(RESUME_SYSTEM).toContain("This holds for the headline and the summary too.");
+  });
+});
+
+describe("the resume never swaps a fact for a keyword (#1662)", () => {
+  it("says so in the system prompt, with the tag-on-the-end case", () => {
+    expect(RESUME_SYSTEM).toContain("Never swap what a line says the person did for a posting keyword");
+    expect(RESUME_SYSTEM).toContain("A keyword never goes on the end of a line as a tag");
   });
 });

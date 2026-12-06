@@ -9,13 +9,18 @@ import { emptyTally } from "./report";
 import { applyRules } from "./rules";
 import { kindOf } from "@/lib/kinds";
 import { samConfigured } from "@/lib/sources";
-import { keepRfps, rfpText, SAM_URL, samQueries, SamResponse, setAsideCodes, type RfpItem } from "@/lib/samGov";
+import { filterRfps, interleave, keepRfps, rfpFingerprint, rfpText, SAM_URL, samQueries, SamResponse, setAsideCodes, statesIn, type RfpItem } from "@/lib/samGov";
+import { CITY_RECORD_URL, CityRecordResponse, cityRecordQuery, toCityRecordItem, wantsCityRecord } from "@/lib/cityRecord";
+import { LA_RAMP_URL, LaRampResponse, laRampQuery, toLaRampItem, wantsLaRamp } from "@/lib/laRamp";
+import { DELAWARE_BIDS_URL, DelawareBidsResponse, delawareBidsQuery, toDelawareBidItem, wantsDelawareBids } from "@/lib/delawareBids";
 import { loadContext, makeReport, profileBlock, type Context } from "./discover";
 import { ensureSearchProfile } from "./searchProfile";
+import { BRAND } from "@/lib/brand";
 
 /**
- * RFP discovery (#272): SAM.gov first. The API gives structured notices, so there is no web search
- * or page reading: fetch, filter, score in batches, save to the search's board.
+ * RFP discovery (#272): SAM.gov, plus city and state portals the geo answer points at (NYC City Record
+ * for New York, LA RAMP for Los Angeles and California, Delaware Bids for Delaware). All give structured notices, so there is no web search or page reading: fetch, filter, score in batches, save
+ * to the search's board.
  */
 
 const BATCH = 6;
@@ -30,6 +35,24 @@ async function fetchSam(params: URLSearchParams) {
   if (!res.ok) throw new Error(`SAM.gov answered ${res.status}`);
   return SamResponse.parse(await res.json()).opportunitiesData;
 }
+
+/** Keyless city and state portals (#272). Each is read only when the geo answer names its place. */
+const PORTALS = [
+  { name: "NYC City Record", state: "NY", wants: wantsCityRecord, url: () => `${CITY_RECORD_URL}?${cityRecordQuery()}`, parse: CityRecordResponse, toItem: toCityRecordItem },
+  { name: "LA RAMP", state: "CA", wants: wantsLaRamp, url: () => `${LA_RAMP_URL}?${laRampQuery()}`, parse: LaRampResponse, toItem: toLaRampItem },
+  { name: "Delaware Bids", state: "DE", wants: wantsDelawareBids, url: () => `${DELAWARE_BIDS_URL}?${delawareBidsQuery()}`, parse: DelawareBidsResponse, toItem: toDelawareBidItem },
+];
+type Portal = (typeof PORTALS)[number];
+
+async function fetchPortal(p: Portal) {
+  const res = await fetch(p.url(), { signal: AbortSignal.timeout(20_000), headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(`${p.name} answered ${res.status}`);
+  return p.parse.parse(await res.json());
+}
+
+/** "A", "A or B", "A, B or C". */
+const either = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
+const both = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 const RfpScore = z.object({
   finds: z.array(
@@ -79,7 +102,7 @@ async function scoreRfps(ctx: Context, items: RfpItem[], usage: Usage) {
     }
   }
   const batches = Math.ceil(items.length / BATCH);
-  if (batches && failed === batches) throw new Error(`Lookout found ${items.length} ${items.length === 1 ? "notice" : "notices"} but couldn't score any of them. It will try again later.`);
+  if (batches && failed === batches) throw new Error(`${BRAND.name} found ${items.length} ${items.length === 1 ? "notice" : "notices"} but couldn't score any of them. It will try again later.`);
   return out;
 }
 
@@ -102,14 +125,14 @@ async function saveRfps(ctx: Context, scored: Awaited<ReturnType<typeof scoreRfp
       .insert(schema.opportunities)
       .values({
         type: "rfp",
-        company: (item.agency || "Federal agency").slice(0, 200),
+        company: (item.agency || (item.source === "sam.gov" ? "Federal agency" : "Public agency")).slice(0, 200),
         title: item.title.slice(0, 300),
         location: item.place.slice(0, 200),
         postedAt: item.posted,
         sourceUrl: item.url,
         description: rfpText(item).slice(0, 2000),
-        attributes: { due: item.due ?? "", setAside: item.setAside, ...(item.value && { value: item.value }), naics: item.naics, noticeId: item.noticeId, source: "sam.gov" },
-        fingerprint: `sam:${item.noticeId}`,
+        attributes: { due: item.due ?? "", setAside: item.setAside, ...(item.value && { value: item.value }), naics: item.naics, noticeId: item.noticeId, source: item.source },
+        fingerprint: rfpFingerprint(item),
       })
       .onConflictDoUpdate({ target: schema.opportunities.fingerprint, set: { sourceUrl: item.url } })
       .returning();
@@ -124,7 +147,7 @@ async function saveRfps(ctx: Context, scored: Awaited<ReturnType<typeof scoreRfp
   return t;
 }
 
-/** Notice IDs already on this search's board, so the same notice isn't scored twice. */
+/** Notice IDs already on this search's board, so the same notice isn't scored twice. Portal IDs keep their own prefix ("nycr:", "ramp:", "de:"). */
 async function knownNotices(searchId: string) {
   const rows = await db
     .select({ fp: schema.opportunities.fingerprint })
@@ -134,7 +157,7 @@ async function knownNotices(searchId: string) {
   return new Set(rows.map((r) => r.fp.replace(/^sam:/, "")));
 }
 
-/** One rfp search: SAM.gov, filtered to what the business can bid on, scored and saved. */
+/** One rfp search: SAM.gov and the portals the geo answer points at, filtered to what the business can bid on, scored and saved. */
 export async function discoverRfp(searchId: string, userId: string, trigger: "scheduled" | "manual") {
   if (!samConfigured()) throw new Error("RFP search needs a SAM.gov API key (SAM_API_KEY).");
   const run = await startBudgetedRun(userId, trigger, { searchId });
@@ -145,20 +168,34 @@ export async function discoverRfp(searchId: string, userId: string, trigger: "sc
     const ctx = await loadContext(searchId);
     ctx.searchProfile = (await ensureSearchProfile(searchId, usage)).profile;
     const queries = samQueries(ctx.answers);
-    await progress(run.id, 15, "Searching SAM.gov for open solicitations");
-    // One failed query is skipped; when every query fails, SAM.gov is down or the key is bad, and the run fails
-    // instead of reading as "no new solicitations" (#1359).
-    const results = await Promise.allSettled(queries.map((q) => fetchSam(q)));
-    for (const r of results) if (r.status === "rejected") console.error("[rfp] SAM.gov", r.reason instanceof Error ? r.reason.message : r.reason);
-    if (results.length && results.every((r) => r.status === "rejected")) throw new Error("Lookout couldn't reach SAM.gov just now. It will try again later.");
-    const raw = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-    const items = keepRfps(raw, { today: today(), known: await knownNotices(searchId), setAsides: setAsideCodes(ctx.answers.certs) }).slice(0, MAX_SCORED);
+    const portals = PORTALS.filter((p) => p.wants(ctx.answers.geo));
+    const sources = ["SAM.gov", ...portals.map((p) => p.name)];
+    await progress(run.id, 15, `Searching ${both(sources)} for open solicitations`);
+    // One failed query is skipped; when every query fails (SAM.gov down or a bad key, and every portal read
+    // down too), the run fails instead of reading as "no new solicitations" (#1359).
+    const [samResults, portalResults] = await Promise.all([Promise.allSettled(queries.map((q) => fetchSam(q))), Promise.allSettled(portals.map(fetchPortal))]);
+    for (const r of samResults) if (r.status === "rejected") console.error("[rfp] SAM.gov", r.reason instanceof Error ? r.reason.message : r.reason);
+    portalResults.forEach((r, i) => {
+      if (r.status === "rejected") console.error(`[rfp] ${portals[i].name}`, r.reason instanceof Error ? r.reason.message : r.reason);
+    });
+    const all = [...samResults, ...portalResults];
+    if (all.length && all.every((r) => r.status === "rejected")) throw new Error(`${BRAND.name} couldn't reach ${either(sources)} just now. It will try again later.`);
+    const raw = samResults.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+    const portalRaw = portalResults.map((r) => (r.status === "fulfilled" ? r.value : []));
+    // Notices outside the geographies the geo answer names are dropped before scoring (#272); "nationwide" or "remote" filters nothing.
+    // A portal read because the answer names its city ("NYC, NJ") keeps that city's state too.
+    const states = statesIn(ctx.answers.geo);
+    if (states.size) for (const p of portals) states.add(p.state);
+    // Sources take turns for the scoring slots, so a busy SAM.gov day still leaves room for the portals.
+    const opts = { today: today(), known: await knownNotices(searchId), setAsides: setAsideCodes(ctx.answers.certs), states };
+    const items = interleave([keepRfps(raw, opts), ...portals.map((p, i) => filterRfps(portalRaw[i].map(p.toItem), opts))], MAX_SCORED);
     await progress(run.id, 40, `Found ${items.length} open ${items.length === 1 ? "notice" : "notices"} you can bid on. Scoring them`);
     const scored = await scoreRfps(ctx, items, usage);
     await progress(run.id, 95, "Saving new finds");
     const tally = await saveRfps(ctx, scored);
     await progress(run.id, 100, tally.added ? `Added ${tally.added} new ${tally.added === 1 ? "solicitation" : "solicitations"}` : "No new solicitations this time");
-    const report = makeReport(ctx, { queries: queries.map((q) => `SAM.gov ${q.get("ncode") ? `NAICS ${q.get("ncode")}` : "all NAICS"}`), results: raw.length, picked: items.length, read: items.length, tally });
+    const searched = [...queries.map((q) => `SAM.gov ${q.get("ncode") ? `NAICS ${q.get("ncode")}` : "all NAICS"}`), ...portals.map((p) => `${p.name} open solicitations`)];
+    const report = makeReport(ctx, { queries: searched, results: raw.length + portalRaw.flat().length, picked: items.length, read: items.length, tally });
     await finishRun(run.id, usage, { found: tally.postings, added: tally.added, report });
     return { found: tally.postings, added: tally.added, runId: run.id };
   } catch (e) {

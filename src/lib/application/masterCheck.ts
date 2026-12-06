@@ -1,6 +1,7 @@
 import type { MasterResume } from "@/lib/db/schema";
 import { humanize, splitRole } from "./resumeLayout";
 import { looseDates } from "./masterDates";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Code-held checks on the master resume rebuild (#131). The model decides where each bullet goes;
@@ -85,7 +86,7 @@ export function finishMaster(raw: string, source: string): { md: string; uncerta
       const want = pattern === "before" ? anchored.find((r) => r.anchor > b.src) : anchored.filter((r) => r.anchor < b.src).at(-1);
       if (want && related(want.i, b.role)) continue;
       moveTo.set(b.line, want ? want.i : "unplaced");
-      uncertain.push(want ? `Lookout moved "${short(b.text)}" under ${want.name}: in your file it sits with that job's lines, not ${roles[b.role].name}. Check it.` : `"${short(b.text)}" didn't sit with any job in your file, so it's under Unplaced.`);
+      uncertain.push(want ? `${BRAND.name} moved "${short(b.text)}" under ${want.name}: in your file it sits with that job's lines, not ${roles[b.role].name}. Check it.` : `"${short(b.text)}" didn't sit with any job in your file, so it's under Unplaced.`);
     }
   }
 
@@ -191,13 +192,16 @@ export function roleSwaps(master: string, draft: string): string[] {
   // Each draft bullet's master bullet: the one it shares most words with (drafts reword bullets).
   const matched = bulletsWithRoles(draft).map((d) => {
     const dw = words(d.text);
-    let best: (typeof mine)[number] | undefined;
+    let ties: typeof mine = [];
     let score = 0;
     for (const m of mine) {
       const s = jaccard(dw, m.w);
-      if (s > score) [best, score] = [m, s];
+      if (s > score) [ties, score] = [[m], s];
+      else if (s === score && s > 0) ties.push(m);
     }
-    return { ...d, best: best && score >= 0.5 ? best : undefined };
+    // A bullet the master has under two jobs ties: every tied bullet is a fair match (#1984).
+    const near = score >= 0.5 ? [...new Set(ties.map((m) => m.role))] : [];
+    return { ...d, best: near.length ? ties[0] : undefined, roles: near };
   });
   // Each draft heading's master heading (#1638): the same heading, or else, among master headings
   // that share a distinctive word with it, the one most of its bullets come from. Sharing a word
@@ -212,7 +216,7 @@ export function roleSwaps(master: string, draft: string): string[] {
       const rw = words(role);
       const here = [...rw].filter((w) => !COMMON.has(w));
       const key = here.length ? here : [...rw];
-      const votes = (r: string) => matched.filter((d) => d.role === role && d.best?.role === r).length;
+      const votes = (r: string) => matched.filter((d) => d.role === role && d.roles.includes(r)).length;
       const ranked = roles
         .filter((r) => key.some((w) => words(r).has(w)))
         .map((r) => ({ r, v: votes(r), j: jaccard(rw, words(r)) }))
@@ -228,7 +232,7 @@ export function roleSwaps(master: string, draft: string): string[] {
     if (!d.best) continue;
     const p = pair(d.role);
     if (p === d.role && !roles.includes(p)) continue;
-    if (p !== d.best.role) out.push(`"${short(d.text)}" is under ${d.role} here, but under ${d.best.role} in your master resume. Check it.`);
+    if (!p || !d.roles.includes(p)) out.push(`"${short(d.text)}" is under ${d.role} here, but under ${d.best.role} in your master resume. Check it.`);
   }
   return out;
 }

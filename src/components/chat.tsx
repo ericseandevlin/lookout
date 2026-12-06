@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Chat pieces shared by the interview page and the keyword interview on the review page (#1449, #1485): bubbles,
@@ -15,12 +16,12 @@ export const bubble = (you: boolean): React.CSSProperties => ({
   ...(you ? { padding: "11px 15px", borderRadius: 14, background: color.surface } : { padding: "2px 0" }),
 });
 
-export function Said({ who, children, id, rise }: { who: "Lookout" | "You"; children: React.ReactNode; id?: string; rise?: boolean }) {
+export function Said({ who, children, id, rise }: { who: typeof BRAND.name | "You"; children: React.ReactNode; id?: string; rise?: boolean }) {
   const you = who === "You";
   return (
     <div id={id} className={rise ? "lk-rise" : undefined} style={{ display: "flex", flexDirection: "column", alignItems: you ? "flex-end" : "flex-start", scrollMarginTop: 80 }}>
       <div style={bubble(you)}>
-        <span className="sr-only">{you ? "You said: " : "Lookout: "}</span>
+        <span className="sr-only">{you ? "You said: " : `${BRAND.name}: `}</span>
         {children}
       </div>
     </div>
@@ -31,7 +32,7 @@ export function Said({ who, children, id, rise }: { who: "Lookout" | "You"; chil
 export function Thinking() {
   return (
     <div role="status" style={{ display: "flex", alignItems: "flex-start" }}>
-      <span className="sr-only">Lookout is thinking</span>
+      <span className="sr-only">{BRAND.name} is thinking</span>
       <span className="lk-dots" aria-hidden="true">
         <span />
         <span />
@@ -151,7 +152,7 @@ export function QuestionBubble({ question, why }: { question: string; why: strin
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
       <div style={bubble(false)}>
-        <span className="sr-only">Lookout: </span>
+        <span className="sr-only">{BRAND.name}: </span>
         {question}
         {why && (
           <>
@@ -166,6 +167,20 @@ export function QuestionBubble({ question, why }: { question: string; why: strin
 
 /** Skip and Send: 44px tap targets, so they work by touch. */
 const composerBtn: React.CSSProperties = { width: 44, height: 44, flex: "none", padding: 0, border: 0, borderRadius: 999, background: "transparent", color: color.t2, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" };
+
+/** The round send control the interview uses, shared with the review page's chat boxes (#1665). */
+export function SendButton({ ready, onClick, tip = "Send", label = "Send" }: { ready: boolean; onClick: () => void; tip?: string; label?: string }) {
+  return (
+    <button type="button" onClick={onClick} disabled={!ready} aria-label={label} data-tip={tip} style={{ ...composerBtn, cursor: ready ? "pointer" : "default" }}>
+      <span style={{ width: 34, height: 34, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", background: ready ? color.brick : color.border, color: "#fff", transition: "background .15s" }}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 19V5" />
+          <path d="M6 11l6-6 6 6" />
+        </svg>
+      </span>
+    </button>
+  );
+}
 
 /**
  * One bordered box: the answer, then a row with Skip and Send, the way a chat composer looks. Enter sends and
@@ -218,14 +233,7 @@ export function Composer({ id, boxRef, value, onChange, onSend, onSkip, busy, pl
               <path d="M18 5v14" />
             </svg>
           </button>
-          <button type="button" onClick={onSend} disabled={!ready} aria-label="Send" data-tip="Send" style={{ ...composerBtn, cursor: ready ? "pointer" : "default" }}>
-            <span style={{ width: 34, height: 34, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", background: ready ? color.brick : color.border, color: "#fff", transition: "background .15s" }}>
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 19V5" />
-                <path d="M6 11l6-6 6 6" />
-              </svg>
-            </span>
-          </button>
+          <SendButton ready={ready} onClick={onSend} />
         </div>
       </div>
     </>

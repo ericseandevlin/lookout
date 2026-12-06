@@ -12,7 +12,7 @@ const db = drizzle(pg, { schema });
 vi.mock("@/lib/db", () => ({ db, schema }));
 
 const { loadContext, save, realDate } = await import("./discover");
-const { fingerprint, legacyFingerprint, suffixedFingerprint } = await import("./rules");
+const { fingerprint, legacyFingerprint, placedTitleFingerprint, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } = await import("./rules");
 type Ctx = Awaited<ReturnType<typeof loadContext>>;
 type Find = Parameters<typeof save>[1][number];
 
@@ -153,6 +153,26 @@ describe("save", () => {
     expect(r).toMatchObject({ postings: 1, belowFloor: 1, added: 0, known: 0 });
     expect(await board()).toHaveLength(0);
     expect(await db.select().from(schema.opportunities)).toHaveLength(0);
+  });
+
+  it("adds a different job whose lookalike this run cut under the floor or as a dealbreaker (#2114)", async () => {
+    const r = await save(
+      ctx({ floor: 180000 }),
+      [
+        find({ title: "Director of Design (Payments)", url: "https://job-boards.greenhouse.io/acme/jobs/4001111001", comp_min: 120000, comp_max: 150000 }),
+        find({ title: "Director of Design (Identity)", url: "https://job-boards.greenhouse.io/acme/jobs/4002222002", comp_min: 200000, comp_max: 240000 }),
+        find({ title: "Director of Design (Growth)", url: "https://job-boards.greenhouse.io/acme/jobs/4003333003", dealbreaker: true }),
+        find({ title: "Director of Design (Ads)", url: "https://job-boards.greenhouse.io/acme/jobs/4004444004", comp_min: 200000, comp_max: 240000 }),
+      ],
+      "agent",
+    );
+    expect(r).toMatchObject({ postings: 4, belowFloor: 1, dealbreaker: 1, added: 2 });
+    expect((await board()).map((b) => b.title).sort()).toEqual(["Director of Design (Ads)", "Director of Design (Identity)"]);
+  });
+
+  it("adds a posting in another country whose lookalike this run cut (#2114)", async () => {
+    const r = await save(ctx({ floor: 180000 }), [find({ location: "Remote, US", comp_min: 120000, comp_max: 150000 }), find({ location: "Remote, Canada", url: "https://jobs.example.com/acme/456", comp_min: null, comp_max: null })], "agent");
+    expect(r).toMatchObject({ postings: 2, belowFloor: 1, added: 1 });
   });
 
   it("drops dealbreakers on a search but keeps them when the person adds the link", async () => {
@@ -318,6 +338,29 @@ describe("save", () => {
     expect(o).toMatchObject({ sourceUrl: "https://jobs.example.com/acme/123", description: "Lead the design team.", attributes: goneCheck });
   });
 
+  it("takes a repost's link when the last check of the old link couldn't reach it (#2094)", async () => {
+    await save(ctx(), [find()], "agent");
+    const unknownCheck = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+    await db.update(schema.opportunities).set({ attributes: unknownCheck });
+    const [u2] = await db.insert(schema.users).values({ email: "b@example.com" }).returning();
+    const [s2] = await db.insert(schema.searches).values({ userId: u2.id, name: "Job search", answers: {} }).returning();
+    await save(ctx({ userId: u2.id, searchId: s2.id }), [find({ url: "https://jobs.example.com/acme/456" })], "agent");
+    const [o] = await db.select().from(schema.opportunities);
+    expect(o.sourceUrl).toBe("https://jobs.example.com/acme/456");
+    expect(o.attributes).not.toHaveProperty("linkCheck");
+  });
+
+  it("keeps the link and check of a posting that read unknown and was never gone (#2094)", async () => {
+    await save(ctx(), [find()], "agent");
+    const unknownCheck = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it" } };
+    await db.update(schema.opportunities).set({ attributes: unknownCheck });
+    const [u2] = await db.insert(schema.users).values({ email: "b@example.com" }).returning();
+    const [s2] = await db.insert(schema.searches).values({ userId: u2.id, name: "Job search", answers: {} }).returning();
+    await save(ctx({ userId: u2.id, searchId: s2.id }), [find({ url: "https://jobs.example.com/acme/456" })], "agent");
+    const [o] = await db.select().from(schema.opportunities);
+    expect(o).toMatchObject({ sourceUrl: "https://jobs.example.com/acme/123", attributes: unknownCheck });
+  });
+
   describe("a repost of a find the link check closed (#922)", () => {
     const closedLine = "Closed: the posting was gone (404) as of 2026-10-31. Lookout archived it.";
     const repost = () => find({ url: "https://jobs.example.com/acme/456" });
@@ -384,6 +427,106 @@ describe("save", () => {
       expect(await mine()).toMatchObject({ stage: "Closed", notes: "Not for me." });
     });
 
+    it("brings it back on every board, not only the first that saves the repost (#2070)", async () => {
+      const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+      await save(ctx({ searchId: other.id }), [find()], "agent");
+      await closeIt("Not applied");
+      expect(await save(ctx(), [repost()], "agent")).toMatchObject({ added: 1 });
+      // The shared posting now has the new link and no gone check; the other board still reads it as new.
+      const c = await loadContext(other.id);
+      expect(c.knownUrls).not.toContain("https://jobs.example.com/acme/456");
+      const r = await save({ ...ctx({ searchId: other.id }), knownUrls: c.knownUrls }, [repost()], "agent");
+      expect(r).toMatchObject({ added: 1, known: 0 });
+      const rows = await db.select().from(schema.userOpportunities);
+      expect(rows.map((x) => [x.stage, x.archived])).toEqual([
+        ["Not applied", false],
+        ["Not applied", false],
+      ]);
+    });
+
+    it("brings back one closed before they applied when the old link last read unknown (#2094)", async () => {
+      await closeIt("Not applied");
+      const goneThenUnknown = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+      await db.update(schema.opportunities).set({ attributes: goneThenUnknown });
+      const r = await save(ctx(), [repost()], "agent");
+      expect(r).toMatchObject({ added: 1, known: 0 });
+      expect(await mine()).toMatchObject({ stage: "Not applied", archived: false });
+      expect((await db.select().from(schema.opportunities))[0].sourceUrl).toBe("https://jobs.example.com/acme/456");
+    });
+
+    it("keeps one closed when the old link, still gone then unknown, is found again (#2094)", async () => {
+      await closeIt("Not applied");
+      const goneThenUnknown = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+      await db.update(schema.opportunities).set({ attributes: goneThenUnknown });
+      const r = await save(ctx(), [find()], "agent");
+      expect(r.added).toBe(0);
+      expect(await mine()).toMatchObject({ stage: "Closed", archived: true });
+      expect((await loadContext(searchId)).knownUrls).toEqual(["https://jobs.example.com/acme/123"]);
+    });
+
+    describe("one closed while auto-applying (#2098)", () => {
+      const appFor = async (status: string, report: Record<string, unknown> = {}) => {
+        const [o] = await db.select().from(schema.opportunities);
+        return (await db.insert(schema.applications).values({ userId, opportunityId: o.id, queuedBy: "auto", status, report } as typeof schema.applications.$inferInsert).returning())[0];
+      };
+      const app = async () => (await db.select().from(schema.applications))[0];
+
+      it("starts again the application the link check canceled, and shows Auto-applying", async () => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor("canceled", { canceledGone: "2026-10-31", applyUrl: "https://jobs.example.com/acme/123" });
+        const r = await save(ctx(), [repost()], "agent");
+        expect(r.added).toBe(1);
+        expect(await mine()).toMatchObject({ stage: "Auto-applying", archived: false });
+        const a = await app();
+        expect(a.status).toBe("queued");
+        expect(a.report).toEqual({ applyUrl: "https://jobs.example.com/acme/123" });
+      });
+
+      it("keeps an application still in progress and shows Auto-applying", async () => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor("needs_review");
+        await save(ctx(), [repost()], "agent");
+        expect(await mine()).toMatchObject({ stage: "Auto-applying", archived: false });
+        expect((await app()).status).toBe("needs_review");
+      });
+
+      it.each(["canceled", "failed"])("leaves one that is %s by the person or the run as it is", async (status) => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor(status);
+        await save(ctx(), [repost()], "agent");
+        expect(await mine()).toMatchObject({ stage: "Not applied", archived: false });
+        expect((await app()).status).toBe(status);
+      });
+
+      it("brings it back as Auto-applying on every board (#2070)", async () => {
+        const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+        await save(ctx({ searchId: other.id }), [find()], "agent");
+        await closeIt("Auto-applying", closedLine);
+        await appFor("canceled", { canceledGone: "2026-10-31" });
+        await save(ctx(), [repost()], "agent");
+        const c = await loadContext(other.id);
+        await save({ ...ctx({ searchId: other.id }), knownUrls: c.knownUrls }, [repost()], "agent");
+        expect((await db.select().from(schema.userOpportunities)).map((x) => x.stage)).toEqual(["Auto-applying", "Auto-applying"]);
+        expect((await app()).status).toBe("queued");
+      });
+    });
+
+    it("keeps a closed find on the board's known links while its posting is still gone (#2070)", async () => {
+      await closeIt("Not applied");
+      expect((await loadContext(searchId)).knownUrls).toEqual(["https://jobs.example.com/acme/123"]);
+    });
+
+    it("keeps one closed after they applied closed on the other board too, with one note (#2070)", async () => {
+      const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+      await save(ctx({ searchId: other.id }), [find()], "agent");
+      await closeIt("Ghosted");
+      await save(ctx(), [repost()], "agent");
+      const r = await save(ctx({ searchId: other.id }), [repost()], "agent");
+      expect(r).toMatchObject({ added: 0, known: 1 });
+      const [uo] = await db.select().from(schema.userOpportunities).where(eq(schema.userOpportunities.searchId, other.id));
+      expect(uo).toMatchObject({ stage: "Closed", archived: true });
+    });
+
     it("does nothing when it is found again at the same link", async () => {
       await closeIt("Not applied");
       const r = await save(ctx(), [find()], "agent");
@@ -418,6 +561,32 @@ describe("save", () => {
     expect(opps.map((o) => o.sourceUrl)).toEqual(["https://job-boards.greenhouse.io/acme/jobs/111"]);
   });
 
+  it("merges a job board copy of an ATS job whose title has a bracket the other lacks (#1679)", async () => {
+    const gh = "https://job-boards.greenhouse.io/acme/jobs/4001234005";
+    await save(ctx(), [find({ url: gh, title: "Product Designer (Remote)" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/3901234567", title: "Product Designer" })], "agent");
+    expect(t.added).toBe(0);
+    expect((await db.select().from(schema.opportunities)).map((o) => o.sourceUrl)).toEqual([gh]);
+  });
+
+  it("still keeps two LinkedIn jobs apart when only a parenthetical and the job differ (#1679)", async () => {
+    const li = (id: number) => `https://www.linkedin.com/jobs/view/${id}`;
+    await save(ctx(), [find({ url: li(3901234999), title: "Product Designer (Payments)" })], "agent");
+    const t = await save(ctx(), [find({ url: li(3901235000), title: "Product Designer (Identity)" })], "agent");
+    expect(t.added).toBe(1);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(2);
+  });
+
+  it("puts a job board copy of a split ATS job on that job's row, not the first's (#1679)", async () => {
+    const gh = (id: number) => `https://job-boards.greenhouse.io/acme/jobs/${id}`;
+    await save(ctx(), [find({ url: gh(111), title: "Senior Product Designer (Payments)" })], "agent");
+    await save(ctx(), [find({ url: gh(222), title: "Senior Product Designer (Identity)" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/3901234567", title: "Senior Product Designer (Identity)" })], "agent");
+    expect(t.added).toBe(0);
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => o.sourceUrl).sort()).toEqual([gh(111), gh(222)]);
+  });
+
   it("merges an accented name with its plain spelling (#1269)", async () => {
     await save(ctx(), [find({ url: "https://jobs.example.com/a", company: "L'Oréal", location: "Montréal, QC" })], "agent");
     const t = await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "L'Oreal", location: "Montreal, QC" })], "agent");
@@ -444,6 +613,96 @@ describe("save", () => {
     const old = suffixedFingerprint("Acme, Inc.", "Director of Design", "New York, NY");
     await db.insert(schema.opportunities).values({ company: "Acme, Inc.", title: "Director of Design", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
     await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme, Inc.", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'Sr. Product Designer' and 'Senior Product Designer' as one job (#1828)", async () => {
+    await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345678", title: "Sr. Product Designer" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://job-boards.greenhouse.io/acme/jobs/123", title: "Senior Product Designer" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #1828, not a second row", async () => {
+    const old = unspelledFingerprint("Acme", "Sr. Product Designer", "New York, NY");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "Sr. Product Designer", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "Sr. Product Designer", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'Acme Pvt Ltd' and 'Acme' as one job (#1831)", async () => {
+    await save(ctx(), [find({ url: "https://job-boards.greenhouse.io/acme/jobs/123", company: "Acme Pvt Ltd" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345678", company: "Acme" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #1831, not a second row", async () => {
+    const old = usFormFingerprint("Acme Pvt Ltd", "Director of Design", "New York, NY");
+    await db.insert(schema.opportunities).values({ company: "Acme Pvt Ltd", title: "Director of Design", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme Pvt Ltd", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'New York City, NY' and 'New York, NY' as one job (#1830)", async () => {
+    await save(ctx(), [find({ url: "https://job-boards.greenhouse.io/acme/jobs/123", location: "New York City, NY" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345678", location: "New York, NY" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #1830, not a second row", async () => {
+    const old = unspelledCityFingerprint("Acme", "Director of Design", "St. Louis, MO");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "Director of Design", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", location: "St. Louis, MO" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'VP of Design' and 'VP, Design' as one job (#1913)", async () => {
+    await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345678", title: "VP of Design" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://job-boards.greenhouse.io/acme/jobs/123", title: "Vice President, Design" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #1913, not a second row", async () => {
+    const old = rankOnlyFingerprint("Acme", "VP of Design", "New York, NY");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "VP of Design", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "VP of Design", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'The Home Depot' and 'Home Depot' as one job (#1914)", async () => {
+    await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345678", company: "The Home Depot" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://job-boards.greenhouse.io/homedepot/jobs/123", company: "Home Depot" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #1914, not a second row", async () => {
+    const old = withTheFingerprint("The Home Depot", "Director of Design", "New York, NY");
+    await db.insert(schema.opportunities).values({ company: "The Home Depot", title: "Director of Design", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "The Home Depot", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'Senior Product Designer - New York' and 'Senior Product Designer' in New York as one job (#1915)", async () => {
+    await save(ctx(), [find({ url: "https://job-boards.greenhouse.io/acme/jobs/123", title: "Senior Product Designer - New York", location: "New York, NY" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345678", title: "Senior Product Designer", location: "New York, NY" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #1915, not a second row", async () => {
+    const old = placedTitleFingerprint("Acme", "Director of Design - New York", "New York, NY");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "Director of Design - New York", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "Director of Design - New York", location: "New York, NY" })], "agent");
     const opps = await db.select().from(schema.opportunities);
     expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
   });
@@ -521,6 +780,28 @@ describe("realDate (#1057)", () => {
   it("keeps a real day", () => {
     expect(realDate("2026-11-13")).toBe("2026-11-13");
     expect(realDate(null)).toBeNull();
+  });
+});
+
+describe("realDate: no posted date in the future (#1718)", () => {
+  const now = Date.parse("2026-11-24T12:00:00Z");
+  it("drops a date past tomorrow, such as a deadline read as the posted day", () => {
+    expect(realDate("2026-12-15", now)).toBeNull();
+    expect(realDate("2099-01-01", now)).toBeNull();
+    expect(realDate("2026-11-26", now)).toBeNull();
+  });
+  it("keeps today and tomorrow, for time zones ahead of the server", () => {
+    expect(realDate("2026-11-24", now)).toBe("2026-11-24");
+    expect(realDate("2026-11-25", now)).toBe("2026-11-25");
+  });
+  it("keeps the day of a timestamp", () => {
+    expect(realDate("2026-11-20T10:00:00Z", now)).toBe("2026-11-20");
+    expect(realDate("2026-11-20T10:00:00.000+05:30", now)).toBe("2026-11-20");
+    expect(realDate("2026-11-20 10:00", now)).toBe("2026-11-20");
+  });
+  it("still drops other text", () => {
+    expect(realDate("2026-11-20 or so", now)).toBeNull();
+    expect(realDate("2026-11-30T10:00:00Z", now)).toBeNull();
   });
 });
 

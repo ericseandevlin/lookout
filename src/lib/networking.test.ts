@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanEvents, eventFingerprint, eventQueries, eventsDue, isPast, joinInterests, splitInterests, suggestInterests } from "./networking";
+import { cleanEvents, eventFingerprint, shortCost, eventQueries, eventsDue, isPast, joinInterests, splitInterests, suggestInterests } from "./networking";
 
 const now = new Date("2026-11-06T12:00:00Z");
 
@@ -16,6 +16,23 @@ describe("eventQueries", () => {
     expect(eventQueries("", "NYC", "both", now)).toEqual([]);
   });
   it("skips nearby queries when there's no place", () => expect(eventQueries("AI", "Remote", "nearby", now)).toEqual([]));
+});
+
+describe("shortCost (#1662)", () => {
+  it("keeps the price and drops an aside", () => {
+    expect(shortCost("$545 (save $150 off the regular price of $695 if you register by Nov 30)")).toBe("$545");
+    expect(shortCost("$25; members free")).toBe("$25");
+  });
+  it("leaves a short cost as it is", () => {
+    expect(shortCost(" Free ")).toBe("Free");
+    expect(shortCost("$1,200 members, $1,500 others")).toBe("$1,200 members, $1,500 others");
+    expect(shortCost("")).toBe("");
+  });
+  it("ends a long cost at a word, never mid-word", () => {
+    const c = shortCost("Pay what you can with a suggested donation of twenty dollars at the door");
+    expect(c).toBe("Pay what you can with a suggested…");
+    expect(c.length).toBeLessThanOrEqual(41);
+  });
 });
 
 describe("cleanEvents", () => {
@@ -42,6 +59,17 @@ describe("cleanEvents", () => {
   it("keeps a multi-day event that's still running, and drops an end before the start", () => {
     expect(cleanEvents([{ ...base, startsOn: "2026-11-04", endsOn: "2026-11-08" }], opts)).toHaveLength(1);
     expect(cleanEvents([{ ...base, endsOn: "2026-11-01" }], opts)[0].endsOn).toBeNull();
+  });
+  it("leaves off an in-person event well past the How far limit (#1662)", () => {
+    const far = { ...base, title: "Workshop in Kernersville", miles: 95 };
+    const near = { ...base, title: "Workshop in Wake Forest", miles: 30 };
+    const unknown = { ...base, title: "Workshop somewhere", miles: null };
+    const online = { ...base, title: "Webinar", online: true, miles: 95, url: "https://conf.example/2" };
+    // 25 miles: 95 is out; 30 is inside the rough-distance margin; no distance and online stay.
+    expect(cleanEvents([far, near, unknown, online], { ...opts, miles: 25 }).map((e) => e.title)).toEqual(["Workshop in Wake Forest", "Workshop somewhere", "Webinar"]);
+    expect(cleanEvents([far], { ...opts, miles: 100 })).toHaveLength(1);
+    // No limit given: nothing is cut by distance.
+    expect(cleanEvents([far], opts)).toHaveLength(1);
   });
   it("follows reach and skips what's already known", () => {
     expect(cleanEvents([base], { ...opts, reach: "online" })).toEqual([]);

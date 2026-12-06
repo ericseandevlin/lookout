@@ -7,6 +7,7 @@ import { PageHead } from "./Profile";
 import { Section } from "./Settings";
 import { api } from "./store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 type Data = {
   days: number;
@@ -64,7 +65,7 @@ export function AdminQuality() {
 
   return (
     <div className="page-pad settings lk-page" style={{ display: "flex", flexDirection: "column", maxWidth: 1000, gap: 4 }}>
-      <PageHead eyebrow="Admin" title="Finds quality" intro="What people did with the finds Lookout added, so a model or prompt change can be judged by what happened after. Acted on means pinned, or applied (Applied, Interview, Offer, Not selected or Ghosted). Finds people added themselves don't count.">
+      <PageHead eyebrow="Admin" title="Finds quality" intro={`What people did with the finds ${BRAND.name} added, so a model or prompt change can be judged by what happened after. Acted on means pinned, or applied (Applied, Interview, Offer, Not selected or Ghosted). Finds people added themselves don't count.`}>
         <Tabs />
       </PageHead>
       {err && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{err}</div>}
@@ -97,7 +98,7 @@ export function AdminQuality() {
 
           <Section>By person</Section>
           {!d.people.length ? (
-            <div style={muted}>No finds from Lookout in the last {d.days} days.</div>
+            <div style={muted}>No finds from {BRAND.name} in the last {d.days} days.</div>
           ) : (
             <div style={card}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>

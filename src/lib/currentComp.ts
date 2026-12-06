@@ -23,6 +23,9 @@ export function parseCurrentComp(s: string): number | null {
   return n >= CURRENT_COMP_MIN && n <= CURRENT_COMP_MAX ? n : null;
 }
 
+/** The saved amount as the box shows it: "$118,000", the way the pay floor reads beside it (#1662). It parses back. */
+export const showCurrentComp = (amount: number | null | undefined) => (amount ? "$" + amount.toLocaleString("en-US") : "");
+
 /** A posting's range against the saved number. pct is whole percent of the saved number, rounded. */
 export function compareComp(range: [number, number] | null, currency: string, current: number): CompCompare {
   if (!range) return { kind: "not-stated" };

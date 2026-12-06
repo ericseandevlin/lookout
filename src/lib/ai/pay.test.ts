@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findPay, money } from "./pay";
+import { findPay, foreignPayOnly, money, payLine } from "./pay";
 
 describe("money", () => {
   it("reads common formats", () => {
@@ -39,6 +39,16 @@ describe("findPay", () => {
     ["£", "GBP"],
     ["<b>GBP</b>", "USD"],
     [42, "USD"],
+    // Country-prefixed dollars (#2046).
+    ["CA$", "CAD"],
+    ["c$", "CAD"],
+    ["A$", "AUD"],
+    ["AU$", "AUD"],
+    ["NZ$", "NZD"],
+    ["S$", "SGD"],
+    ["HK$", "HKD"],
+    ["MX$", "MXN"],
+    ["NT$", "TWD"],
   ])("reads a structured-data currency %j as %s (#1130)", (currency, want) => {
     const ld = { "@type": "JobPosting", baseSalary: { currency, value: { minValue: 150000, maxValue: 180000, unitText: "YEAR" } } };
     expect(findPay(`<script type="application/ld+json">${JSON.stringify(ld)}</script>`)?.currency).toBe(want);
@@ -275,6 +285,25 @@ describe("findPay", () => {
     expect(findPay("", text)).toMatchObject({ min, max });
   });
 
+  it.each([
+    ["Total compensation $300k-$400k (base $200k-$250k)", 200000, 250000],
+    ["Total rewards: $210k-$260k, including base salary of $180k-$220k", 180000, 220000],
+    ["OTE: $300,000 - $350,000. Base salary: $180,000 - $200,000", 180000, 200000],
+    ["On-target earnings $250,000 - $300,000\nSalary range: $150,000 - $180,000", 150000, 180000],
+    ["$300,000 - $400,000 total compensation, with a base of $200,000 - $250,000", 200000, 250000],
+    ["Total target cash: $260,000 - $300,000\nThe base pay range is $200,000 - $230,000", 200000, 230000],
+    ["Total comp $300k - $400k. Base salary: $210,000", 210000, 210000],
+  ])("reads base pay after a total pay range in %s (#2030)", (text, min, max) => {
+    expect(findPay("", text)).toMatchObject({ min, max });
+  });
+
+  it("keeps a total pay range when the page gives no base (#2030)", () => {
+    expect(findPay("", "Total compensation: $300,000 - $400,000")).toMatchObject({ min: 300000, max: 400000 });
+    expect(findPay("", "OTE $250,000 - $300,000 (60/40 split)")).toMatchObject({ min: 250000, max: 300000 });
+    // "Total base" names base pay.
+    expect(findPay("", "Total base compensation $180,000 - $220,000. Salary range $150,000 - $170,000")).toMatchObject({ min: 180000, max: 220000 });
+  });
+
   it("keeps a range when a bonus comes later on the line (#1238)", () => {
     expect(findPay("", "$140,000 - $170,000 per year plus an annual bonus")).toMatchObject({ min: 140000, max: 170000 });
     expect(findPay("", "Annual bonus target $30,000 - $45,000")).toBeNull();
@@ -444,5 +473,191 @@ describe("findPay: a unit word after a comma or bracket (#1373)", () => {
 
   it("still reads a monthly range by a unit in brackets", () => {
     expect(findPay("", "$8,000 - $10,000 (monthly)")).toMatchObject({ min: 96000, max: 120000 });
+  });
+});
+
+describe("foreignPayOnly (#1709)", () => {
+  it.each([
+    "Gehalt: 70-90k € brutto pro Jahr",
+    "70k - 90k € per year",
+    "¥8,000,000 - ¥12,000,000 per year",
+    "JPY 8,000,000 - 12,000,000",
+    "₹25,00,000 - ₹40,00,000 per annum",
+    "INR 2,500,000 - 4,000,000",
+    "CHF 120'000 - 140'000",
+    "18 000 - 24 000 PLN gross per month",
+    "SEK 50 000 - 60 000 per month",
+    "R$ 15.000 - R$ 20.000 por mês",
+  ])("is true for pay in another currency: %s", (t) => {
+    expect(foreignPayOnly(t)).toBe(true);
+  });
+  it("is true for pay the reader still can't parse", () => {
+    const t = "연봉 ₩50,000,000 - ₩70,000,000";
+    expect(foreignPayOnly(t)).toBe(true);
+    expect(findPay(`<p>${t}</p>`)).toBeNull();
+  });
+  it("is false for dollar pay, or a page with no pay", () => {
+    expect(foreignPayOnly("Salary: $120,000 - $150,000 per year")).toBe(false);
+    expect(foreignPayOnly("Salary: 120,000 - 150,000 USD; our Berlin office pays in €")).toBe(false);
+    expect(foreignPayOnly("We have offices in London and Berlin. Founded 2014.")).toBe(false);
+  });
+});
+
+describe("one posted amount (#1725)", () => {
+  it.each([
+    ["Salary: $150,000", 150_000, "USD"],
+    ["Base pay up to $180,000.", 180_000, "USD"],
+    ["Starting at $130,000 per year (base salary)", 130_000, "USD"],
+    ["The base salary for this role is $165,000.", 165_000, "USD"],
+    ["Compensation: $120K", 120_000, "USD"],
+    ["Salary: $150K+", 150_000, "USD"],
+    ["Base salary: $140,000 USD plus bonus", 140_000, "USD"],
+    ["Annual base salary of $155,000, plus equity and benefits.", 155_000, "USD"],
+    ["Salary\n$150,000", 150_000, "USD"],
+    ["Salary: £65,000", 65_000, "GBP"],
+    ["Pay: CA$120,000", 120_000, "CAD"],
+  ])("reads %j as one yearly amount", (t, n, currency) => {
+    expect(findPay("", t)).toEqual({ min: n, max: n, currency, source: "text" });
+  });
+
+  it.each([
+    ["Hourly rate: $45", 93_600],
+    ["Pay: $45/hour", 93_600],
+    ["Pay rate: $1,500/week", 78_000],
+  ])("turns %j into a year by its unit", (t, n) => {
+    expect(findPay("", t)).toMatchObject({ min: n, max: n });
+  });
+
+  it.each([
+    "We raised $5M from investors",
+    "401(k) match up to $6,000",
+    "We pay up to $5,000 of tuition each year",
+    "A $2,000 learning budget",
+    "Referral bonus of $10,000",
+    "Relocation pay up to $15,000",
+    "Salary: competitive. Signing bonus of $20,000.",
+    "Compensation: $250,000 including equity",
+    "Revenue of $40,000,000",
+    "Funding: $20,000,000 Series B. Salary: competitive",
+    // No unit and too small for a year.
+    "Pay: $45",
+    // The ends of a range the reader turned down are not amounts of their own.
+    "Salary range: $10 - $12",
+    "Base salary $150,000 - $1,000",
+  ])("leaves %j out", (t) => {
+    expect(findPay("", t)).toBeNull();
+  });
+
+  it("lets a range win over one amount on the same page", () => {
+    expect(findPay("", "Salary: $150,000 at Level 3.\nThe range is $140,000 - $190,000.")).toMatchObject({ min: 140_000, max: 190_000 });
+  });
+
+  it("reads it from the HTML alone, the way discovery calls it", () => {
+    expect(findPay("<div><h3>Compensation</h3><p>Base salary: $172,000</p></div>")).toMatchObject({ min: 172_000, max: 172_000 });
+  });
+
+  it("writes one amount once in the pay line", () => {
+    expect(payLine({ min: 150_000, max: 150_000, currency: "USD", source: "text" })).toBe("PAY ON PAGE (text): USD 150,000 a year");
+    expect(payLine({ min: 140_000, max: 190_000, currency: "USD", source: "text" })).toBe("PAY ON PAGE (text): USD 140,000 to 190,000 a year");
+  });
+});
+
+describe("pay in other currencies (#1709)", () => {
+  it.each([
+    ["Gehalt: 70-90k € brutto pro Jahr", 70000, 90000, "EUR"],
+    ["70k - 90k € per year", 70000, 90000, "EUR"],
+    ["60-75k £ per annum", 60000, 75000, "GBP"],
+    ["¥8,000,000 - ¥12,000,000 per year", 8000000, 12000000, "JPY"],
+    ["JPY 8,000,000 - 12,000,000", 8000000, 12000000, "JPY"],
+    ["₹25,00,000 - ₹40,00,000 per annum", 2500000, 4000000, "INR"],
+    ["INR 2,500,000 - 4,000,000", 2500000, 4000000, "INR"],
+    ["CHF 120'000 - 140'000", 120000, 140000, "CHF"],
+    ["120'000 - 140'000 CHF", 120000, 140000, "CHF"],
+    ["18 000 - 24 000 PLN gross per month", 216000, 288000, "PLN"],
+    ["SEK 50 000 - 60 000 per month", 600000, 720000, "SEK"],
+    ["R$ 15.000 - R$ 20.000 por mês", 180000, 240000, "BRL"],
+    ["Gehalt 5.000 - 6.000 € pro Monat", 60000, 72000, "EUR"],
+  ])("reads %s in its own currency", (text, min, max, currency) => {
+    expect(findPay(`<p>${text}</p>`)).toMatchObject({ min, max, currency });
+  });
+
+  it("does not read R$ as US dollars", () => {
+    expect(findPay("", "R$15,000 - 20,000 per month")).toMatchObject({ min: 180000, max: 240000, currency: "BRL" });
+  });
+
+  it("does not take yen or rupee amounts too small for a year's pay", () => {
+    expect(findPay("", "¥1,000 - ¥2,000 per year")).toBeNull();
+    expect(findPay("", "₹50,000 - ₹80,000 per year")).toBeNull();
+  });
+
+  it("keeps dollar ranges as they were", () => {
+    expect(findPay("", "$150,000 - $200,000 per year")).toMatchObject({ min: 150000, max: 200000, currency: "USD" });
+    expect(findPay("", "150,000 - 180,000 USD")).toMatchObject({ currency: "USD" });
+    expect(findPay("", "€60.000 - €70.000")).toMatchObject({ min: 60000, max: 70000, currency: "EUR" });
+  });
+});
+
+describe("dollar pay with a space or a dot between thousands (#1919)", () => {
+  it.each([
+    ["Salaire : 90 000 $ à 110 000 $ par année", 90000, 110000, "USD"],
+    ["Échelle salariale : 90 000 $ – 110 000 $", 90000, 110000, "USD"],
+    ["Salaire : 90 000,00 $ à 110 000,00 $", 90000, 110000, "USD"],
+    ["Salaire : 7 500 $ à 9 000 $ par mois", 90000, 108000, "USD"],
+    ["Salary: 90 000 $ CAD - 110 000 $", 90000, 110000, "CAD"],
+    ["Salary range: CAD 150 000 - 170 000", 150000, 170000, "CAD"],
+    ["Annual salary: 150 000 – 170 000 CAD", 150000, 170000, "CAD"],
+    ["Salary: AUD 150 000 – 170 000", 150000, 170000, "AUD"],
+    ["Salary: CA$150 000 - CA$170 000", 150000, 170000, "CAD"],
+    ["Salary: $150 000 - $170 000", 150000, 170000, "USD"],
+    ["Salary: $150.000 - $180.000", 150000, 180000, "USD"],
+    ["Salario: 150.000 a 180.000 USD", 150000, 180000, "USD"],
+    ["Salary: USD 150.000 - 180.000", 150000, 180000, "USD"],
+  ])("reads %s", (text, min, max, currency) => {
+    expect(findPay(`<p>${text}</p>`)).toMatchObject({ min, max, currency });
+  });
+
+  it("still reads no pay from years, small amounts or plain grouped numbers", () => {
+    expect(findPay("", "From 2 010 to 2 020 we grew")).toBeNull();
+    expect(findPay("", "Budget: $1.500 - $2.000")).toBeNull();
+    expect(findPay("", "We serve 150 000 - 170 000 riders a day")).toBeNull();
+  });
+
+  it("keeps comma ranges and other currencies as they were", () => {
+    expect(findPay("", "$150,000 - $180,000 per year")).toMatchObject({ min: 150000, max: 180000, currency: "USD" });
+    expect(findPay("", "€60.000 - €70.000")).toMatchObject({ min: 60000, max: 70000, currency: "EUR" });
+    expect(findPay("", "SEK 50 000 - 60 000 per month")).toMatchObject({ min: 600000, max: 720000, currency: "SEK" });
+    expect(findPay("", "R$ 15.000 - R$ 20.000 por mês")).toMatchObject({ currency: "BRL" });
+    expect(findPay("", "60 000 € - 70 000 €")).toMatchObject({ min: 60000, max: 70000, currency: "EUR" });
+  });
+});
+
+describe("a job site's own estimate is not posted pay (#1662)", () => {
+  it("skips a range marked as an estimate on the next line or in its label", () => {
+    expect(findPay("", "Distribution Center Operations Manager\nPosted 3d ago\n$95k - $140k\n\nSite estimate, not employer-provided\n\nDetails")).toBeNull();
+    expect(findPay("", "Estimated salary: $95,000 - $140,000 a year")).toBeNull();
+    expect(findPay("", "Estimated pay: $120,000 per year")).toBeNull();
+  });
+  it("keeps pay with an unrelated 'estimated' nearby", () => {
+    expect(findPay("", "Salary: $100,000 - $120,000\nEstimated start date: January")).toMatchObject({ min: 100000, max: 120000 });
+  });
+  it("still reads posted pay further down the page", () => {
+    expect(findPay("", "$95k - $140k\nSite estimate, not employer-provided\n\nSalary range: $105,000 - $130,000 per year")).toMatchObject({ min: 105000, max: 130000 });
+  });
+});
+
+describe("equity as fairness is not stock (#2054)", () => {
+  it.each([
+    "We are committed to pay equity and transparency: the range for this role is $150,000 - $180,000 per year.",
+    "In the interest of pay equity the expected range for this role is $150,000 - $180,000.",
+    "As part of our commitment to diversity, equity and inclusion, the range for this role is $150,000 - $180,000.",
+  ])("reads the range in %s", (text) => {
+    expect(findPay("", text)).toMatchObject({ min: 150000, max: 180000, currency: "USD" });
+  });
+  it("reads one amount in a pay equity sentence", () => {
+    expect(findPay("", "We believe in pay equity. Base salary for this role: $165,000 per year.")).toMatchObject({ min: 165000, max: 165000 });
+    expect(findPay("", "In line with our pay equity policy, the base salary is $165,000 per year.")).toMatchObject({ min: 165000, max: 165000 });
+  });
+  it("still skips a range named as stock equity", () => {
+    expect(findPay("", "Equity grant of $50,000 - $80,000 over four years.")).toBeNull();
   });
 });

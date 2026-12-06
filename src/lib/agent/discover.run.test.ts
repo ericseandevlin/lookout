@@ -35,7 +35,10 @@ vi.mock("./rfp", () => ({ discoverRfp }));
 
 /** Search results by query; a query with no entry fails like a search backend outage. */
 const results = new Map<string, SearchHit[]>();
-const webSearch = vi.fn(async (q: string) => {
+/** Queries the search backend answers from its Brave fallback (#987). */
+const viaBrave = new Set<string>();
+const webSearch = vi.fn(async (q: string, _u?: unknown, _c?: unknown, o?: { onFallback?: () => void }) => {
+  if (viaBrave.has(q)) o?.onFallback?.();
   const r = results.get(q);
   if (!r) throw new Error("Search backend down");
   return r;
@@ -63,7 +66,7 @@ const completeJSON = vi.fn(async (c: Call) => {
 });
 vi.mock("@/lib/ai/llm", async (orig) => ({ ...(await orig<typeof import("@/lib/ai/llm")>()), completeJSON }));
 
-const { discover, addByUrl, isRunning } = await import("./discover");
+const { discover, addByUrl, isRunning, replacements, topUpPicks } = await import("./discover");
 const { FetchError } = await import("@/lib/ai/fetchPage");
 
 /** Per URL, what the scorer says about the page; unlisted pages score as a good open posting. */
@@ -118,6 +121,7 @@ beforeEach(async () => {
   provider = "openrouter";
   searchProfile = null;
   results.clear();
+  viaBrave.clear();
   pages.clear();
   redirects.clear();
   verdicts.clear();
@@ -132,6 +136,42 @@ beforeEach(async () => {
 });
 
 describe("discover (#379)", () => {
+  it("reads other results in place of picks that would not open, and says how many did not (#1662)", async () => {
+    // 3 picks on one site that answers "gone" for all of them; 14 results nobody picked on a site that opens.
+    const dead = [1, 2, 3].map((n) => hit(`https://gone.example.com/job/${n}`));
+    const open = Array.from({ length: 14 }, (_, n) => hit(`https://jobs.example.com/p${n}`));
+    results.set("design systems lead", [...dead, ...open]);
+    results.set("design systems lead site:greenhouse.io", []);
+    for (const h of open) pages.set(h.url, posting());
+    replies.picks = () => ({ picks: [0, 1, 2] });
+
+    const r = await discover(searchId, "manual");
+
+    // The 3 dead picks topped up to 8, then the next 3 unpicked results in search order: as many as failed, no more.
+    const jobs = (ns: number[]) => ns.map((n) => `https://jobs.example.com/p${n}`);
+    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([...dead.map((h) => h.url), ...jobs([0, 1, 2, 3, 4]), ...jobs([5, 6, 7])]);
+    expect(r).toMatchObject({ found: 8, added: 8 });
+    expect((await runRow()).report).toMatchObject({ picked: 8, read: 8, unopened: 3 });
+  });
+
+  it("fills a short pick list from the results nobody picked, other sites first (#1662)", () => {
+    const hits = ["https://agg.example.com/1", "https://agg.example.com/2", "https://agg.example.com/3", "https://agg.example.com/4", "https://a.example.com/1", "https://agg.example.com/5", "https://b.example.com/1", "https://c.example.com/1", "https://a.example.com/2", "https://d.example.com/1"].map((url) => ({ url }));
+    const picked = hits.slice(0, 4);
+    const out = topUpPicks(hits, picked).map((h) => h.url);
+    expect(out).toHaveLength(8);
+    expect(out.slice(0, 4)).toEqual(picked.map((h) => h.url));
+    expect(out.slice(4)).toEqual(["https://a.example.com/1", "https://b.example.com/1", "https://c.example.com/1", "https://a.example.com/2"]);
+    // Enough picks stay as they are.
+    expect(topUpPicks(hits, hits.slice(0, 9))).toHaveLength(9);
+  });
+
+  it("does not read a second result from a site where every pick failed (#1662)", () => {
+    const hits = ["https://gone.example.com/1", "https://ok.example.com/1", "https://gone.example.com/2", "https://gone.example.com/3", "https://ok.example.com/2", "https://other.example.com/9"].map((url) => ({ url }));
+    // gone.example.com failed its only pick: /2 and /3 are skipped. ok.example.com opened one pick and failed another: it may be tried again.
+    expect(replacements(hits, ["https://gone.example.com/1", "https://ok.example.com/1", "https://ok.example.com/3"], ["https://gone.example.com/1", "https://ok.example.com/3"])).toEqual(["https://ok.example.com/2", "https://other.example.com/9"]);
+    expect(replacements(hits, ["https://ok.example.com/1"], [])).toEqual([]);
+  });
+
   it("searches, dedupes, reads, scores and saves, then closes the run with a report", async () => {
     // Already on the board: found again, skipped before reading.
     const [old] = await db.insert(schema.opportunities).values({ company: "Old Co", title: "Lead", fingerprint: "old", sourceUrl: "https://jobs.example.com/old" }).returning();
@@ -197,16 +237,23 @@ describe("discover (#379)", () => {
     await db.insert(schema.userOpportunities).values({ userId, searchId, opportunityId: old.id, score: 4, addedVia: "agent" });
     results.set("design systems lead", [hit("https://jobs.example.com/x1"), hit("https://jobs.example.com/x2"), hit("https://go.example.com/old")]);
     results.set("design systems lead site:greenhouse.io", [hit("https://jobs.example.com/b")]);
-    redirects.set("https://jobs.example.com/x1", "https://jobs.example.com/careers");
-    redirects.set("https://jobs.example.com/x2", "https://jobs.example.com/careers/");
+    redirects.set("https://jobs.example.com/x1", "https://jobs.example.com/role");
+    redirects.set("https://jobs.example.com/x2", "https://jobs.example.com/role/");
     redirects.set("https://go.example.com/old", "https://jobs.example.com/old");
-    for (const u of ["https://jobs.example.com/careers", "https://jobs.example.com/careers/", "https://jobs.example.com/old", "https://jobs.example.com/b"]) pages.set(u, posting());
+    for (const u of ["https://jobs.example.com/role", "https://jobs.example.com/role/", "https://jobs.example.com/old", "https://jobs.example.com/b"]) pages.set(u, posting());
 
     await expect(discover(searchId)).resolves.toMatchObject({ found: 2, added: 2 });
 
     const scored = completeJSON.mock.calls.map((c) => c[0] as Call).filter((c) => c.name === "score");
     const sent = scored.flatMap((c) => [...c.user.matchAll(/^\[\d+\] URL: (\S+)/gm)].map((m) => m[1].replace(/\/$/, ""))).sort();
-    expect(sent).toEqual(["https://jobs.example.com/b", "https://jobs.example.com/careers"]);
+    expect(sent).toEqual(["https://jobs.example.com/b", "https://jobs.example.com/role"]);
+    // Employer-page queries point at where the field posts, not only company ATS sites (walkthrough 12-04, #1662).
+    const planned = completeJSON.mock.calls.map((c) => c[0] as Call).find((c) => c.name === "queries");
+    expect(planned?.user).toContain("site:schoolspring.com");
+    expect(planned?.user).toContain("site:governmentjobs.com");
+    // Hotels and restaurant groups post on hospitality boards, not company ATS sites (walkthrough 12-05).
+    expect(planned?.user).toContain("site:harri.com");
+    expect(planned?.user).toContain("site:culinaryagents.com");
     const run = await runRow();
     // Three different pages opened: two scored, one on the board (#1649).
     expect(run.report).toMatchObject({ read: 3 });
@@ -256,6 +303,28 @@ describe("discover (#379)", () => {
     await expect(discover(searchId)).resolves.toMatchObject({ found: 1, added: 1 });
     const rows = await db.select({ min: schema.opportunities.compMin, max: schema.opportunities.compMax, currency: schema.opportunities.currency }).from(schema.opportunities);
     expect(rows).toEqual([{ min: 120000, max: 150000, currency: "CAD" }]);
+  });
+
+  it("keeps no pay, not dollars, when the page's pay is in a currency the reader can't parse (#1709)", async () => {
+    results.set("design systems lead", [hit("https://jobs.example.com/a")]);
+    results.set("design systems lead site:greenhouse.io", []);
+    pages.set("https://jobs.example.com/a", posting("<p>연봉 ₩90,000,000 - ₩120,000,000</p>"));
+    verdicts.set("https://jobs.example.com/a", { comp_min: 90000000, comp_max: 120000000 });
+    await expect(discover(searchId)).resolves.toMatchObject({ found: 1, added: 1 });
+    const rows = await db.select({ min: schema.opportunities.compMin, max: schema.opportunities.compMax }).from(schema.opportunities);
+    expect(rows).toEqual([{ min: null, max: null }]);
+  });
+
+  it("saves euro pay after a k range in euros, and the USD floor leaves it alone (#1709)", async () => {
+    results.set("design systems lead", [hit("https://jobs.example.com/a")]);
+    results.set("design systems lead site:greenhouse.io", []);
+    pages.set("https://jobs.example.com/a", posting("<p>Gehalt: 70-90k € brutto pro Jahr.</p>"));
+    verdicts.set("https://jobs.example.com/a", { comp_min: 70000, comp_max: 90000 });
+    await expect(discover(searchId)).resolves.toMatchObject({ found: 1, added: 1 });
+    const rows = await db
+      .select({ min: schema.opportunities.compMin, max: schema.opportunities.compMax, currency: schema.opportunities.currency })
+      .from(schema.opportunities);
+    expect(rows).toEqual([{ min: 70000, max: 90000, currency: "EUR" }]);
   });
 
   it("still saves US dollar pay as USD and cuts it under the floor (#1095)", async () => {
@@ -346,6 +415,19 @@ describe("discover (#379)", () => {
     expect((await board()).map((f) => [f.url, f.company]).sort()).toEqual(urls.slice(1).map((u) => [u, `Co ${u.split("/").pop()}`]));
   });
 
+  it("counts the queries that fell back to Brave in the run report, and leaves the count off when none did (#987)", async () => {
+    results.set("design systems lead", [hit("https://jobs.example.com/a")]);
+    pages.set("https://jobs.example.com/a", posting());
+    await discover(searchId);
+    expect((await runRow()).report).not.toHaveProperty("fallbacks");
+
+    await db.delete(schema.runs);
+    viaBrave.add("design systems lead");
+    viaBrave.add("design systems lead site:greenhouse.io");
+    await discover(searchId);
+    expect((await runRow()).report?.fallbacks).toBe(2);
+  });
+
   it("keeps going when one search fails, and fails the run only when every search does", async () => {
     results.set("design systems lead", [hit("https://jobs.example.com/a")]);
     pages.set("https://jobs.example.com/a", posting());
@@ -395,7 +477,8 @@ describe("discover (#379)", () => {
     results.set("design systems lead site:greenhouse.io", []);
     replies.picks = () => ({ picks: [3, 3, 7, 99] });
     await discover(searchId);
-    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual(["https://jobs.example.com/p3", "https://jobs.example.com/p7"]);
+    // The model's 2 picks first, then the top results up to 8 (#1662).
+    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([3, 7, 0, 1, 2, 4, 5, 6].map((n) => `https://jobs.example.com/p${n}`));
 
     fetchPage.mockClear();
     await db.delete(schema.runs);
@@ -476,6 +559,14 @@ describe("addByUrl (#379)", () => {
     replies.score = () => ({ finds: [] });
     await expect(addByUrl(searchId, URL_A)).resolves.toEqual({ added: 0 });
     expect(await runRow()).toMatchObject({ status: "failed", error: "That page didn't look like a job posting" });
+  });
+
+  it("records an error when the scorer says the page is not a job at all, even with a title (#1662)", async () => {
+    pages.set(URL_A, posting());
+    verdicts.set(URL_A, { company: "Wikipedia", title: "Warehouse - Wikipedia", is_open_job_posting: false, is_job_posting: false });
+    await expect(addByUrl(searchId, URL_A)).resolves.toEqual({ added: 0 });
+    expect(await runRow()).toMatchObject({ status: "failed", found: 0, error: "That page didn't look like a job posting" });
+    expect(await board()).toEqual([]);
   });
 
   it("records an error, not 'already on your board', when the scorer finds no company or title (#668)", async () => {

@@ -47,7 +47,11 @@ const short = (s: string) => (s.length > 90 ? `${s.slice(0, 87).trimEnd()}…` :
 const SKILLS = /skills|tools|expertise|competenc/i;
 // Sections whose bullets aren't work results, so the number checks skip them (#704).
 const NOT_WORK = /skills|tools|expertise|competenc|education|certif|award|honou?rs|languages|interests|references/i;
-const VAGUE = /\b(?:[A-Z][\w+#./-]*\s){1,2}(?:Concepts|Fundamentals|Basics|Principles)\b|\b(?:familiar(?:ity)? with|exposure to|basic knowledge of|working knowledge of)\b/;
+// "X Concepts" needs the capital letter; the phrases match in any case, since a skills line starts with one
+// ("Familiar with Kubernetes") (#1836).
+const VAGUE_NAME = /\b(?:[A-Z][\w+#./-]*\s){1,2}(?:Concepts|Fundamentals|Basics|Principles)\b/;
+const VAGUE_PHRASE = /\b(?:familiar(?:ity)? with|exposure to|basic knowledge of|working knowledge of)\b/i;
+const vague = (s: string) => s.match(VAGUE_NAME)?.[0] ?? s.match(VAGUE_PHRASE)?.[0];
 // The person moving into the field, not a team or product: "led the pivot to subscriptions" is a result (#768).
 const MOVE = String.raw`(?:(?:move|break|grow|step|shift)\s+into|(?:transition|pivot)\s+(?:in)?to)`;
 const FRAMING = new RegExp(
@@ -55,7 +59,16 @@ const FRAMING = new RegExp(
   "i",
 );
 // Curly apostrophes too: letters pasted from Word or a phone carry them (#769).
-const WEAK_OPEN = /^(?:i am|i['’]m) (?:writing|excited|thrilled|pleased|interested|applying|reaching out)|^i(?: would|['’]d) (?:like|love) to|^please accept|^my name is|^i wish to|^i was (?:excited|thrilled) to/i;
+// One adverb in between is still the stock line: "I am very excited", "I'm really excited", "I was so thrilled" (#1837).
+const ADVERB = "(?:(?:very|so|really|truly|incredibly|extremely|particularly) )?";
+// "I am eager to", "I'm keen to", "I was delighted to", "I am submitting", "Please consider my application", "I came across",
+// "It is with great enthusiasm", "I would be thrilled to" and "Allow me to introduce myself" too (#1888). "I am confident"
+// stays unflagged: it can open a real claim.
+const GLAD_TO = "(?:eager|delighted|happy|keen) to";
+const WEAK_OPEN = new RegExp(
+  `^(?:i am|i['’]m) ${ADVERB}(?:writing|excited|thrilled|pleased|interested|applying|reaching out|submitting|${GLAD_TO})|^i(?: would|['’]d) (?:like|love) to|^i(?: would|['’]d) be ${ADVERB}(?:thrilled|delighted|excited|happy|honou?red) to|^please (?:accept|consider my application)|^my name is|^i wish to|^i was ${ADVERB}(?:excited|thrilled|eager|delighted|happy|keen) to|^i (?:recently |just )?came across|^it is with (?:great |much )?(?:enthusiasm|pleasure|interest|excitement)|^allow me to introduce`,
+  "i",
+);
 // "Doubled sign-ups" states the scale too (#776).
 // A digit right after a letter is a name ("B2B", "HTML5", "S3"), and a number word hyphened onto a word
 // ("one-click", "two-factor") or "one of" is no count; "two-thirds" still is (#1265).
@@ -72,7 +85,11 @@ const ONE_ON_ONE = /(?<![\w:])(?:1|one)(?:\s*:\s*|-on-|\s+on\s+)(?:1|one)(?:['�
 const YEAR = /(?<![$£€\d.,])\b(?:19[89]\d|20[0-3]\d)(?:['’]?s)?\b(?![.,]\d|\s*[%+]|\s*[kmb]\b|\s+(?:[a-z]+s|people|staff)\b)/gi;
 const VERSION =
   /\b(?:wcag|aria|section|react|angular|vue|next(?:\.js)?|node(?:\.js)?|ios|ipados|android|macos|windows|python|java|php|ruby|rails|swift|kotlin|html|css|es|ecmascript|http|oauth|web|industry|covid)[\s-]?v?\d+(?:\.\d+)*\b(?!\s*[%+x×]|\s*[kmb]\b)|\bv\d+(?:\.\d+)*\b/gi;
-const hasNumber = (l: string) => HAS_NUMBER.test(l.replace(ONE_ON_ONE, " ").replace(VERSION, " ").replace(YEAR, " "));
+// Stock phrases, not a scale: "0-to-1", "0→1", "zero to one", "24/7", "360-degree", "360 feedback" (#1999). "From 0 to 1M users"
+// and "360 accounts" still are.
+const STOCK =
+  /(?<![\w.])(?:0|zero)(?:\s*(?:-|–|→|->)\s*|\s*-?to-?\s*)(?:1|one)(?![\w%]|[.,]\d|-\w)|(?<![\w./])24\s*[/x×]\s*7(?:\s*\/\s*365)?(?![\w./])|\b360(?:\s*°|[\s-]?degrees?)(?!\w)|\b360[\s-]+(?:view|feedback|reviews?)\b/gi;
+const hasNumber = (l: string) => HAS_NUMBER.test(l.replace(STOCK, " ").replace(ONE_ON_ONE, " ").replace(VERSION, " ").replace(YEAR, " "));
 
 /** Checks on a resume draft's markdown. */
 function resumeChecks(md: string): Finding[] {
@@ -95,6 +112,8 @@ function resumeChecks(md: string): Finding[] {
   let inRole = false;
   const latest: string[] = [];
   const all: string[] = [];
+  // The summary is judged whole: a paragraph wrapped over two lines is one summary, and a bullet can carry the framing (#2082).
+  const summary: { t: string; text: string }[] = [];
   for (const b of blocks) {
     if (b.t === "section") {
       section = b.text;
@@ -106,32 +125,14 @@ function resumeChecks(md: string): Finding[] {
         titles = 0;
       } else if (inRole) titles++;
     }
-    else if (b.t === "text" && SUMMARY_HEADING.test(section)) {
-      const n = words(b.text);
-      if (n > 35)
-        out.push({
-          dim: "scan",
-          line: b.text,
-          what: `Your summary runs ${n} words.`,
-          why: "Recruiters skim the summary in a second or two. Past about 30 words they skip it, and your latest role is pushed down.",
-          fix: "Cut my summary to one sentence under 30 words: my level, my field, and my biggest result.",
-          from: "code",
-        });
-      if (FRAMING.test(b.text))
-        out.push({
-          dim: "relevance",
-          line: b.text,
-          what: "The summary frames you as moving into this field.",
-          why: "\"Hoping to move into\" tells a recruiter you haven't done the job yet. Lead with the work you have done that matches it.",
-          fix: "Rewrite my summary so it leads with the work I've already done that matches this role, with no 'moving into' framing.",
-          from: "code",
-        });
+    else if ((b.t === "text" || b.t === "bullet") && SUMMARY_HEADING.test(section)) {
+      summary.push(b);
     } else if (b.t === "bullet" && inRole) {
       all.push(b.text);
       if (roles === 1 && titles <= 1) latest.push(b.text);
     }
-    if ((b.t === "bullet" || b.t === "text") && SKILLS.test(section) && VAGUE.test(b.text)) {
-      const m = b.text.match(VAGUE)![0];
+    const m = (b.t === "bullet" || b.t === "text") && SKILLS.test(section) ? vague(b.text) : undefined;
+    if (m) {
       out.push({
         dim: "scan",
         line: b.text,
@@ -142,6 +143,28 @@ function resumeChecks(md: string): Finding[] {
       });
     }
   }
+
+  const para = summary.filter((b) => b.t === "text").map((b) => b.text);
+  const summaryWords = words(para.join(" "));
+  if (summaryWords > 35)
+    out.push({
+      dim: "scan",
+      line: para[0],
+      what: `Your summary runs ${summaryWords} words.`,
+      why: "Recruiters skim the summary in a second or two. Past about 30 words they skip it, and your latest role is pushed down.",
+      fix: "Cut my summary to one sentence under 30 words: my level, my field, and my biggest result.",
+      from: "code",
+    });
+  const framed = summary.find((b) => FRAMING.test(b.text)) ?? (FRAMING.test(para.join(" ")) ? { text: para[0] } : undefined);
+  if (framed)
+    out.push({
+      dim: "relevance",
+      line: framed.text,
+      what: "The summary frames you as moving into this field.",
+      why: "\"Hoping to move into\" tells a recruiter you haven't done the job yet. Lead with the work you have done that matches it.",
+      fix: "Rewrite my summary so it leads with the work I've already done that matches this role, with no 'moving into' framing.",
+      from: "code",
+    });
 
   // Numbers: recruiters scan for scale. The latest role counts most, so its bullets are named one by one.
   const bare = latest.filter((l) => !hasNumber(l));
@@ -179,9 +202,14 @@ function resumeChecks(md: string): Finding[] {
 }
 
 // The greeting stops at "!" or "?" too: "Hello! I am writing to apply..., " keeps its opening line (#1396).
-const GREETING = /^(dear|hi|hello|to whom)\b[^,:!?\n]{0,60}([,:!]\s*|$)/i;
+// "Greetings,", "Hey team," and "To the Hiring Team," are greetings too (#1761). "To the ..." needs a team, manager or
+// the like before its comma, so "To the best of my knowledge, ..." stays the first sentence.
+const GREETING =
+  /^(?:(?:dear|hi|hey|hello|greetings|good (?:morning|afternoon|day)|to whom)\b[^,:!?\n]{0,60}|to the\b[^,:!?\n]{0,40}\b(?:team|manager|committee|recruiter|department|panel)s?)([,:!]\s*|$)/i;
 // A sign-off on its own line ("Best regards,", "Thanks,"), with the name and contact lines under it.
-const SIGN_OFF = /^(sincerely|best|thanks|thank you|regards|kind regards|warm regards|warmly|cheers|all the best)\b[\w ]{0,15},?$/i;
+// "Yours sincerely,", "Respectfully,", "Many thanks,", "With gratitude," and "Thank you for your consideration," too (#1846).
+const SIGN_OFF =
+  /^(yours (sincerely|truly|faithfully|respectfully)|(sincerely|truly|faithfully|respectfully)( yours)?|best|thanks|many thanks|thank you( for your (time and consideration|consideration|time))?|regards|(with )?(kind(est)?|warm(est)?|best) regards|warmly|cheers|all the best|with (gratitude|appreciation|thanks)|gratefully)\b[\w ]{0,15},?$/i;
 
 /**
  * The letter's paragraphs without the greeting and sign-off. Only those lines go, not the paragraph they sit in:

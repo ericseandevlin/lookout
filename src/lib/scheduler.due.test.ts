@@ -134,6 +134,23 @@ describe("which searches a pass runs (#377)", () => {
     expect(ran()).toEqual([s.searchId]);
   });
 
+  it("does not back off for a failed add-a-link run (#2069)", async () => {
+    const s = await seed({ runDay: "Mon" });
+    await addRun(s, { status: "done", hoursAgo: 24 * 7 });
+    // An hour ago they pasted a link that wasn't a job posting, and that run failed.
+    await addRun(s, { trigger: "url", status: "failed", hoursAgo: 1 });
+    await tick();
+    expect(ran()).toEqual([s.searchId]);
+  });
+
+  it("backs off after a failed manual run of the search (#2069)", async () => {
+    const s = await seed({ runDay: "Mon" });
+    await addRun(s, { status: "done", hoursAgo: 24 * 7 });
+    await addRun(s, { trigger: "manual", status: "failed", hoursAgo: 1 });
+    await tick();
+    expect(ran()).toEqual([]);
+  });
+
   it("tries the run day again after a scheduled run that failed or was interrupted (#790)", async () => {
     const s = await seed({ runDay: "Mon" });
     await addRun(s, { status: "done", hoursAgo: 7 * 24 });
@@ -275,7 +292,34 @@ describe("the rest of a pass (#377)", () => {
     expect(ran().sort()).toEqual([a.searchId, b.searchId].sort());
     expect(recordError).toHaveBeenCalledOnce();
     expect(recordError.mock.calls[0]).toEqual(["scheduler", expect.any(Error), { path: expect.stringContaining("run failed for search") }]);
+    // The failed person still gets pinned finds due soon, with no run behind the email (#1685).
+    expect(sendDigest).toHaveBeenCalledTimes(2);
+    expect(sendDigest.mock.calls.map((c) => (c as unknown[])[0]).sort()).toEqual([a.userId, b.userId].sort());
+    expect(sendDigest.mock.calls.filter((c) => (c as unknown[]).length === 1)).toHaveLength(1);
+  });
+
+  it("sends pinned finds due soon to a person at their own cap (#1685)", async () => {
+    const a = await seed();
+    discover.mockRejectedValue(new BudgetError("cap", "user"));
+    await tick();
     expect(sendDigest).toHaveBeenCalledOnce();
+    expect(sendDigest).toHaveBeenCalledWith(a.userId);
+  });
+
+  it("does not send the email again when the email itself fails after a good run (#1685)", async () => {
+    const a = await seed();
+    sendDigest.mockRejectedValueOnce(new Error("smtp down"));
+    await tick();
+    expect(sendDigest).toHaveBeenCalledOnce();
+    expect(sendDigest).toHaveBeenCalledWith(a.userId, `run-${a.searchId}`);
+    expect(recordError).toHaveBeenCalledOnce();
+  });
+
+  it("sends nothing extra when the app-wide cap stops the pass", async () => {
+    await seed();
+    discover.mockRejectedValue(new BudgetError("Daily cap reached"));
+    await tick();
+    expect(sendDigest).not.toHaveBeenCalled();
   });
 });
 

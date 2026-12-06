@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import type { RunReport } from "@/lib/db/schema";
 import type { RunInfo } from "@/lib/types";
-import { noNewBody } from "@/lib/agent/runOutcome";
+import { addedCopy, dropLine, noNewBody } from "@/lib/agent/runOutcome";
 import { USER_CAP_MESSAGE } from "@/lib/spend";
 import { CheckIcon, XIcon } from "./icons";
 import { useStore } from "./store";
 import { trackClient } from "./track";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 const DISMISS_KEY = "lookout:dismissed-run";
 
@@ -72,7 +73,7 @@ export function SearchPanel({ ready, reportOpen = false }: { ready: boolean; rep
     return (
       <Shell>
         <Eyebrow>You&apos;re all set</Eyebrow>
-        <Title>Lookout is ready to start looking</Title>
+        <Title>{BRAND.name} is ready to start looking</Title>
         <Body>It takes a few minutes. New finds show up here with a green dot.</Body>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
           <button onClick={start} disabled={starting} style={primaryBtn}>{starting ? "Starting…" : "Start first search"}</button>
@@ -117,7 +118,7 @@ function Live({ run }: { run: RunInfo }) {
         </ol>
       )}
       <div style={{ fontSize: font.base, color: "#A89F92" }}>
-        {queued ? "The search agent checks for new jobs every few minutes." : "This takes a few minutes. You can leave the page; it keeps going."}
+        {queued ? "The search agent checks for new jobs every few minutes." : "You can leave the page; it keeps going."}
       </div>
     </Shell>
   );
@@ -130,12 +131,12 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
   const title = failed
     ? capped ? "Searches paused for today" : run.trigger === "url" ? "Couldn't add that link" : "The search didn't finish"
     : run.added
-      ? `${run.added} new ${run.added === 1 ? "find" : "finds"} on your board`
+      ? addedCopy(run.added, run.trigger === "url").title
       : run.trigger === "url" ? "That posting is already on your board" : "No new finds this time";
   const body = failed
     ? run.error || "Something went wrong."
     : run.added
-      ? "They're marked with a green dot. Open one to see why it matched."
+      ? addedCopy(run.added, run.trigger === "url").body
       : run.found || run.report?.tally?.known || run.report?.tally?.unscored
         ? noNewBody(run.found, run.report?.tally)
         : "Nothing new matched your profile. It'll look again on your schedule.";
@@ -145,7 +146,7 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {failed ? <XIcon stroke={color.orange} /> : <CheckIcon size={15} stroke={color.orange} />}
-            <Eyebrow>{failed ? "Didn't finish" : "Search complete"}</Eyebrow>
+            <Eyebrow>{failed ? "Didn't finish" : addedCopy(run.added, run.trigger === "url" && run.added > 0).eyebrow}</Eyebrow>
           </div>
           <Title>{title}</Title>
           <Body>{body}</Body>
@@ -186,16 +187,13 @@ function Report({ r }: { r: RunReport }) {
   const steps: [number, string][] = [
     [r.queries.length, r.queries.length === 1 ? "search" : "searches"],
     [r.results, r.results === 1 ? "result" : "results"],
-    [r.read, "pages read"],
+    [r.read, r.read === 1 ? "page read" : "pages read"],
     [t.postings, t.postings === 1 ? "job post" : "job posts"],
     [t.added, "added"],
   ];
-  const outs = [
-    t.known && `${t.known} already on your board`,
-    t.dealbreaker && `${t.dealbreaker} hit a dealbreaker`,
-    t.belowFloor && `${t.belowFloor} under your pay floor`,
-    t.offLocation && `${t.offLocation} off on location`,
-  ].filter(Boolean) as string[];
+  const drops = dropLine(t, r.tips);
+  // Pages the search picked and could not open (#1662): without this line a thin search looks like a thin market.
+  const unopenedNote = r.unopened ? `${r.unopened} ${r.unopened === 1 ? "page" : "pages"} would not open.` : "";
   const closedNote = t.closed ? `${t.closed} ${t.closed === 1 ? "posting on your board was" : "postings on your board were"} taken down, so ${t.closed === 1 ? "it's" : "they're"} now Closed and archived.` : "";
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 8 }}>
@@ -208,7 +206,8 @@ function Report({ r }: { r: RunReport }) {
           </li>
         ))}
       </ol>
-      {outs.length > 0 && <div style={{ fontSize: font.base, color: "#A89F92" }}>Of the job posts: {outs.join(" · ")}. Pay and location only mark a role down; it still goes on your board.</div>}
+      {drops && <div style={{ fontSize: font.base, color: "#A89F92" }}>{drops}</div>}
+      {unopenedNote && <div style={{ fontSize: font.base, color: "#A89F92" }}>{unopenedNote}</div>}
       {closedNote && <div style={{ fontSize: font.base, color: "#A89F92" }}>{closedNote}</div>}
       {r.tips.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>

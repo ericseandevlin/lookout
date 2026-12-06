@@ -5,6 +5,7 @@ import { LegalLinks } from "./LegalLinks";
 import { WAITLIST_NOTICE, WAITLIST_OPTIN_NOTICE } from "@/lib/legal";
 import { NEXT_MOVES } from "@/lib/onboarding";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 /** waitlist: FEATURE_WAITLIST (#9), which adds the "what would you search for" question and the confirm email. */
 export function Login({ emailEnabled, inviteOnly, turnstileSiteKey = "", kinds = false, signedOut = false, channel = null, start, waitlist = false }: { emailEnabled: boolean; inviteOnly: boolean; turnstileSiteKey?: string; kinds?: boolean; signedOut?: boolean; channel?: string | null; start?: "signin" | "request"; waitlist?: boolean }) {
@@ -60,8 +61,8 @@ function SignIn({ emailEnabled, inviteOnly, signedOut, onRequest }: { emailEnabl
         </div>
       )}
       <Eyebrow>Welcome back</Eyebrow>
-      <h1 style={h1}>Sign in to Lookout</h1>
-      <p style={p}>Enter the email you use for Lookout and we&apos;ll send you a one-time sign-in link. There&apos;s no password to remember or reset.</p>
+      <h1 style={h1}>Sign in to {BRAND.name}</h1>
+      <p style={p}>Enter the email you use for {BRAND.name} and we&apos;ll send you a one-time sign-in link. There&apos;s no password to remember or reset.</p>
       {emailEnabled ? (
         <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 24 }}>
           <label htmlFor="email" style={label}>Email</label>
@@ -73,7 +74,7 @@ function SignIn({ emailEnabled, inviteOnly, signedOut, onRequest }: { emailEnabl
         <p style={{ ...p, marginTop: 20, fontSize: font.base }}>Sign-in emails aren&apos;t on yet. If you were invited, open the sign-in link you were sent.</p>
       )}
       <div style={{ fontSize: font.base, color: color.t2, lineHeight: 1.5, marginTop: 22, paddingTop: 16, borderTop: `1px solid ${color.border}` }}>
-        <strong style={{ color: color.ink }}>New here?</strong> Lookout finds roles that actually fit. Each week it searches job boards and company sites, scores every role against your
+        <strong style={{ color: color.ink }}>New here?</strong> {BRAND.name} finds roles that actually fit. Each week it searches job boards and company sites, scores every role against your
         profile, and puts the matches on your board.{" "}
         {inviteOnly ? (
           <>It&apos;s invite only for now. <button onClick={onRequest} style={linkBtn}>Request access</button></>
@@ -135,7 +136,7 @@ function RequestAccess({ emailEnabled, turnstileSiteKey, kinds, channel, waitlis
         <Eyebrow>You&apos;re on the list</Eyebrow>
         <h1 style={h1}>Thanks. We&apos;ll be in touch.</h1>
         <p style={p}>
-          When your access is approved, you&apos;ll get a link {emailEnabled ? <>at <strong style={{ color: color.ink }}>{email}</strong></> : "from the person who runs Lookout"} to set up your account.
+          When your access is approved, you&apos;ll get a link {emailEnabled ? <>at <strong style={{ color: color.ink }}>{email}</strong></> : `from the person who runs ${BRAND.name}`} to set up your account.
         </p>
       </>
     );
@@ -144,16 +145,16 @@ function RequestAccess({ emailEnabled, turnstileSiteKey, kinds, channel, waitlis
     <>
       <Eyebrow>Request access</Eyebrow>
       <h1 style={h1}>Get on the list</h1>
-      <p style={p}>Lookout is invite only while it&apos;s in testing. Leave your email and we&apos;ll send you an invite.</p>
+      <p style={p}>{BRAND.name} is invite only while it&apos;s in testing. Leave your email and we&apos;ll send you an invite.</p>
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 24 }}>
         <label htmlFor="req-email" style={label}>Email</label>
         <input id="req-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="f-brick" style={field} />
         {kinds && (
         <fieldset style={{ border: 0, padding: 0, margin: "18px 0 8px", display: "flex", flexDirection: "column", gap: 10 }}>
-          <legend style={{ ...label, marginBottom: 10 }}>What do you want Lookout to find?</legend>
+          <legend style={{ ...label, marginBottom: 10 }}>What do you want {BRAND.name} to find?</legend>
           {([
-            ["job", "A job or role", "Lookout searches job boards and company sites every week and scores what it finds."],
-            ["rfp", "Contract opportunities (RFPs)", "Lookout watches solicitations and scores them against your business. Starting with federal."],
+            ["job", "A job or role", `${BRAND.name} searches job boards and company sites every week and scores what it finds.`],
+            ["rfp", "Contract opportunities (RFPs)", `${BRAND.name} watches solicitations and scores them against your business. Starting with federal.`],
           ] as const).map(([key, lab, note]) => {
             const on = kind === key;
             return (
@@ -290,7 +291,7 @@ export function AuthCard({ children }: { children: React.ReactNode }) {
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "#EFEEEC" }}>
       <div style={{ width: "100%", maxWidth: 460, background: "#fff", borderRadius: 16, overflow: "hidden", boxShadow: "0 24px 60px rgba(29,26,15,.08)" }}>
         <div style={{ background: color.ink, color: "#fff", padding: "22px 26px" }}>
-          <div className="wordmark">Lookout</div>
+          <div className="wordmark">{BRAND.name}</div>
         </div>
         <div style={{ padding: "28px 26px 30px" }}>{children}</div>
       </div>

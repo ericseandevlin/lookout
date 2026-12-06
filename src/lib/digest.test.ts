@@ -167,6 +167,28 @@ describe("sendDigest", () => {
     expect(sent()).toEqual([]);
   });
 
+  it("counts a repost as new when another search's row of it is still closed by the link check (#2101)", async () => {
+    const id = await find("Back at a new link", { score: 5 });
+    const [s2] = await db.insert(schema.searches).values({ userId, name: "Second search", answers: {} }).returning();
+    await db
+      .insert(schema.userOpportunities)
+      .values({ userId, searchId: s2.id, opportunityId: id, score: 5, stage: "Closed", archived: true, closedFrom: "Not applied", addedAt: new Date(Date.now() - 14 * DAY) });
+    await sendDigest(userId);
+    const [m] = sent();
+    expect(m.subject).toBe("Lookout: 1 new find");
+    expect(m.text).toContain("Back at a new link");
+  });
+
+  it("still leaves out a posting the person closed on another board before the window (#2101)", async () => {
+    const id = await find("Closed by them", { score: 5 });
+    const [s2] = await db.insert(schema.searches).values({ userId, name: "Second search", answers: {} }).returning();
+    await db
+      .insert(schema.userOpportunities)
+      .values({ userId, searchId: s2.id, opportunityId: id, score: 5, stage: "Closed", archived: true, addedAt: new Date(Date.now() - 14 * DAY) });
+    await sendDigest(userId);
+    expect(sent()).toEqual([]);
+  });
+
   it("lists the best 15 and says how many more are on the board (#931)", async () => {
     for (let i = 1; i <= 18; i++) await find(`Role ${String(i).padStart(2, "0")}`, { score: i <= 15 ? 4 : 2 });
     await sendDigest(userId);
@@ -285,6 +307,41 @@ describe("sendDigest", () => {
     const [m] = sent();
     expect(m.subject).toBe("Lookout: 1 new find");
     expect(m.text).not.toContain("Archived");
+  });
+
+  it("leaves out finds they already passed on or that ended, without archiving (#2123)", async () => {
+    for (const stage of ["Nope", "Not selected", "Ghosted", "Closed"]) await find(stage, { stage });
+    await find("Kept");
+    await find("Applied", { stage: "Applied" });
+    await sendDigest(userId);
+    const [m] = sent();
+    expect(m.subject).toBe("Lookout: 2 new finds");
+    expect(m.text).not.toMatch(/\/5 {2}(Nope|Not selected|Ghosted|Closed),/);
+  });
+
+  it("leaves out a posting they passed on one board when another search found it too (#2123)", async () => {
+    const id = await find("Passed", { stage: "Nope", ago: 3600_000 });
+    const [{ id: s2 }] = await db.insert(schema.searches).values({ userId, name: "Second", answers: {} }).returning();
+    await db.insert(schema.userOpportunities).values({ userId, searchId: s2, opportunityId: id, score: 5, addedVia: "agent" });
+    await sendDigest(userId);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a posting marked Nope in the app, which archives it, when another search found it in the same window (#2128)", async () => {
+    const id = await find("Passed", { stage: "Nope", archived: true, ago: 3600_000 });
+    const [{ id: s2 }] = await db.insert(schema.searches).values({ userId, name: "Second", answers: {} }).returning();
+    await db.insert(schema.userOpportunities).values({ userId, searchId: s2, opportunityId: id, score: 5, addedVia: "agent" });
+    await sendDigest(userId);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("still lists a posting the link check closed on another board (#2128)", async () => {
+    const id = await find("Repost", { stage: "Closed", archived: true, ago: 3600_000 });
+    await db.update(schema.userOpportunities).set({ closedFrom: "New" }).where(eq(schema.userOpportunities.opportunityId, id));
+    const [{ id: s2 }] = await db.insert(schema.searches).values({ userId, name: "Second", answers: {} }).returning();
+    await db.insert(schema.userOpportunities).values({ userId, searchId: s2, opportunityId: id, score: 5, addedVia: "agent" });
+    await sendDigest(userId);
+    expect(sent()[0].text).toContain("Repost");
   });
 
   it("leaves out links they added themselves and imports (#1127)", async () => {

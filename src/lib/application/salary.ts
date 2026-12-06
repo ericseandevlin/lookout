@@ -6,6 +6,7 @@
 
 import { compLabel } from "@/lib/digestComp";
 import { parseMoney } from "@/lib/kinds";
+import { BRAND } from "@/lib/brand";
 
 const round5k = (n: number) => Math.round(n / 5000) * 5000;
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -95,9 +96,17 @@ export const rangeBasis = (posting: string): "total" | "base" | null =>
       ? "base"
       : null;
 
-/** The question asks for base pay, not base plus bonus or commission (#650), "base salary and bonus" too (#1060). */
+/**
+ * The question asks for base pay, not base plus bonus or commission (#650), "base salary and bonus" too (#1060), and
+ * "(base, bonus)" or "base/bonus" (#1704). Incentive and variable pay are the same add-on, and "including" joins them
+ * like "and": "base + variable", "base plus incentive", "base salary including bonus" (#1713). "Before bonus" stays base.
+ * A bonus word that the next few words leave out is still a base ask: "Desired base pay, bonus not included",
+ * "Expected base salary, commission separate" (#2060). The look stops at a comma, so "base and bonus, excluding equity"
+ * stays total pay.
+ */
 export const asksBase = (prompt: string) =>
-  /\bbase\b/i.test(prompt) && !/\bbase\s*((salary|pay|compensation)\s*)?(\+|plus|and|&)\s*(target )?(bonus|commission)/i.test(prompt);
+  /\bbase\b/i.test(prompt) &&
+  !/\bbase\s*((salary|pay|compensation)\s*)?([,(]\s*)?(\+|\bplus\b|\band\b|&|\bincluding\b|\bincl\b\.?|\binclusive of\b|,|\/)\s*(target |the )?(bonus|commission|incentive|variable)\b(?![^.?!,;()]{0,25}?\b(excluded|not included|separate(ly)?|excluding|aside)\b)/i.test(prompt);
 
 /** The question asks for the lowest number the person would take. */
 export const asksMinimum = (prompt: string) => /\bminimum\b|\bat least\b|\blowest\b/i.test(prompt);
@@ -114,23 +123,25 @@ const TO_BE_PAID = /\b(how much|what)\b[^.?!]{0,40}?\b(expect\w*|need|want|like|
 const WHAT_PAY_SOUGHT = /\bwhat (\w+ ){0,2}(pay|rate)\b[^.?!]{0,30}?\b(looking for|seek\w*|expect\w*|want\w*|hop\w*|need|accept)\b/i;
 // Rate wording ("Desired hourly rate", "Expected rate per hour", "Desired day rate") is an ask too (#953, #1194), and so
 // is a period word before "pay" ("Desired hourly pay") (#1376), and so are "pay range", "base pay" and "target pay" (#1437).
+// OTE and on-target earnings are pay words too, and weekly, monthly and annual rates count like hourly ones (#1722).
+// So are "remuneration" (UK, Ireland, Australia) and "CTC", cost to company (India) (#1753).
 const SALARY_ASK = {
   test: (s: string) =>
-    /salary|compensation|wages?\b|pay (expectation|requirement)|expected (base|annual|pay)|desired (base|pay)|\b(desired|expected) (hourly|daily|weekly|monthly|annual|yearly) (base|pay)\b|expect to (earn|make)\b|\b(hourly|pay|bill|day|daily) rate\b|\brate (expectation|requirement)|\b(desired|expected) rate\b|\bpay range\b|\b(base|annual|target|ideal|preferred) pay\b/i.test(s) ||
+    /salary|compensation|wages?\b|pay (expectation|requirement)|expected (base|annual|pay)|desired (base|pay)|\b(desired|expected) (hourly|daily|weekly|monthly|annual|yearly) (base|pay)\b|expect to (earn|make)\b|\b(hourly|pay|bill|day|daily|weekly|monthly|annual|yearly) rate\b|\bote\b|\bon[\s-]?target earnings\b|\bremunerat\w*|\bctc\b|\brate (expectation|requirement)|\b(desired|expected) rate\b|\bpay range\b|\b(base|annual|target|ideal|preferred) pay\b/i.test(s) ||
     TO_BE_PAID.test(s) ||
     WHAT_PAY_SOUGHT.test(s) ||
     (HOPE_TO_EARN.test(s) && !MAKES_SOMETHING.test(s)),
 };
 // "What are your current salary expectations?" asks what you want, not what you made (#1297).
 const PAST_PAY =
-  /\b(current|previous|prior|last|most recent|present)\b[^.?!]{0,20}\b(salary|compensation|pay|base|wages?)\b(?!(\s+(salary|compensation|pay))?\s+(expectations?|requirements?)\b)|\b(salary|compensation|pay|wage) history\b|\b(salary|compensation|pay|wages?)\b[^.?!]{0,25}\b(current|previous|prior|last) (job|role|position|employer)\b/i;
+  /\b(current|previous|prior|last|most recent|present)\b[^.?!]{0,20}\b(salary|compensation|pay|base|wages?|ote|on[\s-]?target earnings|remuneration|ctc)\b(?!(\s+(salary|compensation|pay))?\s+(expectations?|requirements?)\b)|\b(salary|compensation|pay|wage|remuneration|ctc) history\b|\b(salary|compensation|pay|wages?|remuneration|ctc)\b[^.?!]{0,25}\b(current|previous|prior|last) (job|role|position|employer)\b/i;
 // "Are you comfortable with the posted salary range?" wants yes or no, not a number (#687).
 // "Would you share your salary expectations?" is still an ask.
 const YES_NO = /^\W*(are|is|does|do|would|will|can)\b/i;
 const ABOUT_THEIR_RANGE = /\b(range|posted|listed|stated|above|acceptable|comfortable|work for you|align|meets?)\b/i;
 // "What" asks for the number only right before the pay word: "What salary...", not "What questions do you have about
 // compensation?" (#1069). "Target", "targeting", "seeking" and "looking for" likewise only near the pay word (#1437).
-const PAY_WORD = "(salary|compensation|pay|rate|wages?)";
+const PAY_WORD = "(salary|compensation|remuneration|ctc|pay|rate|wages?)";
 const WHAT_PAY = new RegExp(`\\bwhat (\\w+ ){0,2}${PAY_WORD}\\b`, "i");
 const SEEK_PAY = new RegExp(
   `\\btarget (\\w+ )?${PAY_WORD}\\b|\\b(looking for|seek\\w*|targeting)\\W+(\\w+\\W+){0,4}?${PAY_WORD}\\b|\\b${PAY_WORD}\\W+(\\w+\\W+){0,4}?(looking for|seek\\w*|targeting)\\b`,
@@ -144,7 +155,7 @@ const rangeCheck = (s: string) => YES_NO.test(s) && ABOUT_THEIR_RANGE.test(s) &&
 // A sentence that only mentions pay isn't an ask: "Describe a time you negotiated compensation for your team",
 // "Do you have experience designing compensation tools?" (#712). An ask names the number, says "your salary",
 // says what they seek or expect, or is a short label like "Desired salary".
-const OWN_NUMBER = /\byour (\w+ ){0,3}(salary|compensation|pay|wages?)\b|\b(expect\w*|anticipat\w*)\b/i;
+const OWN_NUMBER = /\byour (\w+ ){0,3}(salary|compensation|remuneration|ctc|pay|wages?)\b|\b(expect\w*|anticipat\w*)\b/i;
 // A sentence about pay work, not the person's own pay: "What compensation tools have you built?", "What is your
 // experience with compensation benchmarking?" (#718). Only a plain ask for their number overrides it.
 const ABOUT_WORK = /\b(experience|tools?|systems?|software|platforms?|programs?|benchmark\w*|strateg\w*|philosophy|built|build|designed|implement\w*|managed|administer\w*|processes|analys[ie]s|reviews|claims?)\b/i;
@@ -164,6 +175,13 @@ const asksForNumber = (s: string) =>
  * their posted range isn't an ask (#687), and neither is a sentence that only mentions pay (#712).
  */
 export const isSalaryQuestion = (prompt: string) => sentences(prompt).some((s) => SALARY_ASK.test(s) && asksForNumber(s) && !asksPastPay(s) && !rangeCheck(s));
+
+// A second question in the same label: "Why do you want to work here, and what are your salary expectations?" (#2112).
+const OTHER_ASK = /\b(why|how (?!much)|tell us|describe|explain|walk us)\b/i;
+const clauses = (t: string) => sentences(t).flatMap((s) => s.split(/,?\s+(?:and|also)\s+(?=(?:what|why|how|where|when|which|who|tell|describe|share|explain|please)\b)/i));
+
+/** A salary ask and nothing else, so its answer is the number alone (#2112). */
+export const asksOnlyPay = (prompt: string) => isSalaryQuestion(prompt) && !clauses(prompt).some((c) => OTHER_ASK.test(c) && !isSalaryQuestion(c));
 
 /** The sentence asks about past pay, not "we do not need your current salary" or "current salary not required" (#652). */
 function asksPastPay(s: string) {
@@ -208,8 +226,17 @@ const orYear = (p: ReturnType<typeof periodIn>) => (p === "year" ? null : p);
 type Per = "hour" | "day" | "week" | "month";
 
 function periodIn(prompt: string): "year" | Per | null {
-  // "This role is salaried, not hourly" and "(non-hourly)" rule a period out, not in (#974).
-  prompt = prompt.replace(/\b(not|non)[\s-]+(hourly|daily|weekly|monthly|(per|an|a|each) (hour|hr|day|week|wk|month|mo|mth))\b/gi, " ");
+  // Short forms from the UK, Europe and India (#1909): "p.m." and "pcm" are per month, "p.h." per hour, "p/d" and "p.d."
+  // per day, "p.w." and "p/w" per week, "p.a." per year. A clock time, "3 p.m." or "10:30 p.m.", is not a period.
+  prompt = prompt
+    .replace(/(?<![a-z])p\s?[./]\s?a\b\.?/gi, " per year ")
+    .replace(/(?<!(?<!\d)\d{1,2}(?:[:.]\d\d)?\s*)(?<![a-z])p\s?[./]\s?m\b\.?|\bpcm\b|\/\s?mths?\b/gi, " per month ")
+    .replace(/(?<![a-z])p\.\s?h\b\.?/gi, " per hour ")
+    .replace(/(?<![a-z])p\s?[./]\s?d\b\.?/gi, " per day ")
+    .replace(/(?<![a-z])p\s?[./]\s?w\b\.?/gi, " per week ");
+  // "This role is salaried, not hourly" and "(non-hourly)" rule a period out, not in (#974). So do "not paid hourly", "not
+  // an hourly role" and "rather than hourly" (#2058).
+  prompt = prompt.replace(/\b(?:not|non|rather than|instead of)[\s-]+(?:(?:paid|compensated|on|an?)\s+){0,2}(hourly|daily|weekly|monthly|(per|an|a|each) (hour|hr|day|week|wk|month|mo|mth))\b/gi, " ");
   // Working hours ("40 hours per week", "37.5 hrs/week") and a contract's length ("expected to last a year") are not
   // the pay period (#1002), nor is "2,080 hours per year" (#1156).
   prompt = prompt.replace(/\b(hours?|hrs?|days?)\s*(per|a|each|\/)\s*(week|wk|month|day|year|yr)\b/gi, " ");
@@ -238,13 +265,64 @@ function periodIn(prompt: string): "year" | Per | null {
  */
 export const asksThousands = (prompt: string) => THOUSANDS.test(prompt);
 
-// "(in 1000s)", "(thousands USD)", "(USD, thousands)", "(£'000)" and "in thousand USD" too (#1488).
+// "(in 1000s)", "(thousands USD)", "(USD, thousands)", "(£'000)" and "in thousand USD" too (#1488). A bare "000" in
+// brackets, "($000)", "(£000)", "(USD 000)" or "(000)", too (#1712).
 const CUR = String.raw`(?:usd|us\$|\$|£|€|eur|gbp|cad)`;
-const UNIT = String.raw`(?:000s|000's|'000s?|1,?000s|k|thousands?)`;
+const UNIT = String.raw`(?:000s|000's|'000s?|1,?000s|000|k|thousands?)`;
 const THOUSANDS = new RegExp(
   String.raw`\bin (?:\$\s?|usd\s)?(?:thousands?|k(?![-–]?\d)|1,?000s)\b|(?<![\d\w])\(\s*(?:in\s+)?(?:${CUR}\s*,?\s*)?${UNIT}(?:\s*,?\s*${CUR})?\s*\)|\bin 000s\b`,
   "i",
 );
+
+// The currency a question asks in (#1796). "C$", "A$" and the like are not US dollars, so a bare "$" counts only alone.
+const ASK_CURRENCY: [RegExp, string][] = [
+  [/\b(?:usd|us\$|u\.?s\.? dollars?)(?![a-z])|(?<![a-z])\$/i, "USD"],
+  [/£|\bgbp\b|\bpounds?(?: sterling)?\b|\bsterling\b/i, "GBP"],
+  [/€|\beur\b|\beuros?\b/i, "EUR"],
+  [/\bchf\b|\bswiss francs?\b/i, "CHF"],
+  [/\bcad\b|\bca?\$|\bcanadian dollars?\b/i, "CAD"],
+  [/\baud\b|\bau?\$|\baustralian dollars?\b/i, "AUD"],
+  [/\bnzd\b|\bnz\$/i, "NZD"],
+  [/\bsgd\b|\bs\$/i, "SGD"],
+  [/\bhkd\b|\bhk\$/i, "HKD"],
+  // Lakhs, LPA, crores and "Rs." are rupees too, as parseMoney reads them (#2159).
+  [/₹|\binr\b|\brupees?\b|\brs\b\.?|\blakhs?\b|\blacs?\b|\blpa\b|\bcrores?\b/i, "INR"],
+  [/¥|\bjpy\b|\byen\b/i, "JPY"],
+  [/\b(sek|nok|dkk|pln|czk|huf|mxn|brl|zar|cny|ils|aed)\b/i, ""],
+  // More currencies by code, symbol or name (#1907). Codes and names that are also words ("try", "PHP developer", "Ron",
+  // "won", "real", "rand") count only right after "in" or inside brackets, and the codes only in capitals.
+  [/\b(krw|twd|myr|thb|idr|vnd|sar|qar|kwd|egp|ngn|kes|ghs|cop|clp|ars|uah|bgn|isk|pkr|lkr|rmb)\b/i, ""],
+  [/(?<=\b[Ii]n\s+|\(\s*)(TRY|PHP|RON|PEN)\b/, ""],
+  [/zł|\bzloty\b/i, "PLN"],
+  [/₪|\bshekels?\b/i, "ILS"],
+  [/₩|(?:\bin|\()\s*won\b/i, "KRW"],
+  [/₺|\blira\b/i, "TRY"],
+  [/₦|\bnaira\b/i, "NGN"],
+  [/₱|\bphilippine pesos?\b/i, "PHP"],
+  [/\bR\$|\breais\b|(?:\bin|\()\s*(?:brazilian )?real\b/i, "BRL"],
+  [/\byuan\b|\brenminbi\b/i, "CNY"],
+  [/\bringgit\b/i, "MYR"],
+  [/\bbaht\b/i, "THB"],
+  [/(?:\bin|\()\s*(?:south african )?rand\b/i, "ZAR"],
+  [/\bdirhams?\b/i, "AED"],
+  // Kronor, kroner and "kr" are Swedish, Norwegian, Danish or Icelandic, and pesos are several countries': named as written.
+  [/\b(?:kronor|kronur|kroner|krona|krone|kr)\b|\bpesos?\b/i, ""],
+];
+
+// A "$" written beside another dollar or peso code, "$CAD", "CAD $", "($ AUD)", is that currency, not US dollars (#2044).
+const DOLLAR_CODES = "cad|aud|nzd|sgd|hkd|twd|mxn|cop|clp|ars|brl|jmd|ttd";
+const DOLLAR_CODE = new RegExp(String.raw`\$\s?(?=(?:${DOLLAR_CODES})\b)|(?<=\b(?:${DOLLAR_CODES})\s?)\$`, "gi");
+
+/**
+ * The currency a salary question names, as a code, or null when it names none. One that also names US dollars ("USD or
+ * EUR") is USD, since the floor and target are in dollars and can go in as asked.
+ */
+export function askCurrency(prompt: string): string | null {
+  prompt = prompt.replace(DOLLAR_CODE, " ");
+  const found = ASK_CURRENCY.filter(([re]) => re.test(prompt)).map(([re, code]) => code || prompt.match(re)![0].toUpperCase());
+  if (!found.length) return null;
+  return found.includes("USD") ? "USD" : found[0];
+}
 
 // 260 working days a year, the same rule discovery uses to read a day rate on a posting (#1187).
 const PER: Record<Per, { n: number; how: string }> = {
@@ -269,11 +347,32 @@ export function suggestSalary(i: Parameters<typeof yearlyAsk>[0] & { per?: Per |
   if (!i.per) return r;
   const yearly = Number(r.amount.replace(/\D/g, ""));
   const p = PER[i.per];
-  const amount = usd(Math.round(yearly / p.n));
-  return { ...r, amount, ...(r.question ? { question: r.question.replace(r.amount, `${amount} per ${i.per}`) } : {}), note: `${r.note}\n• This question asks per ${i.per}, so the ask is ${r.amount} a year divided by ${p.how}: ${amount} per ${i.per}.` };
+  // Rounding the rate can step back outside what the yearly ask kept to: $150,000 / 2,080 is $72.12, and $72 an hour is
+  // $149,760 a year, under a $150,000 floor (#2077). Round down at their max, then up at the floor, so the floor wins a tie.
+  let rate = Math.round(yearly / p.n);
+  let why = "";
+  const floor = parseMoney(i.floor);
+  const top = i.max ?? null;
+  if (top && yearly <= top && rate * p.n > top) {
+    rate = Math.floor(top / p.n);
+    why = `, rounded down to stay within their max (${usd(top)})`;
+  }
+  if (floor && yearly >= floor && rate * p.n < floor) {
+    rate = Math.ceil(floor / p.n);
+    why = `, rounded up to stay at or above your floor (${usd(floor)})`;
+  }
+  const amount = usd(rate);
+  return { ...r, amount, ...(r.question ? { question: r.question.replace(r.amount, `${amount} per ${i.per}`) } : {}), note: `${r.note}\n• This question asks per ${i.per}, so the ask is ${r.amount} a year divided by ${p.how}: ${amount} per ${i.per}${why}.` };
 }
 
-function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; max?: number | null; basis?: "total" | "base" | null; asksBase?: boolean; asksMinimum?: boolean; currency?: string | null }): { amount: string | null; note: string; question?: string } | null {
+function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; max?: number | null; basis?: "total" | "base" | null; asksBase?: boolean; asksMinimum?: boolean; currency?: string | null; asksIn?: string | null }): { amount: string | null; note: string; question?: string } | null {
+  // The floor and target are US dollars: a question in another currency can't take them, and Lookout doesn't convert
+  // (#1796). A posted range in another currency says so below, with the range.
+  const postedOther = !!i.currency && i.currency.toUpperCase() !== "USD";
+  if (i.asksIn && i.asksIn !== "USD" && !postedOther && (parseMoney(i.floor) || parseMoney(i.target) || i.min || i.max)) {
+    const note = `This question asks in ${i.asksIn}. Your floor and target are in US dollars, and ${BRAND.name} doesn't convert currencies, so it left this blank.`;
+    return { amount: null, note, question: `${note} What do you want to ask for, in ${i.asksIn}?` };
+  }
   // The same reading discovery uses for the floor, so "150" is $150,000 in both places (#761).
   const floor = parseMoney(i.floor);
   const target = parseMoney(i.target);
@@ -287,17 +386,38 @@ function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; 
   // The person decides, with their range shown in its own currency.
   if (i.currency && i.currency.toUpperCase() !== "USD") {
     const theirs = `${compLabel(lo, hi, i.currency.toUpperCase())}${i.basis === "total" ? " total cash including bonus" : ""}`;
-    const note = `Their range (${theirs}) is not in US dollars, so Lookout left this blank. It doesn't convert currencies or compare your floor with it.`;
+    const note = `Their range (${theirs}) is not in US dollars, so ${BRAND.name} left this blank. It doesn't convert currencies or compare your floor with it.`;
     return { amount: null, note, question: `${note} What do you want to ask for, in ${i.currency.toUpperCase()}?` };
   }
-  const range = `${usd(lo)} – ${usd(hi)}${i.basis === "total" ? " total cash including bonus" : ""}`;
-  if (floor && floor > hi) {
-    const note = `Your floor (${usd(floor)}) is above their posted max (${range}), so Lookout left this blank. This role may not meet your minimum.`;
+  // A starting pay with no top ("$150,000+") has no max to cap the ask at; a lone top ("up to $180,000") is the cap (#2026).
+  const startOnly = i.min != null && i.max == null;
+  const shown = startOnly ? `${usd(lo)}+` : i.min == null ? `up to ${usd(hi)}` : `${usd(lo)} – ${usd(hi)}`;
+  const range = `${shown}${i.basis === "total" ? " total cash including bonus" : ""}`;
+  if (floor && floor > hi && !startOnly) {
+    const note = `Your floor (${usd(floor)}) is above their posted max (${range}), so ${BRAND.name} left this blank. This role may not meet your minimum.`;
     return { amount: null, note, question: `${note} Decide whether to apply and what to ask.` };
   }
   if (i.basis === "total" && i.asksBase) {
-    const note = `Their range (${range}) is total cash, but this question asks for base. Base is lower than total cash and the posting doesn't give the split, so Lookout left this blank instead of answering with a total-cash number.`;
+    const note = `Their range (${range}) is total cash, but this question asks for base. Base is lower than total cash and the posting doesn't give the split, so ${BRAND.name} left this blank instead of answering with a total-cash number.`;
     return { amount: null, note, question: `${note} What base salary do you want to ask for?` };
+  }
+  const unsure = !i.basis && i.asksBase;
+  if (startOnly) {
+    // Their number is where the pay starts, not the ask: the person's target, else their floor, never below it.
+    const mine = target ?? floor;
+    const amount = Math.max(lo, mine ?? lo);
+    const lines = [
+      `How ${BRAND.name} picked ${usd(amount)} (their pay starts at ${range}, with no top posted)`,
+      mine && mine > lo
+        ? `• Your ${target ? "target" : "floor"} (${usd(mine)}). Their pay goes above ${usd(lo)}, so you ask for your number.`
+        : `• Their starting pay. ${mine ? `Your ${target ? "target" : "floor"} (${usd(mine)}) is below it, and` : "You gave no target, and"} asking less than they start at leaves money on the table.`,
+      unsure && `• The posting doesn't say whether this pay is base or total cash. Check before you send it as base.`,
+    ].filter(Boolean);
+    return {
+      amount: usd(amount),
+      note: lines.join("\n"),
+      ...(unsure ? { question: `The posting doesn't say whether its pay is base or total cash. Check before you send ${usd(amount)} as base.` } : {}),
+    };
   }
   // Rounding to $5k can step outside a narrow range ($101k-$102k rounds to $100k), so pull it back in (#507).
   const topQuarter = Math.min(hi, Math.max(lo, round5k(lo + 0.75 * (hi - lo))));
@@ -307,7 +427,7 @@ function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; 
   const amount = Math.min(hi, Math.max(inRange ?? topQuarter, floor ?? 0));
   // The strategy in three rules, each with the reason a recruiter would give (#139).
   const lines = [
-    `How Lookout picked ${usd(amount)} (their range: ${range})`,
+    `How ${BRAND.name} picked ${usd(amount)} (their range: ${range})`,
     `• Top quarter of their range (${usd(topQuarter)}). You start high, and they still have room to come down to a number you'd take.`,
     `• Your target, if it's inside their range${inRange ? ` (${usd(inRange)})` : ""}. It's your number, and they can afford it.`,
     `• Never below your floor${floor ? ` (${usd(floor)})` : ""} or above their max (${usd(hi)}). Your walk-away number isn't your ask, and asking over budget gets you screened out.`,

@@ -6,9 +6,10 @@ import { env } from "@/lib/env";
 import { getAccessConfig } from "@/lib/config";
 import { channelOf } from "@/lib/metrics";
 import { turnstileSiteKey } from "@/lib/turnstile";
+import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Sign in · Lookout" };
+export const metadata = { title: `Sign in · ${BRAND.name}` };
 
 /** /signin (#517): the sign-in screen at its own address. Sign-out lands here with ?out=1; ?ref= tags a channel test (#527). */
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ out?: string; ref?: string; utm_source?: string; view?: string }> }) {

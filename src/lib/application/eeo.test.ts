@@ -49,6 +49,21 @@ describe("classify", () => {
     expect(classify("Is your sex offender registration current?")).toBeNull();
   });
 
+  it("asks, never fills from gender, a question about sex at birth (#1681)", () => {
+    expect(classify("Sex assigned at birth")).toBeNull();
+    expect(classify("Sex at birth *")).toBeNull();
+    expect(classify("Birth sex")).toBeNull();
+    expect(classify("Biological sex")).toBeNull();
+    expect(classify("What sex were you assigned at birth?")).toBeNull();
+    expect(classify("Is your gender identity the same as the sex you were assigned at birth?")).toBeNull();
+    const profile = { answers: { gender: "Woman", transgender: "Yes" }, exact: {} };
+    expect(resolve(profile, "Sex assigned at birth", ["Female", "Male", "Intersex", "Prefer not to say"])).toBeNull();
+    expect(resolve(profile, "Gender", ["Female", "Male", "Prefer not to say"])).toBe("Female");
+    // The gender question itself still reads as gender.
+    expect(classify("Gender identity")).toBe("gender");
+    expect(classify("Sex *")).toBe("gender");
+  });
+
   it("leaves a pronouns question unclassified, so it never gets the gender answer (#1450)", () => {
     expect(classify("Gender pronouns")).toBeNull();
     expect(classify("What gender pronouns do you use?")).toBeNull();
@@ -77,6 +92,30 @@ describe("classify: questions that only sound like EEO (#1512)", () => {
     expect(classify("Are you currently serving on active duty in the U.S. Armed Forces?")).toBeNull();
     expect(classify("Are you currently a member of the military or a reservist?")).toBeNull();
     expect(classify("Sex offender registry: have you ever been convicted?")).toBeNull();
+    expect(classify("Are you currently enlisted?")).toBeNull();
+    expect(classify("Are you currently in the reserves?")).toBeNull();
+  });
+
+  it("leaves a question about someone else unclassified (#1746)", () => {
+    expect(classify("Is anyone in your family a veteran?")).toBeNull();
+    expect(classify("Is a member of your family a veteran?")).toBeNull();
+    expect(classify("Is your partner a veteran?")).toBeNull();
+    expect(classify("Is your parent or guardian a veteran?")).toBeNull();
+    expect(classify("Are you the parent of a veteran?")).toBeNull();
+    expect(classify("Are you a family member of someone with a disability?")).toBeNull();
+    expect(classify("Are you a caregiver for a person with a disability?")).toBeNull();
+    // The person's own status still reads.
+    expect(classify("Are you a person with a disability?")).toBe("disability");
+    expect(classify("Do you identify as an individual with a disability?")).toBe("disability");
+    expect(classify("Are you a protected veteran?")).toBe("veteran");
+    expect(classify("Do you have a disability? Your answer is not shared with anyone who decides on your application.")).toBe("disability");
+  });
+
+  it("reads 'currently' outside service as the question it is (#1683)", () => {
+    expect(classify("Do you currently have a disability?")).toBe("disability");
+    expect(classify("Do you have a disability (currently or in the past)?")).toBe("disability");
+    expect(classify("How do you currently identify your gender?")).toBe("gender");
+    expect(classify("Are you currently a protected veteran?")).toBe("veteran");
   });
 
   it("still reads the real questions", () => {
@@ -221,6 +260,27 @@ describe("a disability question that mentions veterans (#973)", () => {
   });
 });
 
+describe("guidance after the question does not change its category (#2050)", () => {
+  it("reads the first sentence's category over boilerplate that names veterans or disability", () => {
+    expect(classify("What is your gender? We do not discriminate on the basis of race, religion, veteran status or disability.")).toBe("gender");
+    expect(classify("Gender. Your answer will not affect your application; we never discriminate based on disability or veteran status.")).toBe("gender");
+    expect(classify("Gender (select one). The company is a military-friendly employer.")).toBe("gender");
+    expect(classify("Race/Ethnicity. Answers are voluntary and are not used in hiring decisions about veterans or people with disabilities.")).toBe("race");
+    expect(classify("Are you Hispanic or Latino? This is never shared with the hiring team, nor is your veteran status.")).toBe("hispanic");
+  });
+
+  it("ticks the person's ethnicity, not their veteran answer, on a Yes/No Hispanic question", () => {
+    const q = "Are you Hispanic or Latino? This is never shared with the hiring team, nor is your veteran status.";
+    expect(resolve({ answers: { hispanic: "No", veteran: "Veteran" }, exact: {} }, q, ["Yes", "No", "Decline to self-identify"])).toBe("No");
+    expect(resolve({ answers: { hispanic: "Yes", veteran: "Not a veteran" }, exact: {} }, q, ["Yes", "No", "Decline to self-identify"])).toBe("Yes");
+  });
+
+  it("still uses the rest of the prompt when the first sentence names no category", () => {
+    expect(classify("Please select one. Are you a protected veteran?")).toBe("veteran");
+    expect(classify("Voluntary self-identification. Disability status")).toBe("disability");
+  });
+});
+
 describe("a non-veteran never gets a veteran's answer (#961)", () => {
   it("skips \"I am a veteran, but not a protected veteran\" listed first", () => {
     const opts = ["I am a veteran, but not a protected veteran", "I am not a veteran", "I identify as one or more of the classifications of protected veteran", "I do not wish to self-identify"];
@@ -284,5 +344,115 @@ describe("options worded as a sentence (#1432)", () => {
   it("reads \"I am not Hispanic or Latino\" as No", () => {
     expect(matchOption("No", ["I am Hispanic or Latino", "I am not Hispanic or Latino"])).toBe("I am not Hispanic or Latino");
     expect(matchOption("Yes", ["I am Hispanic or Latino", "I am not Hispanic or Latino"])).toBe("I am Hispanic or Latino");
+  });
+});
+
+describe("options spelled 'Non-' read as 'not' (#1736)", () => {
+  const nonRace = ["Hispanic or Latino", "White (Non-Hispanic)", "Black or African American (Non-Hispanic)", "Asian (Non-Hispanic)", "Two or More Races (Non-Hispanic)", "Decline to self-identify"];
+  const p = (race: string, hispanic: string) => ({ answers: { race, hispanic }, exact: {} });
+  it("never gives a Hispanic person a (Non-Hispanic) race option", () => {
+    expect(resolve(p("White", "Yes"), "Race", nonRace)).toBeNull();
+    expect(resolve(p("Black or African American", "Yes"), "Race", nonRace)).toBeNull();
+    expect(resolve(p("White", "No"), "Race", nonRace)).toBe("White (Non-Hispanic)");
+  });
+  it("picks the Hispanic option, not the Non-Hispanic ones that also name it", () => {
+    const opts = ["Hispanic/Latino", "White (Non-Hispanic)", "Asian (Non Hispanic)", "Decline to self-identify"];
+    expect(matchOption("Hispanic or Latino", opts)).toBe("Hispanic/Latino");
+  });
+  it("answers No with 'Non-Hispanic or Latino'", () => {
+    const opts = ["Hispanic or Latino", "Non-Hispanic or Latino", "Decline to self-identify"];
+    expect(resolve(p("White", "No"), "Ethnicity", opts)).toBe("Non-Hispanic or Latino");
+    expect(resolve(p("White", "Yes"), "Ethnicity", opts)).toBe("Hispanic or Latino");
+  });
+  it("answers Not a veteran with 'Non-Veteran' or 'Nonveteran', and a veteran never gets it", () => {
+    for (const non of ["Non-Veteran", "Nonveteran", "Non Veteran"]) {
+      const opts = ["Protected Veteran", non, "Decline to answer"];
+      expect(matchOption("Not a veteran", opts)).toBe(non);
+      expect(matchOption("Veteran", opts)).toBe("Protected Veteran");
+    }
+  });
+});
+
+describe("a question about one kind of veteran (#1832)", () => {
+  const veteran = { answers: { veteran: "Veteran" }, exact: {} } as const;
+  const notVeteran = {
+    answers: { veteran: "Not a veteran" },
+    exact: {},
+  } as const;
+  const kinds = [
+    "Are you a disabled veteran?",
+    "Are you a special disabled veteran?",
+    "Are you a recently separated veteran?",
+    "Are you an active duty wartime or campaign badge veteran?",
+    "Are you an Armed Forces service medal veteran?",
+    "Do you identify as a recently-separated veteran?",
+  ];
+  it("asks a veteran instead of filling Yes", () => {
+    for (const q of kinds)
+      expect(resolve({ ...veteran }, q, ["Yes", "No"])).toBeNull();
+  });
+  it("still fills No for a non-veteran", () => {
+    for (const q of kinds)
+      expect(resolve({ ...notVeteran }, q, ["Yes", "No"])).toBe("No");
+  });
+  it("uses the answer the person gave for that question", () => {
+    const q = kinds[0];
+    expect(
+      resolve(
+        { answers: { veteran: "Veteran" }, exact: { [answerKey(q)]: "No" } },
+        q,
+        ["Yes", "No"],
+      ),
+    ).toBe("No");
+  });
+  it("leaves service in another country's forces unclassified", () => {
+    for (const q of [
+      "Did you serve in the military of a country other than the United States?",
+      "Have you served in a foreign military?",
+      "Have you served in the armed forces of another country?",
+      "Any non-U.S. military service?",
+    ]) {
+      expect(classify(q)).toBeNull();
+      expect(resolve({ ...notVeteran }, q, ["Yes", "No"])).toBeNull();
+    }
+  });
+  it("keeps the veteran status questions as they were", () => {
+    expect(
+      resolve({ ...veteran }, "Are you a protected veteran?", ["Yes", "No"]),
+    ).toBe("Yes");
+    expect(
+      resolve({ ...veteran }, "Disabled veteran status", ["Yes", "No"]),
+    ).toBe("Yes");
+    expect(
+      resolve({ ...veteran }, "Have you served in the U.S. military?", [
+        "Yes",
+        "No",
+      ]),
+    ).toBe("Yes");
+    expect(
+      resolve(
+        { ...veteran },
+        "Veteran Status. If you are a disabled veteran, recently separated veteran, active duty wartime or campaign badge veteran, or Armed Forces service medal veteran, select the first option.",
+        [
+          "I identify as one or more of the classifications of protected veteran",
+          "I am not a protected veteran",
+        ],
+      ),
+    ).toBe(
+      "I identify as one or more of the classifications of protected veteran",
+    );
+  });
+});
+
+describe("a remembered select-all answer (#2076)", () => {
+  const prompt = "Race (select all that apply)";
+  const options = ["Asian", "Black or African American", "White", "Decline to self-identify"];
+  it("goes in whole, not just the category answer", () => {
+    const profile = { answers: { race: "White" }, exact: { [answerKey(prompt)]: "Asian\nWhite" } };
+    expect(resolve(profile, prompt, options, true)).toBe("Asian\nWhite");
+  });
+  it("is not used when a line is not on this form's list", () => {
+    const profile = { answers: { race: "White" }, exact: { [answerKey(prompt)]: "Asian\nPacific Islander" } };
+    expect(resolve(profile, prompt, options, true)).toBe("White");
   });
 });

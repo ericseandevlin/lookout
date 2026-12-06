@@ -33,6 +33,12 @@ describe("cover letter strategies (#738)", () => {
     expect(fittingStory([story("education")], "We help students and teachers. Machine learning powers it.")?.id).toBe("s1");
   });
 
+  it("counts 'health care' and 'medical care' as the company's work, not a benefit (#1985)", () => {
+    expect(fittingStory([story("health")], "We are a health care company. Our app helps patients book visits.")?.id).toBe("s1");
+    expect(fittingStory([story("health")], "We deliver medical care at home to patients.")?.id).toBe("s1");
+    expect(fittingStory([story("health")], "Health care benefits and health care coverage. Dental care and vision care.")).toBeNull();
+  });
+
   it("counts healthcare and hospitals as health words (#942)", () => {
     expect(fittingStory([story("health")], "We build software for hospitals. Our healthcare platform runs in 40 states.")?.id).toBe("s1");
     expect(fittingStory([story("health")], "Healthcare benefits and healthcare insurance. Healthcare, dental and vision.")).toBeNull();
@@ -67,6 +73,24 @@ describe("tech words are not a story's theme (#1496)", () => {
     expect(fittingStory([story("family")], "We help families find childcare. Parents and families use our app every day.")?.id).toBe("s1");
     expect(fittingStory([story("finance")], "An investment platform for everyday investors. Investing made simple.")?.id).toBe("s1");
     expect(fittingStory([story("entertainment")], "A music streaming service. Music and games for millions.")?.id).toBe("s1");
+  });
+});
+
+describe("system health, customer care, parent company and game-changing are not a theme (#1998)", () => {
+  it("does not read them as the company's work", () => {
+    expect(fittingStory([story("health")], "You will own platform health and monitoring, and keep system health dashboards green.")).toBeNull();
+    expect(fittingStory([story("health")], "Improve code health and service health checks. Track account health and brand health.")).toBeNull();
+    expect(fittingStory([story("health")], "Partner with our Customer Care team. Customer care is the heart of what we do.")).toBeNull();
+    expect(fittingStory([story("health")], "Watch customer health scores. Run health-checks on every deploy.")).toBeNull();
+    expect(fittingStory([story("family")], "Acme is a subsidiary of our parent company Globex. The parent company is public.")).toBeNull();
+    expect(fittingStory([story("family")], "Pass props from the parent component. Each parent node holds its children.")).toBeNull();
+    expect(fittingStory([story("entertainment")], "A game-changing fintech with a clear game plan. Bring your A game.")).toBeNull();
+  });
+
+  it("still fits a company that works in the theme", () => {
+    expect(fittingStory([story("health")], "We work in public health. Our mental health app helps patients.")?.id).toBe("s1");
+    expect(fittingStory([story("family")], "An app for parents. Parents plan their children's week with it.")?.id).toBe("s1");
+    expect(fittingStory([story("entertainment")], "We make a game for kids. Our games reach millions.")?.id).toBe("s1");
   });
 });
 

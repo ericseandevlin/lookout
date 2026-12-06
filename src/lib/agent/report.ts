@@ -1,5 +1,6 @@
 import type { RunReport, RunTally, RunTip } from "@/lib/db/schema";
 import { kindOf } from "@/lib/kinds";
+import { BRAND } from "@/lib/brand";
 
 export const emptyTally = (): RunTally => ({ postings: 0, notPostings: 0, known: 0, dealbreaker: 0, belowFloor: 0, offLocation: 0, added: 0 });
 
@@ -22,18 +23,18 @@ export function buildTips(
   const tips: RunTip[] = [];
 
   if (r.picked > 0 && r.read === 0) {
-    tips.push({ text: `Lookout couldn't open any of the ${job ? "job pages" : "pages"} it found, so nothing could be scored. That's on our end, not your profile, and it's been logged.` });
+    tips.push({ text: `${BRAND.name} couldn't open any of the ${job ? "job pages" : "pages"} it found, so nothing could be scored. That's on our end, not your profile, and it's been logged.` });
     return tips;
   }
   // Read but never scored (#1456): on our end too, and they're read again next search.
   if (t.unscored) {
-    tips.push({ text: `Lookout couldn't score ${plural(t.unscored, job ? "posting" : "page")} it read. That's on our end, not your profile. It'll read ${t.unscored === 1 ? "it" : "them"} again next search.` });
+    tips.push({ text: `${BRAND.name} couldn't score ${plural(t.unscored, job ? "posting" : "page")} it read. That's on our end, not your profile. It'll read ${t.unscored === 1 ? "it" : "them"} again next search.` });
   }
   if (r.results === 0) {
     tips.push(
       job
-        ? { text: "The searches came back empty. Name two or three job titles in your first answer so Lookout has more to search for.", href: "/profile#q-q1", label: "Edit your next role" }
-        : { text: "SAM.gov had no open notices for your codes. Check your NAICS codes or add a close one so Lookout has more to search.", href: "/profile#q-naics", label: "Edit NAICS codes" },
+        ? { text: `The searches came back empty. Name two or three job titles in your first answer so ${BRAND.name} has more to search for.`, href: "/profile#q-q1", label: "Edit your next role" }
+        : { text: `SAM.gov had no open notices for your codes. Check your NAICS codes or add a close one so ${BRAND.name} has more to search.`, href: "/profile#q-naics", label: "Edit NAICS codes" },
     );
   }
   if (job && t.dealbreaker > 0 && a("q5")) {
@@ -42,8 +43,8 @@ export function buildTips(
   if (t.belowFloor > 0) {
     tips.push(
       job
-        ? { text: `${plural(t.belowFloor, "role")} ${t.belowFloor === 1 ? "pays" : "pay"} under your ${p.floor || "salary"} floor and ${t.belowFloor === 1 ? "was" : "were"} left off. Lower the floor if you'd take them.`, href: "/profile#q-comp", label: "Edit pay" }
-        : { text: `${plural(t.belowFloor, kind.noun.one, kind.noun.many)} came in under your ${p.floor || "contract value"} floor and ${t.belowFloor === 1 ? "was" : "were"} left off. Lower the floor if you'd bid on them.`, href: "/profile#q-comp", label: "Edit contract value" },
+        ? { text: `${plural(t.belowFloor, "role")} ${t.belowFloor === 1 ? "pays" : "pay"} under your ${p.floor || "salary"} floor and ${t.belowFloor === 1 ? "was" : "were"} left off. Lower the floor if you'd take ${t.belowFloor === 1 ? "it" : "them"}.`, href: "/profile#q-comp", label: "Edit pay" }
+        : { text: `${plural(t.belowFloor, kind.noun.one, kind.noun.many)} came in under your ${p.floor || "contract value"} floor and ${t.belowFloor === 1 ? "was" : "were"} left off. Lower the floor if you'd bid on ${t.belowFloor === 1 ? "it" : "them"}.`, href: "/profile#q-comp", label: "Edit contract value" },
     );
   }
   if (t.offLocation >= 2) {
@@ -56,12 +57,12 @@ export function buildTips(
   if (a("q1").length < 60) {
     tips.push(
       job
-        ? { text: "Your first answer is short, and Lookout writes its searches from it. Add title variants and the kind of company you want.", href: "/profile#q-q1", label: "Edit your next role" }
-        : { text: "Your first answer is short, and Lookout scores each notice against it. Add the services you offer and the agencies you want to work with.", href: "/profile#q-q1", label: "Edit your work" },
+        ? { text: `Your first answer is short, and ${BRAND.name} writes its searches from it. Add title variants and the kind of company you want.`, href: "/profile#q-q1", label: "Edit your next role" }
+        : { text: `Your first answer is short, and ${BRAND.name} scores each notice against it. Add the services you offer and the agencies you want to work with.`, href: "/profile#q-q1", label: "Edit your work" },
     );
   }
   if (job && !p.hasResume) {
-    tips.push({ text: "Add your resume. Lookout uses it to judge fit and to write better searches.", href: "/profile/materials", label: "Add resume" });
+    tips.push({ text: `Add your resume. ${BRAND.name} uses it to judge fit and to write better searches.`, href: "/profile/materials", label: "Add resume" });
   }
   // known also counts results skipped unread because they're on the board (#1125), so "most" is out of
   // everything the run matched, not just the pages it read (#1261).

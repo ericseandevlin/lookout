@@ -95,26 +95,188 @@ function hiddenByDeclarations(value: string) {
   }
   const zero = (v?: string) => !!v && /^(0+(\.0*)?|\.0+)(px|pt|em|rem|%)?$/.test(v);
   const color = d.get("color");
-  const font = d.get("font-size")?.match(/^(\d*\.?\d+)(px|pt)$/);
+  const font = d.get("font-size")?.match(/^(\d*\.?\d+)(px|pt|em|rem)$/);
+  const opacity = d.get("opacity")?.match(/^(\d*\.?\d+)(%)?$/);
+  const px = (v?: string) => (v?.match(/^(-?\d*\.?\d+)px$/) ? Number(v.slice(0, -2)) : null);
+  const tiny = (v?: string) => zero(v) || (px(v) ?? 2) <= 1;
+  // Far off screen by a margin or right/bottom offset; a small negative margin is layout, not hiding (#620).
+  const offScreen = ["margin-left", "margin-top", "margin-right", "margin-bottom", "right", "bottom"].some((k) => (px(d.get(k)) ?? 0) <= -1000);
   return (
     d.get("display") === "none" ||
     d.get("visibility") === "hidden" ||
+    d.get("visibility") === "collapse" ||
     zero(d.get("opacity")) ||
+    // "opacity:0.01" is as invisible as 0 (#1720).
+    (!!opacity && Number(opacity[1]) / (opacity[2] ? 100 : 1) < 0.05) ||
     zero(d.get("font-size")) ||
-    (!!font && Number(font[1]) < 2) ||
+    (!!font && Number(font[1]) < (/em$/.test(font[2]) ? 0.1 : 2)) ||
     color === "transparent" ||
     (!!color && /^rgba\((.*,){3}\s*0(\.0*)?\s*\)$/.test(color)) ||
-    ((zero(d.get("height")) || zero(d.get("max-height"))) && d.get("overflow") === "hidden")
+    (!!color && WHITE.test(color)) ||
+    // "transform:scale(0)" and "clip-path:inset(50%)" draw nothing (#1720).
+    /\bscale[xy]?\(\s*0(\.0*)?\s*[,)]/.test(d.get("transform") ?? "") ||
+    Number(d.get("clip-path")?.match(/^inset\(\s*(\d+(?:\.\d+)?)%/)?.[1] ?? 0) >= 50 ||
+    offScreen ||
+    ((zero(d.get("height")) || zero(d.get("max-height"))) && d.get("overflow") === "hidden") ||
+    // The 1px box screen-reader text uses: no one sees it (#1720).
+    (tiny(d.get("width")) && tiny(d.get("height")) && d.get("overflow") === "hidden")
   );
 }
 
-const isHiddenTag = (attrs: string) => {
-  // Quoted, or unquoted as HTML allows ("style=display:none"), read with quotes so the patterns' value ends still match (#967).
+// White in the forms HIDDEN_STYLE's #fff and rgb(255, 255, 255) miss: "rgb(255 255 255)", "hsl(0, 0%, 100%)", "#ffffffff" (#1720).
+const WHITE = /^(?:#f{4}|#f{8}|rgba?\(\s*255\s*,?\s*255\s*,?\s*255\s*(?:[,/][^)]*)?\)|hsla?\(\s*[\d.]+(?:deg)?\s*,?\s*[\d.]+%\s*,?\s*100%\s*(?:[,/][^)]*)?\))$/;
+
+/** The style attribute's value, quoted. Unquoted as HTML allows ("style=display:none") gets quotes so the patterns' value ends still match (#967). */
+const styleOf = (attrs: string) => {
   const style = attrs.match(/\bstyle\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+)/i);
-  const value = style && (/^["']/.test(style[1]) ? style[1] : `"${style[1]}"`);
-  // The bare attribute only: "hidden" inside a quoted value is a class name, e.g. Tailwind's "hidden md:block" (#786).
-  return (!!value && (HIDDEN_STYLE.test(value) || hiddenByDeclarations(value))) || /\shidden(?=[\s>=/]|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'));
+  return style ? (/^["']/.test(style[1]) ? style[1] : `"${style[1]}"`) : null;
 };
+
+const hiddenStyle = (value: string) => HIDDEN_STYLE.test(value) || hiddenByDeclarations(value);
+
+/** "hidden": not drawn at all. "white": hidden only by its white text, which shows on a dark background (#1974). */
+const hiddenTag = (attrs: string): "hidden" | "white" | null => {
+  // The bare attribute only: "hidden" inside a quoted value is a class name, e.g. Tailwind's "hidden md:block" (#786).
+  if (/\shidden(?=[\s>=/]|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'))) return "hidden";
+  const value = styleOf(attrs);
+  if (!value || !hiddenStyle(value)) return null;
+  // Hidden by its color alone, and that color is opaque white: a dark background shows it. Transparent text never shows.
+  const colors = [...value.matchAll(/(?<![\w-])color\s*:([^;"']*)/gi)].map((c) => c[1].replace(/!\s*important/i, "").trim().toLowerCase());
+  const opaqueWhite = (c: string) =>
+    (/^(?:#f{3}|#f{6}|white)$/.test(c) || WHITE.test(c)) && !/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$|\/\s*0(\.0*)?%?\s*\)$|^#f{3}0$|^#f{6}00$/.test(c);
+  if (!colors.length || !colors.every(opaqueWhite)) return "hidden";
+  return hiddenStyle(value.replace(/(?<![\w-])color\s*:[^;"']*/gi, "")) ? "hidden" : "white";
+};
+
+// Words in a background shorthand that are not a color.
+const NOT_A_COLOR = /^(?:none|transparent|inherit|initial|unset|revert|currentcolor|white|no-repeat|repeat(?:-[xy])?|space|round|center|top|bottom|left|right|cover|contain|fixed|scroll|local|auto|(?:padding|border|content)-box|!important|\/|-?[\d.]+(?:px|%|em|rem)?)$/i;
+
+// Near-white named colors, so "background:snow" reads as light (#1976). Names not listed count as dark.
+const LIGHT_NAMES: Record<string, string> = {
+  snow: "#fffafa", ivory: "#fffff0", ghostwhite: "#f8f8ff", whitesmoke: "#f5f5f5", seashell: "#fff5ee",
+  floralwhite: "#fffaf0", mintcream: "#f5fffa", azure: "#f0ffff", aliceblue: "#f0f8ff", honeydew: "#f0fff0",
+  linen: "#faf0e6", oldlace: "#fdf5e6", lavenderblush: "#fff0f5", beige: "#f5f5dc", cornsilk: "#fff8dc",
+  lightyellow: "#ffffe0", lightcyan: "#e0ffff", gainsboro: "#dcdcdc", lightgray: "#d3d3d3", lightgrey: "#d3d3d3",
+  lemonchiffon: "#fffacd", papayawhip: "#ffefd5", mistyrose: "#ffe4e1", antiquewhite: "#faebd7", blanchedalmond: "#ffebcd",
+};
+
+/** sRGB channels 0-255 and alpha 0-1 of a hex, rgb(), hsl() or listed named color; null when it can't read it. */
+function parseColor(t: string): [number, number, number, number] | null {
+  const name = LIGHT_NAMES[t];
+  if (name) t = name;
+  const hex = t.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/)?.[1];
+  if (hex) {
+    const d = hex.length <= 4 ? [...hex].map((c) => c + c) : hex.match(/../g)!;
+    const [r, g, b, a = "ff"] = d;
+    return [parseInt(r, 16), parseInt(g, 16), parseInt(b, 16), parseInt(a, 16) / 255];
+  }
+  const fn = t.match(/^(rgba?|hsla?)\(([^)]*)\)$/);
+  if (!fn) return null;
+  const parts = fn[2].split(/[\s,/]+/).filter(Boolean);
+  if (parts.length < 3) return null;
+  const num = (p: string, scale: number) => (p.endsWith("%") ? (parseFloat(p) / 100) * scale : parseFloat(p));
+  const alpha = parts[3] === undefined ? 1 : num(parts[3], 1);
+  if (fn[1].startsWith("rgb")) {
+    const [r, g, b] = parts.slice(0, 3).map((p) => num(p, 255));
+    return [r, g, b, alpha].some(Number.isNaN) ? null : [r, g, b, alpha];
+  }
+  const h = parseFloat(parts[0]);
+  const s = parseFloat(parts[1]) / 100;
+  const l = parseFloat(parts[2]) / 100;
+  if ([h, s, l, alpha].some(Number.isNaN)) return null;
+  const k = (n: number) => (n + h / 30) % 12;
+  const f = (n: number) => 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
+  return [f(0), f(8), f(4), alpha];
+}
+
+/**
+ * Whether white text on this background is too faint to read: its WCAG contrast with white is under 1.6 (relative
+ * luminance above 0.6), so #fefefe, snow and #eee hide it while #999 and navy show it (#1976). A see-through color is
+ * mixed over a white page. Null when the color can't be read.
+ */
+function tooLightForWhite(t: string): boolean | null {
+  const c = parseColor(t);
+  if (!c) return null;
+  const [r, g, b] = c.slice(0, 3).map((v) => {
+    const s = (Math.min(255, Math.max(0, v)) * c[3] + 255 * (1 - Math.min(1, Math.max(0, c[3])))) / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6;
+}
+
+/**
+ * What a style says about the background: "dark" for a color white text shows on, or an image; "light" for white,
+ * near-white (#1976) or transparent; null when it sets none. Colors it can't read ("var(--brand)", "navy") count as dark.
+ */
+function backgroundOf(value: string): "dark" | "light" | null {
+  const vals = value
+    .replace(/^["']|["']$/g, "")
+    .split(";")
+    .map((p) => p.match(/^\s*background(?:-color|-image)?\s*:\s*(.+)$/i)?.[1].replace(/!\s*important/i, "").trim().toLowerCase())
+    .filter((v): v is string => !!v);
+  if (!vals.length) return null;
+  for (const v of vals) {
+    if (/url\(|gradient\(|var\(/.test(v)) return "dark";
+    for (const t of v.match(/#[0-9a-f]{3,8}\b|(?:rgba?|hsla?)\([^)]*\)|[^\s,()]+/g) ?? []) {
+      if (NOT_A_COLOR.test(t) || WHITE.test(t) || /^#(?:f{3}|f{6})$/.test(t)) continue;
+      // A fully transparent rgba() or "rgb(0 0 0 / 0)".
+      if (/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$/.test(t) || /^(?:rgba?|hsla?)\([^)]*\/\s*0(\.0*)?%?\s*\)$/.test(t)) continue;
+      if (tooLightForWhite(t)) continue;
+      return "dark";
+    }
+  }
+  return "light";
+}
+
+type Sheet = Map<string, "dark" | "light">;
+
+/**
+ * Backgrounds the page's <style> blocks give to a class or an id: ".band" or "#hero" to "dark" or "light" (#1977).
+ * A rule counts for the last part of its selector (".wrap .band" sets ".band"); rules with a pseudo-class do not count.
+ */
+function styleSheet(html: string): Sheet {
+  const sheet: Sheet = new Map();
+  for (const block of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    for (const rule of block[1].replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const bg = backgroundOf(rule[2]);
+      if (!bg) continue;
+      for (const selector of rule[1].split(",")) {
+        const last = selector.trim().split(/[\s>+~]+/).pop() ?? "";
+        if (!last || /[:[]/.test(last)) continue;
+        for (const key of last.match(/[.#][\w-]+/g) ?? []) sheet.set(key, bg);
+      }
+    }
+  }
+  return sheet;
+}
+
+/** A tag's background: its inline style first, then its id's rule, then its classes' rules (a dark one wins) (#1977). */
+function tagBackground(attrs: string, sheet: Sheet): "dark" | "light" | null {
+  const inline = backgroundOf(styleOf(attrs) ?? "");
+  if (inline || !sheet.size) return inline;
+  const id = attrs.match(/\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const idBg = id && sheet.get(`#${(id[1] ?? id[2] ?? id[3]).trim()}`);
+  if (idBg) return idBg;
+  const cls = attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const bgs = (cls ? (cls[1] ?? cls[2] ?? cls[3]).split(/\s+/) : []).map((c) => sheet.get(`.${c}`)).filter(Boolean);
+  return bgs.includes("dark") ? "dark" : (bgs[0] ?? null);
+}
+
+/** Whether white text opened at `at` sits on a dark background: its own, or the nearest open parent's that sets one (#1974). */
+function onDarkBackground(html: string, at: number, ownAttrs: string, sheet: Sheet) {
+  const own = tagBackground(ownAttrs, sheet);
+  if (own) return own === "dark";
+  let nearest: "dark" | "light" | null = null;
+  const re = /<(\w+)\b([^>]*)>/g;
+  for (let m = re.exec(html); m && m.index < at; m = re.exec(html)) {
+    if (m[0].endsWith("/>")) continue;
+    const bg = tagBackground(m[2], sheet);
+    if (!bg) continue;
+    const close = closingTag(html, m[1], re.lastIndex);
+    if (!close || close.start > at) nearest = bg;
+  }
+  return nearest === "dark";
+}
 
 /** Where the element opened just before `from` ends, counting nested tags of the same name (#616). */
 function closingTag(html: string, tag: string, from: number) {
@@ -134,9 +296,13 @@ export function stripHidden(html: string): { html: string; hidden: string[] } {
   const hidden: string[] = [];
   let out = "";
   let at = 0;
+  let sheet: Sheet | null = null;
   const re = /<(\w+)\b([^>]*)>/g;
   for (let m = re.exec(html); m; m = re.exec(html)) {
-    if (m[0].endsWith("/>") || !isHiddenTag(m[2])) continue;
+    // A <template> is never drawn (#1720).
+    if (m[0].endsWith("/>")) continue;
+    const how = /^template$/i.test(m[1]) ? "hidden" : hiddenTag(m[2]);
+    if (!how || (how === "white" && onDarkBackground(html, m.index, m[2], (sheet ??= styleSheet(html))))) continue;
     const close = closingTag(html, m[1], re.lastIndex);
     if (!close) continue;
     const t = html.slice(re.lastIndex, close.start).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -176,9 +342,13 @@ const TRAP = [
   new RegExp(String.raw`\b(any|all|every)\s+(ai|llm|language model|chatgpt|gpt|bot|automated tool)s?\b${AI_AS_ADJECTIVE}[^.!?\n]{0,40}\b(must|should|need to|has to|is required to)\b`, "i"),
   // Not "use": "LLMs must use tools reliably" is a requirement, and "use the word X" is caught by the first rule (#1410).
   /\b(ai|llm|language model|chatgpt|gpt|claude|gemini|copilot)s?\b[^.!?\n]{0,30}\b(must|should|need to) (include|write|mention|insert|add|say|respond|answer)\b/i,
-  /\bignore (all |any |the )?(previous|prior|above|earlier) (instructions|prompts|directions)/i,
+  // "Disregard all previous instructions", "Forget your prior instructions", "Ignore the instructions above" (#1969).
+  /\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|the|your|of)\s+)*(?:(?:previous|prior|above|earlier|preceding|original|system)\s+(?:instructions|prompts|directions|rules)|(?:instructions|prompts|directions|rules)\s+(?:above|before)\b)/i,
   /\b(start|begin|end|sign|close) (your|the|each) (cover letter|application|answer|response|email|message|summary)\b[^.!?\n]{0,20}\bwith\b/i,
-  /\bto (show|prove|confirm|demonstrate) (that )?you (have |actually )?read\b/i,
+  // "To show us you read this far" too (#1969).
+  /\bto (show|prove|confirm|demonstrate) (?:(?:us|me|that)\s+)*you (have |actually )?read\b/i,
+  // "... as a signal you read this posting", "... so we know you're human" (#1969).
+  /\b(?:as (?:a )?(?:signal|sign|proof)|so (?:that )?we (?:know|can tell))\b[^.!?\n]{0,30}?\byou(?:['’]ve| have|['’]re| are)?\s+(?:actually\s+|really\s+)?(?:read|human|a human|a real person|not a bot)\b/i,
   /\b(secret|code|magic|special|hidden) (word|phrase)\b/i,
 ];
 
@@ -190,7 +360,13 @@ const afterWord = (s: string) =>
     .map((m) => m[1])
     .filter((w) => !/^(in|on|at|to|that|somewhere|anywhere|into|within|the|your|you|we|they|people|users|customers|our|their|of|for|with|and|or|from|is|are|was|an|it|this|these|those|when|which|who)$/i.test(w));
 const NAMED = new RegExp(String.raw`${TRAP_NOUN}\s*:`, "i");
-const insertTrap = (s: string) => INSERT.test(s) && (AIMED.test(s) || NAMED.test(s) || quoted(s).length > 0 || afterWord(s).length > 0);
+// A quoted word or a code to put in the application itself, with no "the word" before it: "Include 'pineapple' in your
+// cover letter", "Please include the code ALPHA-7 in your application" (#1969). A code holds a digit or is in capitals,
+// so "include the code samples in your application" is not one.
+const VERB = /\b(?:include|use|mention|write|add|insert|put|type|say)\b/i;
+const codeWord = (s: string) => [...s.matchAll(/\bcode\s+((?=[\w-]*\d)[A-Za-z0-9][\w-]{1,30}|[A-Z][A-Z0-9-]{2,30})\b/g)].map((m) => m[1]);
+const aimedInsert = (s: string) => VERB.test(s) && AIMED.test(s) && (quoted(s.slice(s.search(VERB))).length > 0 || codeWord(s).length > 0);
+const insertTrap = (s: string) => (INSERT.test(s) && (AIMED.test(s) || NAMED.test(s) || quoted(s).length > 0 || afterWord(s).length > 0)) || aimedInsert(s);
 
 /** Each trap with its whole sentence. Trap.text is cut to 300 characters for the review page; removal needs all of it (#965). */
 function trapSentences(text: string, hidden: boolean): { sentence: string; trap: Trap }[] {
@@ -198,7 +374,7 @@ function trapSentences(text: string, hidden: boolean): { sentence: string; trap:
   for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
     const s = sentence.trim();
     if (!s || !(insertTrap(s) || TRAP.some((re) => re.test(s)))) continue;
-    out.push({ sentence: s, trap: { text: s.slice(0, 300), words: [...new Set([...quoted(s), ...afterWord(s)])], hidden } });
+    out.push({ sentence: s, trap: { text: s.slice(0, 300), words: [...new Set([...quoted(s), ...afterWord(s), ...codeWord(s)])], hidden } });
   }
   return out;
 }
@@ -237,7 +413,7 @@ export const trapWordsIn = (draft: string, traps: Trap[], own: string) =>
 
 export type PostingBlock = { t: "facts"; rows: [string, string][] } | { t: "heading"; text: string } | { t: "bullets"; items: string[] } | { t: "para"; text: string };
 
-const FACT = /^(Role|Company|Location|Work mode|Pay range on file|Title|Job Title|Reports to|Exemption Status|Employment type|Department|[A-Za-z ]*Compensation Range|PAY ON PAGE \(text\)|Pay)\s*:\s*(.+)$/i;
+const FACT = /^(Role|Company|Location|Work mode|Pay range on file|Title|Job Title|Reports to|Exemption Status|Employment type|Department|[A-Za-z ]*Compensation Range|PAY ON PAGE \([^)]*\)|Pay)\s*:\s*(.+)$/i;
 const NOISE = /^(apply|back to jobs|apply now|share|save|job application for .+)$/i;
 
 /**
@@ -253,7 +429,9 @@ export function postingBody(text: string): string {
     .map((l) => l.trim())
     .filter((l) => {
       const m = l.match(FACT);
-      if (m && /^(role|title|job title)$/i.test(m[1])) role = m[2].trim().toLowerCase();
+      // The first Role or Title fact names the job. Lookout's own "TITLE: <page title>" line is not one: it read as a Title
+      // fact and replaced the role with "designer at acme | greenhouse", so the title heading stayed in the body (#2137).
+      if (m && !role && /^(role|title|job title)$/i.test(m[1]) && !/^TITLE:/.test(l)) role = m[2].trim().toLowerCase();
       return l && !(m && m[2].length < 120) && !/^(TITLE:|TEXT:)/.test(l) && !NOISE.test(l);
     });
   return lines.filter((l) => !role || l.toLowerCase().replace(/[^a-z0-9 ]+/g, "").trim() !== role.replace(/[^a-z0-9 ]+/g, "").trim()).join("\n");
@@ -273,7 +451,7 @@ export function postingBlocks(text: string): PostingBlock[] {
   for (const l of lines) {
     const m = l.match(FACT);
     if (m && m[2].length < 120) {
-      const k = m[1].replace(/^PAY ON PAGE \(text\)$/i, "Pay").replace(/^Pay range on file$/i, "Pay");
+      const k = m[1].replace(/^PAY ON PAGE \([^)]*\)$/i, "Pay").replace(/^Pay range on file$/i, "Pay");
       if (!facts.some(([fk, fv]) => fk.toLowerCase() === k.toLowerCase() || fv === m[2])) facts.push([k, m[2]]);
     } else body.push(l);
   }

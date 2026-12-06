@@ -20,7 +20,7 @@ const launch = vi.fn(async () => {
 });
 vi.mock("playwright-core", () => ({ chromium: { launch } }));
 
-const { preparePacket, shotDir, startFill } = await import("./submit");
+const { beforeSubmit, newConfirmation, preparePacket, shotDir, startFill } = await import("./submit");
 
 let dataDir: string;
 let userId: string;
@@ -203,5 +203,67 @@ describe("startFill", () => {
     expect(a.status).toBe("approved");
     expect(a.report.fill).toMatchObject({ mode: "test", stopped: "Chromium isn't installed here" });
     expect(a.report.applyUrl).toBe("https://jobs.example.com/apply");
+  });
+});
+
+describe("confirmation after Submit (#784, #2003)", () => {
+  // A stand-in page: evaluate runs in this process against `window`, and a new page is a new `window`.
+  const g = globalThis as unknown as { window?: Record<string, unknown> };
+  let lines: string[] = [];
+  const page = {
+    evaluate: async (fn: (arg: string) => unknown, arg: string) => fn(arg),
+    getByText: (re: RegExp) => {
+      const hits = () => lines.filter((l) => re.test(l));
+      return { count: async () => hits().length, nth: (i: number) => ({ innerText: async () => hits()[i] }) };
+    },
+    waitForTimeout: async () => {},
+  } as unknown as Parameters<typeof beforeSubmit>[0];
+  const fresh = (text: string[]) => {
+    g.window = {};
+    lines = text;
+  };
+  afterAll(() => delete g.window);
+
+  it("on the same page, a line the posting already had is not the confirmation", async () => {
+    fresh(["Thanks for applying to Acme!", "Name", "Email"]);
+    const seen = await beforeSubmit(page);
+    expect(seen).toEqual(["thanks for applying"]);
+    expect(await newConfirmation(page, seen, undefined, 0)).toBeNull();
+    lines.push("Your application has been received.");
+    expect(await (await newConfirmation(page, seen, undefined, 0))?.innerText()).toBe("Your application has been received.");
+  });
+
+  it("on the same page, a thank-you that replaces the posting's matching line is the confirmation (#2105)", async () => {
+    fresh(["Your application was submitted to the hiring team weekly.", "Name", "Email"]);
+    const seen = await beforeSubmit(page);
+    lines = ["Thank you for applying!"];
+    expect(await (await newConfirmation(page, seen, undefined, 0))?.innerText()).toBe("Thank you for applying!");
+  });
+
+  it("on the same page, the posting's line alone is not the confirmation, even when the page redraws it (#2105)", async () => {
+    fresh(["Thanks for applying to Acme!", "Name", "Email"]);
+    const seen = await beforeSubmit(page);
+    lines = ["Name", "Thanks  for applying to ACME! We read every one."];
+    expect(await newConfirmation(page, seen, undefined, 0)).toBeNull();
+  });
+
+  it("on a new page after Submit, its one thank-you line is the confirmation", async () => {
+    fresh(["Thanks for applying to Acme!", "Name", "Email"]);
+    const seen = await beforeSubmit(page);
+    fresh(["Thank you for applying!", "We'll be in touch."]);
+    expect(await (await newConfirmation(page, seen, undefined, 0))?.innerText()).toBe("Thank you for applying!");
+  });
+
+  it("a new page with no thank-you is not sent", async () => {
+    fresh(["Thanks for applying to Acme!"]);
+    const seen = await beforeSubmit(page);
+    fresh(["Something went wrong. Please try again."]);
+    expect(await newConfirmation(page, seen, undefined, 0)).toBeNull();
+  });
+
+  it("stops looking once the wait is over", async () => {
+    fresh(["Name"]);
+    const seen = await beforeSubmit(page);
+    expect(await newConfirmation(page, seen, { over: true })).toBeNull();
   });
 });

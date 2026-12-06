@@ -76,6 +76,17 @@ describe("completeJSON (OpenAI-compatible)", () => {
     expect(JSON.parse(f.mock.calls[1][1].body).reasoning).toBeUndefined();
   });
 
+  it("turns a little thinking on when the model refuses to run without it (#2012)", async () => {
+    const mandatory = new Response(JSON.stringify({ error: { message: "Reasoning is mandatory for this endpoint and cannot be disabled.", code: 400 } }), { status: 400 });
+    const f = vi.fn().mockResolvedValueOnce(mandatory).mockImplementation(async () => reply('{"ok":true}'));
+    vi.stubGlobal("fetch", f);
+    const out = await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: { ...cfg, baseUrl: "https://openrouter.ai/api/v1", jsonMode: "schema" } });
+    expect(out).toEqual({ ok: true });
+    const second = JSON.parse(f.mock.calls[1][1].body);
+    expect(second.reasoning).toEqual({ effort: "low" });
+    expect(second.response_format.type).toBe("json_schema");
+  });
+
   it("retries a cut-off reply with more room, and says so if it stays cut off (#188)", async () => {
     const cut = () => new Response(JSON.stringify({ choices: [{ finish_reason: "length", message: { content: '{"ok":tr' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
     const f = vi.fn().mockResolvedValueOnce(cut()).mockResolvedValueOnce(reply('{"ok":true}'));

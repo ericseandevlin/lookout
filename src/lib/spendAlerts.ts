@@ -7,6 +7,7 @@ import { emailShell, escapeHtml, sendMail } from "@/lib/email";
 import { recordError } from "@/lib/errorLog";
 import { isAdmin, normalizeEmail } from "@/lib/users";
 import { dayKey, keyAlertDue, monthKey, type KeyUsage } from "./spend";
+import { BRAND } from "@/lib/brand";
 
 /** Which alerts already went out: the month of the key alert and the day of the daily-cap alert (#990). */
 const KEY = "spend_alerts";
@@ -83,7 +84,7 @@ export async function checkKeyLimit(now = new Date()) {
   const month = monthKey(now);
   if (!keyAlertDue(u, (await sent()).keyMonth, month) || !(await claim("keyMonth", month))) return;
   const pct = Math.round((u.usd / u.limit) * 100);
-  await mailAdmins(`Lookout has used ${pct}% of its AI key limit`, [
+  await mailAdmins(`${BRAND.name} has used ${pct}% of its AI key limit`, [
     `The AI key has spent $${u.usd.toFixed(2)} of its $${u.limit.toFixed(2)} limit this month.`,
     `At the limit, every search and application stops until the key resets${u.reset === "monthly" ? " on the 1st" : ""}. Raise the limit on the key at openrouter.ai to keep them running.`,
   ]);
@@ -98,7 +99,7 @@ export async function alertDailyCap(spentUsd: number, now = new Date()) {
     const day = dayKey(now, env.timezone);
     if (!(await claim("capDay", day))) return;
     const cap = (await getAccessConfig()).dailyBudgetUsd;
-    await mailAdmins("Lookout's daily AI cap stopped searches", [
+    await mailAdmins(`${BRAND.name}'s daily AI cap stopped searches`, [
       `AI spend in the last 24 hours reached $${spentUsd.toFixed(2)}, at or over the $${cap.toFixed(2)} cap for everyone.`,
       "Scheduled searches and new AI work wait until spend from the last 24 hours drops below the cap. Raise it under Admin > Daily spend caps if that is too low.",
     ]);

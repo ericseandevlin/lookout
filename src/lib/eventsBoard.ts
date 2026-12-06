@@ -48,3 +48,9 @@ export function boardEvents(events: NetworkingEvent[], f: EventFilter, sort: Eve
 
 /** The direction a sort starts in: soonest, nearest, best fit first. */
 export const defaultDir = (s: EventSort): "asc" | "desc" => (s === "fit" ? "desc" : "asc");
+
+/** An event's day. The year shows when it is not this year, so December next year does not read as next month (#1662). */
+export function eventDay(isoDay: string, now = new Date()): string {
+  const d = new Date(`${isoDay}T12:00:00Z`);
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(d.getUTCFullYear() !== now.getUTCFullYear() ? { year: "numeric" } : {}), timeZone: "UTC" });
+}

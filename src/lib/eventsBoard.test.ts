@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardEvents, defaultDir, EMPTY_FILTER, eventTally } from "./eventsBoard";
+import { boardEvents, defaultDir, EMPTY_FILTER, eventTally, eventDay } from "./eventsBoard";
 import type { NetworkingEvent } from "./networking";
 
 const ev = (id: string, over: Partial<NetworkingEvent> = {}): NetworkingEvent => ({
@@ -39,5 +39,14 @@ describe("boardEvents (#265)", () => {
   it("tallies the chips and picks a sensible starting direction", () => {
     expect(eventTally(list)).toEqual({ all: 4, pinned: 1, archived: 1 });
     expect([defaultDir("date"), defaultDir("distance"), defaultDir("fit")]).toEqual(["asc", "asc", "desc"]);
+  });
+});
+
+describe("eventDay (#1662)", () => {
+  const now = new Date("2026-11-29T15:00:00Z");
+  it("shows the year only when it is not this year", () => {
+    expect(eventDay("2026-12-03", now)).toBe("Thu, Dec 3");
+    expect(eventDay("2027-01-28", now)).toBe("Thu, Jan 28, 2027");
+    expect(eventDay("2027-12-07", now)).toBe("Tue, Dec 7, 2027");
   });
 });

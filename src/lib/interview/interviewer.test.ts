@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, noDashes, plainQuestion, shortWhy, STORY_RULES } from "./interviewer";
-import { isBareNo, isBareYes, isQuestionBack } from "./rules";
+import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, nameFinds, namesTopic, noDashes, plainQuestion, shortWhy, STORY_RULES, trueFindCount } from "./interviewer";
+import { asksToStop, isBareNo, isBareYes, isQuestionBack } from "./rules";
 
 describe("shortWhy (#1449)", () => {
   it.each([
@@ -30,6 +30,12 @@ describe("shortWhy (#1449)", () => {
     expect(shortWhy("2 of your top 5 finds ask for it - topic: event sales")).toBe("2 of your top 5 finds ask for it");
   });
 
+  it("keeps a name with a dot in one piece (#1662)", () => {
+    expect(shortWhy("4 of your top 5 finds ask for a first-level reviewer, such as Customer.io and Hatch.")).toBe("4 of your top 5 finds ask for a first-level reviewer, such as Customer.io and Hatch.");
+    expect(shortWhy("Customer.io Americas and Customer.io both ask for a close owner. Node.js is named too.")).toBe("Customer.io Americas and Customer.io both ask for a close owner. Node.js is named too.");
+    expect(plainQuestion("Tell me about the close at Customer.io. What did you own?")).toBe("Tell me about the close at Customer.io. What did you own?");
+  });
+
   it("never returns an empty reason", () => {
     expect(shortWhy("Nothing in your resume shows it.")).toBe("Nothing in your resume shows it.");
     expect(shortWhy("")).toBe("");
@@ -37,6 +43,9 @@ describe("shortWhy (#1449)", () => {
 
   it("the prompt asks for the evidence only, with a bad and a good example", () => {
     expect(INTERVIEW_SYSTEM).toContain("Never say what the resume or profile lacks");
+    // A fact keeps where it happened, so a draft puts it under the right job (#1662).
+    expect(INTERVIEW_SYSTEM).toContain('"At Buckeye Fluid Systems, ran the pilot on one line"');
+    expect(INTERVIEW_SYSTEM).toContain("naming it is not confidential");
     expect(INTERVIEW_SYSTEM).toMatch(/Bad: ".*nothing in your resume clearly shows it\."/);
     expect(INTERVIEW_SYSTEM).toContain('Good: "4 of your top 5 finds ask for B2B SaaS or enterprise product experience."');
   });
@@ -77,7 +86,28 @@ describe("the question only (#1449)", () => {
 
   it("knows a question back from an answer", () => {
     for (const a of ["Why do you ask?", "what do you mean?", "How is that relevant?", "Sorry, which part?"]) expect(isQuestionBack(a)).toBe(true);
+    // A lead-in before the question (#1662).
+    for (const a of ["Quick question first: does CFS say if the role is hybrid?", "Hang on. Is this for the CFS role?", "Quick question first: do any of these finds say whether the regional role is in the Twin Cities?", "Wait, have you seen the posting?"]) expect(isQuestionBack(a), a).toBe(true);
+    expect(isQuestionBack("ok I think that is enough for today, can we stop here?")).toBe(false);
+    // A lead-in clause and a second question (walkthrough 11-29, #1662).
+    expect(isQuestionBack("Before I answer, why does that matter for an Accounting Manager role? Will this go on my resume?")).toBe(true);
+    expect(isQuestionBack("I managed 4 people, is that enough?")).toBe(false);
     for (const a of ["Yes, I ran F&B for 3 venues.", "I led it. Why? Because nobody else would.", "", "No"]) expect(isQuestionBack(a)).toBe(false);
+  });
+});
+
+describe("a question is never cut in the middle (#1662)", () => {
+  it("keeps a decimal number whole", () => {
+    const q = "How did you get central line infections down from 1.9 to 0.6?";
+    expect(plainQuestion(q)).toBe(q);
+    expect(plainQuestion(`Your top finds ask for quality monitoring. ${q}`)).toBe(q);
+    expect(shortWhy("Asked by 3 finds with a 2.5 year minimum.")).toBe("Asked by 3 finds with a 2.5 year minimum.");
+  });
+
+  it("keeps the statement a question leans on, and still cuts the evidence", () => {
+    const q = "You said you are working toward a certification. Which one, and how far along are you?";
+    expect(plainQuestion(q)).toBe(q);
+    expect(plainQuestion(`3 of your top finds ask for it. ${q}`)).toBe(q);
   });
 });
 
@@ -118,3 +148,74 @@ describe("the recruiter's stance (#1485)", () => {
   });
 });
 
+
+describe("asksToStop (#1662)", () => {
+  it("reads a request to end the interview", () => {
+    for (const a of ["ok I think that is enough for today, can we stop here?", "Can we stop?", "let's pause", "That's it for now", "I need to wrap up", "Let's call it a day", "pick this up later"]) expect(asksToStop(a), a).toBe(true);
+  });
+  it("leaves answers about work alone", () => {
+    for (const a of ["I stopped the bleeding on a $2M project.", "We had to end the contract early.", "Done for the quarter: closed the books in 5 days.", "", "x ".repeat(100) + "can we stop?"]) expect(asksToStop(a), a).toBe(false);
+  });
+});
+
+describe("nameFinds (#1662)", () => {
+  const finds = [{ title: "Assistant Controller", company: "CFS" }, { title: "Accounting Manager", company: "Natural Grocers" }];
+  it("names a find the model cited by its list number", () => {
+    expect(nameFinds("Top find 1 lists standard costing as preferred.", finds)).toBe("Assistant Controller at CFS lists standard costing as preferred.");
+    expect(nameFinds("Asked by find #2 and top find 1.", finds)).toBe("Asked by Accounting Manager at Natural Grocers and Assistant Controller at CFS.");
+  });
+  it("leaves other text and unknown numbers alone", () => {
+    expect(nameFinds("3 of your top finds ask for it.", finds)).toBe("3 of your top finds ask for it.");
+    expect(nameFinds("Top find 7 asks for it.", finds)).toBe("Top find 7 asks for it.");
+  });
+});
+
+describe("trueFindCount (#1662)", () => {
+  it("rewrites a count above the finds on the board", () => {
+    expect(trueFindCount("Regulatory compliance is a priority keyword, and 4 of your top finds ask for controls and audit work.", 2)).toBe(
+      "Regulatory compliance is a priority keyword, and your top finds ask for controls and audit work.",
+    );
+    expect(trueFindCount("4 of your top 5 finds ask for B2B SaaS.", 3)).toBe("Your top finds ask for B2B SaaS.");
+  });
+  it("keeps a true count", () => {
+    expect(trueFindCount("1 of your top 2 finds lists that.", 2)).toBe("1 of your top 2 finds lists that.");
+    expect(trueFindCount("3 of your top 5 finds ask for it.", 5)).toBe("3 of your top 5 finds ask for it.");
+  });
+  it("drops a count-based reason with one find or none", () => {
+    expect(trueFindCount("2 of your top finds ask for it.", 1)).toBe("");
+  });
+});
+
+describe("namesTopic", () => {
+  it("passes a question that names its topic, singular or plural", () => {
+    expect(namesTopic("Tell me about a design-tool plugin you built.", "design-tool plugins")).toBe(true);
+    expect(namesTopic("Where have you used AI to prototype?", "AI-assisted prototyping")).toBe(true);
+  });
+  it("fails a question that leans on 'it'", () => {
+    expect(namesTopic("What did it do, who used it, and what changed for them?", "design-tool plugins")).toBe(false);
+    expect(namesTopic("What did you build or change yourself, and what came of it?", "AI-assisted prototyping")).toBe(false);
+  });
+});
+
+describe("a question back gets an answer to what was asked (walkthrough 12-04, #1662)", () => {
+  it("the prompt says to answer their question, and gives the reason only when they ask why", () => {
+    expect(INTERVIEW_SYSTEM).toContain("Answer their actual question; give the reason you asked only when they ask why.");
+    expect(INTERVIEW_SYSTEM).toContain("It varies");
+  });
+  it("the why speaks to the person, not about them", () => {
+    expect(INTERVIEW_SYSTEM).toContain('never "the role they want"');
+  });
+  it("the turn prompt passes the reason as an answer to why only", () => {
+    const q = "Do districts usually want instructional coaches to keep teaching part time, or is it full time coaching?";
+    expect(isQuestionBack(q)).toBe(true);
+    const p = interviewPrompt({ profile: "", resume: "", finds: [], facts: [], past: [], followUpsLeft: 1, askedBack: true, askedWhy: "Coaching roles center on adult learning", thread: [{ question: "Tell me about a PD you ran.", answer: q }] });
+    expect(p).toContain("answer what they asked in one short sentence (if they ask why, the reason Lookout asked: Coaching roles center on adult learning)");
+  });
+});
+
+describe("why for a keyword question (#1662)", () => {
+  it("names the job, never our own word \"priority keyword\"", () => {
+    expect(INTERVIEW_SYSTEM).toContain(`why is "The job you're applying to asks for <keyword>."`);
+    expect(INTERVIEW_SYSTEM).toContain('Never write "priority keyword"');
+  });
+});

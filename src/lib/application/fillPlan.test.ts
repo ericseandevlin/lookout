@@ -1,11 +1,32 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, pickOne, pickOptions, planFill, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, pickOne, pickOptions, placeName, placeOf, planFill, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
 describe("planFill", () => {
+  it("numbers a repeated follow-up so it fills its own box, counting unapproved copies too (#2084)", () => {
+    const steps = planFill(
+      [
+        item({ id: "1", prompt: "Felony?", options: ["Yes", "No"], approvedVersionId: "v1" }),
+        item({ id: "2", prompt: "If yes, please explain", required: false, approvedVersionId: null }),
+        item({ id: "3", prompt: "Non-compete?", options: ["Yes", "No"], approvedVersionId: "v3" }),
+        item({ id: "4", prompt: "If yes, please explain", required: false, approvedVersionId: "v4" }),
+      ],
+      [
+        { id: "v1", content: "No" },
+        { id: "v3", content: "Yes" },
+        { id: "v4", content: "A 6-month non-compete." },
+      ],
+    );
+    expect(steps.map((s) => [s.prompt, s.nth])).toEqual([
+      ["Felony?", undefined],
+      ["Non-compete?", undefined],
+      ["If yes, please explain", 1],
+    ]);
+  });
+
   it("uploads resume and cover letter, picks choices, types the rest, skips unapproved and outreach", () => {
     const steps = planFill(
       [
@@ -46,6 +67,17 @@ describe("planFill", () => {
 });
 
 describe("pickOptions (#165)", () => {
+  it("keeps C, C# and C++ apart (#1939)", () => {
+    expect(pickOptions("C", ["C++", "Java", "Python"])).toEqual([]);
+    expect(pickOptions("C#", ["C", "Java"])).toEqual([]);
+    expect(pickOptions("C++\nPython", ["C", "Java", "Python"])).toEqual(["Python"]);
+    expect(pickOptions("C++", ["C", "C++", "C#"])).toEqual(["C++"]);
+    expect(pickOne("C#", ["C", "Go"])).toBe(-1);
+    expect(pickOne("C", ["C++", "C#"])).toBe(-1);
+    // Still a word break: "No" starts "No, thanks" and "Yes - I am".
+    expect(pickOne("No", ["Yes, I am", "No, thanks"])).toBe(1);
+  });
+
   const work = [
     "Yes, and I will not require employer support for employment visa status now or in the future for continued employment.",
     "Yes, but I will require employer support for employment visa status in the future for continued employment (if you are currently on H-1B, TN, E-3, or O-1 you will select this answer.)",
@@ -98,6 +130,11 @@ describe("checksBox (#669)", () => {
   it("ticks on authorize, attest and affirm (#911)", () => {
     for (const a of ["I authorize", "I authorise", "I attest", "I affirm", "Authorized", "I authorize Acme to conduct a background check", "I hereby attest that the above is true", "I affirm the information is accurate"]) expect(checksBox(a), a).toBe(true);
     for (const a of ["I do not authorize", "Authorization pending", "Affirmative action statement"]) expect(checksBox(a), a).toBe(false);
+  });
+
+  it("ticks for a read-and-understood list, a review, a declaration and a given consent (#1824)", () => {
+    for (const a of ["I have read, understood and agree", "I have read, understood, and agree to the terms", "I've read, understood and accept", "Read, understood and agreed", "I have reviewed and agree", "Reviewed and understood", "I declare", "I hereby declare that the above is true", "Declared", "I give my consent", "I give consent", "I hereby give my consent"]) expect(checksBox(a), a).toBe(true);
+    for (const a of ["I have read the privacy notice", "I have read, understood and do not agree", "I have reviewed the terms", "I give up", "Declaration pending"]) expect(checksBox(a), a).toBe(false);
   });
   it("leaves the box on no, empty or anything else", () => {
     for (const a of ["", "No", "false", "No, I do not agree", "I do not agree", "I don't consent", "Yesterday", "Agreement pending", "N/A", "Maybe", "I have read the terms", "I do not understand", "Disagreed", "Acceptance pending"]) expect(checksBox(a), a).toBe(false);
@@ -212,6 +249,49 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Your submission has been completed.",
       "Your application has been successfully completed.",
       "Applied successfully!",
+      // #1728
+      "You have successfully completed the application",
+      "You've successfully completed your application.",
+      "Your application is in!",
+      "Your application is in.",
+      "Thank-you for applying",
+      "Thankyou for applying",
+      "Thanks! Your resume has been submitted.",
+      "Your CV was submitted",
+      // #1802: a "could not" elsewhere on the page, or in an earlier sentence, does not undo the confirmation
+      "We could not be happier to hear from you. Your application has been received.",
+      "Thank you, your application has been received. If we cannot verify your details, we will email you.",
+      // #1777
+      "Success! You've applied.",
+      "You have applied to Acme.",
+      "You’ve applied for Product Designer!",
+      "You have now applied",
+      // #1858
+      "Thanks, Jane! Your application is on its way.",
+      "Your application is now on its way to the hiring team.",
+      "Application completed successfully",
+      "Your application was completed successfully.",
+      "Applied!",
+      "Product Designer\nApplied!\nWe will be in touch.",
+      // #1875
+      "Thank you so much for applying!",
+      "Thank you very much for your application.",
+      "Thank you so very much for applying to Acme.",
+      "Thanks again for applying to Acme.",
+      "Thanks so much for your submission",
+      // #1886
+      "Your application is submitted",
+      "Thanks! Your application is now submitted.",
+      "Your application is received.",
+      "Your submission is received",
+      "Your application is successfully submitted.",
+      // #1992
+      "Your application to Acme is complete.",
+      "Thanks! Your application for Product Designer has been completed.",
+      "Your application with Acme was completed successfully.",
+      "Done! You applied to Acme.",
+      "You applied for Product Designer",
+      "Thanks, Jane.\nYou applied to Acme!",
     ])
       expect(CONFIRMATION.test(t), t).toBe(true);
   });
@@ -266,6 +346,60 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Make sure your submission is complete.",
       "Submission complete: 2 of 5 steps",
       "You have not applied successfully.",
+      // #1728
+      "Make sure your application is in by Friday.",
+      "Make sure your application is in.",
+      "Your application is in progress.",
+      "Once you have successfully completed the application, we will review it.",
+      "Have you successfully completed your application?",
+      "You have not successfully completed the application.",
+      "Your resume was received",
+      "Resume uploaded",
+      "Your resume has not been submitted",
+      // #1777
+      "Have you applied to Acme before?",
+      "You have applied to this job before.",
+      "You've already applied for this role previously.",
+      "If you have applied, check your email.",
+      "Once you have applied, we will email you.",
+      "You have not applied yet.",
+      // #1802
+      "We could not confirm your application has been received.",
+      "We couldn't verify that your application was submitted. Please try again.",
+      "We were unable to confirm that your application was received",
+      "The site failed to confirm your submission was received.",
+      "We can't tell if your application was sent.",
+      // #1858
+      "Your application has been submitted unsuccessfully.",
+      "Application was sent unsuccessfully",
+      "Applied! 3 days ago",
+      "Jobs you applied! to",
+      "Is your application on its way? Check your email.",
+      // #1875
+      "Thank you so much for your interest. Please complete the form below.",
+      "Thanks again for considering Acme.",
+      "Once you apply, thank you so much for applying will show here.",
+      // #1886
+      "Your application is not submitted.",
+      "Your application is not yet submitted.",
+      "Once your application is submitted, we will review it.",
+      "Until your application is submitted, you can edit it.",
+      "Make sure your application is submitted by Friday.",
+      "Please check that your application is received.",
+      "Your application is submitted only after the last step.",
+      // #1992
+      "Make sure your application to Acme is complete.",
+      "Please check that your application for this role is complete.",
+      "Your application to Acme is incomplete.",
+      "Your application to Acme is not complete.",
+      "Once your application to Acme is complete, click Submit.",
+      "Your application to Acme is complete only after the last step.",
+      "Have you applied to Acme before?",
+      "When you applied to Acme, did you use a referral?",
+      "You applied to this job before.",
+      "You applied for this role previously.",
+      "Jobs you applied to",
+      "If you applied for this role, check your email.",
     ])
       expect(CONFIRMATION.test(t), t).toBe(false);
   });
@@ -302,5 +436,40 @@ describe("options with a required mark (#1061)", () => {
   it("matches \"Yes*\" the way the extension does", () => {
     expect(pickOne("Yes, I am authorized", ["Yes*", "No*"])).toBe(0);
     expect(pickOptions("Spanish\nFrench", ["English*", "Spanish*", "French*"])).toEqual(["Spanish*", "French*"]);
+  });
+});
+
+describe("country and state short forms (#2032)", () => {
+  it("picks the full name for a short form, and the short form for a full name", () => {
+    expect(pickOne("USA", ["Canada", "United States", "United Kingdom"])).toBe(1);
+    expect(pickOne("US", ["Canada", "United States of America"])).toBe(1);
+    expect(pickOne("U.S.", ["Canada", "United States"])).toBe(1);
+    expect(pickOne("United States", ["USA", "Canada", "UK"])).toBe(0);
+    expect(pickOne("UK", ["United States", "Ukraine", "United Kingdom"])).toBe(2);
+    expect(pickOne("NY", ["New Jersey", "New York", "Nevada"])).toBe(1);
+    expect(pickOne("New York", ["NJ", "NY", "CA"])).toBe(1);
+    expect(pickOne("Washington, D.C.", ["Washington", "District of Columbia"])).toBe(1);
+    expect(pickOne("The Netherlands", ["Germany", "Netherlands"])).toBe(1);
+  });
+
+  it("exact text still wins, and a short form only in capitals or with dots", () => {
+    expect(pickOne("Washington", ["District of Columbia", "Washington"])).toBe(1);
+    expect(pickOne("us", ["United States", "Canada"])).toBe(-1);
+    expect(pickOne("in", ["Indiana", "India"])).toBe(-1);
+    expect(pickOne("IN", ["India", "Indiana"])).toBe(1);
+    expect(pickOne("Me", ["Maine", "Someone else"])).toBe(-1);
+  });
+
+  it("a draft or saved answer of 'USA' lands on the form's 'United States'", () => {
+    expect(sameOption("USA", ["Canada", "United States"])).toBe("United States");
+    expect(sameOption("Paris", ["Canada", "United States"])).toBeUndefined();
+  });
+
+  it("types the full name into a list that loads as you type", () => {
+    expect(placeName("USA")).toBe("United States");
+    expect(placeName("NY")).toBe("New York");
+    expect(placeName("DC")).toBe("District of Columbia");
+    expect(placeName("Paris")).toBeNull();
+    expect(placeOf("ny")).toBeNull();
   });
 });

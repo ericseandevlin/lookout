@@ -9,10 +9,11 @@ import { masterForDrafts } from "@/lib/application/masterCheck";
 import { kindOf } from "@/lib/kinds";
 import { getActiveSearch } from "@/lib/searches";
 import type { FactKind, TurnOutcome } from "@/lib/db/schema";
-import { closedTopics, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksWhatIsKnown, InterviewTurnOut, isYesNoQuestion, plainQuestion, shortWhy, STORY_ASK, STORY_FOLLOW_UP, type InterviewInput } from "./interviewer";
-import { backKeywords, declineKeywords, keywordQuestion, missingKeywords, termsOf } from "./keywords";
-import { factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey } from "./rules";
+import { closedTopics, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksWhatIsKnown, InterviewTurnOut, isYesNoQuestion, nameFinds, namesTopic, plainQuestion, trueFindCount, shortWhy, STORY_ASK, STORY_FOLLOW_UP, type InterviewInput } from "./interviewer";
+import { backKeywords, declineKeywords, keywordQuestion, keywordsBacked, missingKeywords, termsOf } from "./keywords";
+import { STOP_NOTE, asksToStop, factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey, withPlace } from "./rules";
 import { isAnswered, readSetupAnswer, setupFact, setupQuestionText, SETUP_WHY } from "./setup";
+import { BRAND } from "@/lib/brand";
 
 /**
  * The interview's flow (#1449): one pending question at a time. The first turns are the setup questions the search
@@ -28,7 +29,8 @@ export const MAX_FOLLOW_UPS = 2;
 /** The finds a question can come from: the 5 highest-match finds not marked Nope or Not a fit. */
 export const TOP_FINDS = 5;
 
-export const DONE_NOTE = "That's every gap Lookout sees for now. It asks again when new finds come in.";
+export const DONE_NOTE = `That's every gap ${BRAND.name} sees for now. It asks again when new finds come in.`;
+export { STOP_NOTE } from "./rules";
 
 /** A sitting ends after this long with no answer; the next visit starts a new one. */
 export const SITTING_GAP_MS = 2 * 60 * 60_000;
@@ -116,11 +118,14 @@ async function context(userId: string): Promise<Omit<InterviewInput, "followUpsL
       .limit(FACTS_IN_PROMPT)
   ).reverse();
   // Every topic name, for the code checks; the prompt itself lists only the newest (TOPICS_IN_PROMPT).
-  const past = await db
-    .select({ topic: T.topic, outcome: T.outcome })
-    .from(T)
-    .where(and(eq(T.userId, userId), isNull(T.setupKey), ne(T.outcome, "pending")))
-    .orderBy(asc(T.createdAt));
+  // A question back ("what is this in reference to?") answers nothing, so it never covers its topic.
+  const past = (
+    await db
+      .select({ topic: T.topic, outcome: T.outcome, answer: T.answer })
+      .from(T)
+      .where(and(eq(T.userId, userId), isNull(T.setupKey), ne(T.outcome, "pending")))
+      .orderBy(asc(T.createdAt))
+  ).map((p) => ({ topic: p.topic, outcome: p.outcome === "answered" && isQuestionBack(p.answer) ? "asked_back" : p.outcome }));
   return { profile, resume, finds, facts, past };
 }
 
@@ -151,8 +156,21 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
   const covered = new Set(ctx.past.filter((p) => p.outcome === "answered").map((p) => topicKey(p.topic)));
   // Keywords already asked about, skipped or answered, aren't asked first again.
   const priority = focus.filter((t) => ![...closed, ...covered].some((k) => k.includes(topicKey(t))));
-  const ask = (refused?: string, refusedWhy?: string) =>
-    completeJSON({ name: "interview-turn", schema: InterviewTurnOut, system: INTERVIEW_SYSTEM, user: interviewPrompt({ ...ctx, thread: answered?.thread, followUpsLeft, refused, refusedWhy, priority }), maxTokens: 2000, usage });
+  // The keyword this answer was asked about is covered by now, so it isn't in priority; the model still has to see it to back it (#1662).
+  const answering = answered ? focus.filter((t) => termsOf(answered.root.topic, [t]).length) : [];
+  // The question they asked back about, and why Lookout asked it.
+  const askedWhy = askedBack ? shortWhy(answered.turn.why || answered.root.why) : "";
+  // Nobody has been asked a gap question yet: "done" can't be true for them, so a refused question is tried again (#1662).
+  const fresh = !answered && !ctx.past.length;
+  const ask = (refused?: string[], refusedWhy?: string) =>
+    completeJSON({
+      name: "interview-turn",
+      schema: InterviewTurnOut,
+      system: INTERVIEW_SYSTEM,
+      user: interviewPrompt({ ...ctx, thread: answered?.thread, followUpsLeft, askedBack, askedWhy, refused, refusedWhy, priority, answering, mustAsk: fresh }),
+      maxTokens: 2000,
+      usage,
+    });
   // What the person already told Lookout: a question must not ask for it again (#1531).
   const known = [ctx.resume, ...ctx.facts.map((f) => f.text)].join("\n");
   // With no answer to follow, a "follow_up" is a first question: read it as a new topic.
@@ -163,31 +181,62 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
     // A follow-up shows the model the earlier answers too; a fact it says again is not saved twice.
     const seen = new Set((await db.select({ text: schema.profileFacts.text }).from(schema.profileFacts).where(eq(schema.profileFacts.userId, userId))).map((f) => factKey(f.text)));
     const shareable: string[] = [];
-    for (const f of out.facts) {
+    for (const f of withPlace(out.facts)) {
       const key = factKey(f.text);
       if (!key || seen.has(key)) continue;
       seen.add(key);
       if (await addFact(userId, { text: f.text.trim(), kind: f.kind, source: "interview", quote: answered.turn.answer ?? "", turnId: answered.turn.id, flags: f })) shareable.push(f.text.trim());
     }
     // A keyword is backed when a fact the person may use in writing shows they did it; a private one stays background.
-    const backed = focus.filter((t) => (out.backs ?? []).some((b) => topicKey(b) === topicKey(t)));
+    const backed = keywordsBacked(focus, out.backs ?? [], answered.root.topic, [answered.turn.answer ?? "", ...shareable].join(" "));
     await backKeywords(userId, backed, shareable);
+    // They asked to stop: no next question, and no "every gap" note that isn't true (#1662).
+    if (asksToStop(answered.turn.answer)) {
+      await db.update(schema.interviewTurns).set({ costUsd: addUsd(usage) ?? answered.turn.costUsd }).where(eq(schema.interviewTurns.id, answered.turn.id));
+      return { note: STOP_NOTE };
+    }
   }
   const rootKey = answered ? topicKey(answered.root.topic) : "";
-  const allowed = (n: InterviewTurnOut["next"]) => {
-    if (n.type === "done" || !n.question.trim()) return true;
+  const UNNAMED = "the question must name its topic, so it makes sense read on its own";
+  // Why a next question is refused: null when it's allowed, "" when the topic alone is the reason.
+  const refusal = (n: InterviewTurnOut["next"]): string | null => {
+    if (n.type === "done" || !n.question.trim()) return askedBack ? "they asked you a question; answer it and ask again" : null;
     const k = topicKey(n.topic);
-    if (closed.has(k)) return false;
-    if (asksWhatIsKnown(n.question, n.closest ?? "", known)) return false;
-    // A follow-up stays on its topic; a new topic must be new.
-    if (n.type === "follow_up") return followUpsLeft > 0 && !!answered;
-    return k !== rootKey && !covered.has(k);
+    if (closed.has(k)) return "";
+    if (asksWhatIsKnown(n.question, n.closest ?? "", known)) return `they already told you: "${n.closest.trim()}"`;
+    // A follow-up stays on its topic; a new topic must be new, and must name itself.
+    if (n.type === "follow_up") return followUpsLeft > 0 && !!answered ? null : "";
+    if (askedBack) return "they asked you a question; answer it and ask again";
+    if (k === rootKey || covered.has(k)) return "";
+    return namesTopic(n.question, n.topic) ? null : UNNAMED;
   };
-  if (!allowed(out.next)) {
+  const why0 = refusal(out.next);
+  if (why0 !== null) {
     const n0 = out.next;
-    console.info("[interview] refused", { type: n0.type, topic: n0.topic });
-    const retry = firstAsk(await ask(n0.topic, asksWhatIsKnown(n0.question, n0.closest ?? "", known) ? `they already told you: "${n0.closest.trim()}"` : undefined));
-    out = { facts: out.facts, backs: out.backs, next: allowed(retry.next) ? retry.next : { type: "done", topic: "", question: "", why: "", closest: "" } };
+    console.info("[interview] refused", { type: n0.type, topic: n0.topic, why: why0 || "topic" });
+    const refused = [n0.topic];
+    let why = why0;
+    let next: InterviewTurnOut["next"] = { type: "done", topic: "", question: "", why: "", closest: "" };
+    // A new person's first question gets one more try: two refusals in a row left them with "every gap" and no question.
+    for (let left = fresh ? 2 : 1; left > 0; left--) {
+      const retry = firstAsk(await ask(refused, why || undefined));
+      const w = refusal(retry.next);
+      // A try that still leans on "it" is asked anyway: a clumsy question beats none.
+      if (w === null || w === UNNAMED) {
+        next = retry.next;
+        break;
+      }
+      console.info("[interview] refused again", { type: retry.next.type, topic: retry.next.topic, why: w || "topic" });
+      refused.push(retry.next.topic);
+      why = w;
+    }
+    out = { facts: out.facts, backs: out.backs, next };
+  }
+  // A question back always gets an answer and the same question again, even when the model won't write it.
+  if (askedBack && out.next.type !== "follow_up") {
+    console.info("[interview] question back answered in code");
+    const why = askedWhy || `${BRAND.name} asks so it can write about this in your resume and letters.`;
+    out.next = { type: "follow_up", topic: answered.root.topic, question: `${why.replace(/[.!?]*$/, ".")} ${plainQuestion(answered.turn.question)}`, why: "", closest: "" };
   }
   // A missing keyword the model didn't ask about still gets asked, as a plain story question (#1485).
   const left = priority.filter((t) => !answered || !termsOf(answered.root.topic, [t]).length);
@@ -210,7 +259,7 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
     // After a question back, the line that answers it stays in front of the question.
     question: (askedBack ? n.question.trim() : plainQuestion(n.question)).slice(0, 600),
     // With no finds yet, a reason that cites finds is made up; no reason beats a wrong one (#1531).
-    why: (!ctx.finds.length && /\bfinds?\b/i.test(n.why) ? "" : shortWhy(n.why)).slice(0, 300),
+    why: (!ctx.finds.length && /\bfinds?\b/i.test(n.why) ? "" : nameFinds(trueFindCount(shortWhy(n.why), ctx.finds.length), ctx.finds)).slice(0, 300),
     parentId: follow ? answered.root.id : null,
     ...(!answered && { costUsd: addUsd(usage) }),
   });
@@ -223,9 +272,9 @@ async function safeStep(userId: string, answered: Parameters<typeof interviewSte
     return await interviewStep(userId, answered, focus);
   } catch (e) {
     if (e instanceof BudgetError) return { note: e.message };
-    if (e instanceof AiConfigError) return { note: "Lookout's AI isn't set up yet, so it can't pick the next question. An admin can set it up under Admin > AI settings." };
+    if (e instanceof AiConfigError) return { note: `${BRAND.name}'s AI isn't set up yet, so it can't pick the next question. An admin can set it up under Admin > AI settings.` };
     console.error("[interview] step failed", e);
-    return { note: answered ? "Your answer is saved. Lookout couldn't read it just now; try again in a minute." : "Lookout couldn't pick the next question just now. Try again in a minute." };
+    return { note: answered ? `Your answer is saved. ${BRAND.name} couldn't read it just now; try again in a minute.` : `${BRAND.name} couldn't pick the next question just now. Try again in a minute.` };
   }
 }
 
@@ -241,6 +290,9 @@ async function ensureNext(userId: string, focus: string[] = []): Promise<{ note:
     await db.delete(T).where(eq(T.id, waiting.id));
     return safeStep(userId, null, focus);
   }
+  // The newest turn is a question back with no reply (the step failed or the page closed): reply to it now.
+  const [last] = await db.select().from(T).where(eq(T.userId, userId)).orderBy(desc(T.createdAt), desc(T.id)).limit(1);
+  if (last && !last.setupKey && last.outcome === "answered" && isQuestionBack(last.answer)) return safeStep(userId, await threadOf(userId, last), focus);
   const q = !focus.length && (await nextSetup(userId));
   if (q) {
     await db.insert(schema.interviewTurns).values({ userId, topic: `setup: ${q.key}`, question: setupQuestionText(q), why: SETUP_WHY, setupKey: q.key });
@@ -270,7 +322,7 @@ async function saveSetupAnswer(userId: string, turn: Turn, text: string) {
   for (const k of Object.keys(r.answers)) delete auto[k];
   await db.update(schema.searches).set({ answers: { ...search.answers, ...r.answers }, autofilled: auto, updatedAt: new Date() }).where(eq(schema.searches.id, search.id));
   await db.delete(schema.profileFacts).where(and(eq(schema.profileFacts.userId, userId), eq(schema.profileFacts.setupKey, q.key)));
-  await addFact(userId, { text: r.fact.text, kind: r.fact.kind, source: "setup", quote: text, turnId: turn.id, setupKey: q.key });
+  if (r.fact) await addFact(userId, { text: r.fact.text, kind: r.fact.kind, source: "setup", quote: text, turnId: turn.id, setupKey: q.key });
 }
 
 export type Action = "answer" | "skip";
@@ -299,7 +351,12 @@ export async function act(userId: string, turnId: string, action: Action, text =
     return ensureNext(userId, focus.filter((t) => !termsOf(root.topic, [t]).length));
   }
   if (action !== "answer") return ensureNext(userId, focus);
-  const root = turn.parentId ? ((await db.select().from(schema.interviewTurns).where(eq(schema.interviewTurns.id, turn.parentId)))[0] ?? turn) : turn;
+  return safeStep(userId, await threadOf(userId, turn), focus);
+}
+
+/** An answered turn with its topic's first question and every question and answer on the topic so far. */
+async function threadOf(userId: string, turn: Turn) {
+  const root = turn.parentId ? ((await db.select().from(T).where(eq(T.id, turn.parentId)))[0] ?? turn) : turn;
   const thread = (
     await db
       .select({ question: T.question, answer: T.answer })
@@ -307,7 +364,7 @@ export async function act(userId: string, turnId: string, action: Action, text =
       .where(and(eq(T.userId, userId), or(eq(T.id, root.id), eq(T.parentId, root.id))))
       .orderBy(asc(T.createdAt))
   ).map((t) => ({ question: t.question, answer: t.answer }));
-  return safeStep(userId, { turn, root, thread }, focus);
+  return { turn, root, thread };
 }
 
 export type ViewFact = { id: string; text: string; shareable: boolean; lockReason: string | null; createdAt: string };
@@ -375,7 +432,17 @@ function sittingOf(recent: Turn[], now = Date.now()) {
 export async function interviewView(userId: string, note: string | null = null): Promise<InterviewView> {
   const [pending] = await db.select().from(T).where(and(eq(T.userId, userId), eq(T.outcome, "pending"))).orderBy(desc(T.createdAt)).limit(1);
   const recent = await db.select().from(T).where(and(eq(T.userId, userId), ne(T.outcome, "pending"))).orderBy(desc(T.createdAt), desc(T.id)).limit(SITTING_MAX);
-  const sitting = sittingOf(recent);
+  let sitting = sittingOf(recent);
+  // A follow-up waiting after a break shows its topic's earlier questions and answers, not just itself.
+  if (pending?.parentId && !sitting.some((t) => t.id === pending.parentId)) {
+    const shown = new Set(sitting.map((t) => t.id));
+    const thread = await db
+      .select()
+      .from(T)
+      .where(and(eq(T.userId, userId), or(eq(T.id, pending.parentId), eq(T.parentId, pending.parentId)), ne(T.outcome, "pending")))
+      .orderBy(asc(T.createdAt), asc(T.id));
+    sitting = [...thread.filter((t) => !shown.has(t.id)), ...sitting].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
   const [{ n: answered }] = await db.select({ n: count() }).from(T).where(and(eq(T.userId, userId), ne(T.outcome, "pending")));
   const [{ n: knows }] = await db.select({ n: count() }).from(schema.profileFacts).where(eq(schema.profileFacts.userId, userId));
   const [{ n: priv }] = await db.select({ n: count() }).from(schema.profileFacts).where(and(eq(schema.profileFacts.userId, userId), eq(schema.profileFacts.shareable, false)));

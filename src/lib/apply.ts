@@ -3,14 +3,13 @@ import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { ApplicationStatus, AutoApplySettings } from "@/lib/db/schema";
 import type { SessionUser } from "@/lib/auth/session";
-import { isAdmin } from "@/lib/users";
 import { kick } from "@/lib/application/run";
 import { track } from "@/lib/eventStore";
 import { autoSubmitOn, submitMode, type SubmitMode } from "@/lib/application/submitMode";
 
-/** Auto-apply is a beta. For now only admins see it, so Eric can build it on his own account first. */
-// Staging-only until Eric releases it: off unless FEATURE_AUTO_APPLY=on in the server's .env.
-export const canUseAutoApply = (user: SessionUser) => process.env.FEATURE_AUTO_APPLY === "on" && isAdmin(user);
+/** Auto-apply is a beta, open to every signed-in account (#1953). Each person turns it on for themselves. */
+// Off unless FEATURE_AUTO_APPLY=on in the server's .env.
+export const canUseAutoApply = (user: SessionUser) => Boolean(user) && process.env.FEATURE_AUTO_APPLY === "on";
 
 const DEFAULT_AUTO_APPLY: AutoApplySettings = { enabled: false, threshold: 5, dailyCap: 3 };
 
@@ -141,6 +140,18 @@ export async function autoQueue(userId: string, newFinds: { id: string; score: n
     .from(schema.applications)
     .where(and(eq(schema.applications.userId, userId), inArray(schema.applications.opportunityId, newFinds.map((f) => f.id))));
   const skip = new Set(had.map((a) => a.id));
+  // Nor one the person passed on (Nope, Not a fit) or applied to by hand on another search's board (#2122). A row the
+  // link check closed counts as the stage it was closed from, so a gone posting they hadn't touched can still be applied to.
+  const uo = schema.userOpportunities;
+  const rows = await db
+    .select({ id: uo.opportunityId, stage: uo.stage, archived: uo.archived, closedFrom: uo.closedFrom })
+    .from(uo)
+    .where(and(eq(uo.userId, userId), inArray(uo.opportunityId, newFinds.map((f) => f.id))));
+  for (const r of rows) {
+    const linkClosed = r.stage === "Closed" && !!r.closedFrom;
+    const stage = linkClosed ? r.closedFrom : r.stage;
+    if (stage !== "Not applied" || (r.archived && !linkClosed)) skip.add(r.id);
+  }
   const picks = newFinds.filter((f) => f.score >= s.threshold && !skip.has(f.id)).sort((a, b) => b.score - a.score).slice(0, room);
   for (const f of picks) {
     const row = await queueApplication(userId, f.id, "auto");

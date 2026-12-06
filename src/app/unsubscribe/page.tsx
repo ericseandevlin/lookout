@@ -1,8 +1,9 @@
 import { readToken } from "@/lib/bulkMail";
 import { Unsubscribe } from "@/components/Unsubscribe";
+import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Unsubscribe · Lookout" };
+export const metadata = { title: `Unsubscribe · ${BRAND.name}` };
 
 /** Where the unsubscribe link in an email lands (#28). One button, no sign-in. */
 export default async function UnsubscribePage({ searchParams }: { searchParams: Promise<{ t?: string }> }) {

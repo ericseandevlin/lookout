@@ -66,15 +66,15 @@ Production switches today: `FEATURE_PREVIEW` on, `FEATURE_AUTO_APPLY` on (admins
 | Finds email | After each search, a short email of new finds, with a due-soon section. Clicks go through `/go` so they are counted. One-click unsubscribe. | `src/lib/digest.ts`, `src/app/go/`, `src/lib/emailRules.ts` | #28, #34, #304 |
 | Settings and your data | Schedule, email on or off, devices, change email, Export, Reset board, Delete everything. | `src/components/Settings.tsx`, `src/app/api/account/`, `src/app/api/export/` | #197 |
 
-### Auto-apply (admins only on production)
+### Auto-apply (beta, every account)
 
-`FEATURE_AUTO_APPLY` is on in production, and the code also requires an admin (`canUseAutoApply` in `src/lib/apply.ts`). So today only Eric uses it. Spec: [auto-apply.md](auto-apply.md).
+`FEATURE_AUTO_APPLY` is on in production, and every signed-in account can use it (`canUseAutoApply` in `src/lib/apply.ts`). Each person turns it on for themselves. Spec: [auto-apply.md](auto-apply.md).
 
 | Feature | What it does for a person | Code | Issues |
 |---|---|---|---|
 | Drafted applications | Reads the posting's form, drafts the resume, cover letter and every answer, with versions, notes and sources. | `src/lib/application/run.ts`, `src/lib/application/draft.ts`, `src/lib/application/scan.ts` | #39, #40, #41 |
 | Review page | Edit, revise, go back a version, approve. Keyword choices with evidence, and a suggested salary ask. | `src/components/ApplicationReview.tsx`, `src/components/review/` | #121, #139, #738 |
-| Recruiter Analysis | Scores the resume and letter the way a recruiter reads them, with a one-click fix for each finding. | `src/lib/application/review.ts`, `src/components/review/RecruiterPanel.tsx` | #152 |
+| Recruiter Analysis | No screen shows it since the review page rework (#1665): the checks stay, and the letter's chat box opens with the top fix. The scored analysis remains an API action. | `src/lib/application/recruiter.ts`, `src/lib/application/review.ts` | #152, #1665 |
 | Master resume and templates | One master resume rebuilt from your upload, checked against LinkedIn, in three templates, downloadable as Word. | `src/lib/application/master.ts`, `src/lib/application/docx.ts` | #129, #131, #137, #780 |
 | Saved answers, stories and EEO | Answers reused on later forms; personal stories for cover letters; voluntary EEO answers, encrypted and never sent to an AI. | `src/components/SavedAnswers.tsx`, `src/lib/application/saved.ts`, `src/lib/application/stories.ts`, `src/lib/application/eeo.ts` | #108, #122 |
 | Firefox extension | Fills the approved application on the job's own page. You press Submit. It marks the find Applied when the thank-you page shows. | `extension/firefox/`, `src/lib/extension/`, `src/app/api/ext/` | #169, #172 |

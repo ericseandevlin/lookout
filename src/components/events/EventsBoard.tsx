@@ -1,8 +1,8 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { boardEvents, defaultDir, EMPTY_FILTER, eventTally, type EventFilter, type EventSort, type EventView, type EventWhere } from "@/lib/eventsBoard";
-import type { NetworkingEvent } from "@/lib/networking";
+import { boardEvents, defaultDir, eventDay, EMPTY_FILTER, eventTally, type EventFilter, type EventSort, type EventView, type EventWhere } from "@/lib/eventsBoard";
+import { shortCost, type NetworkingEvent } from "@/lib/networking";
 import { ArchiveIcon, PinIcon, SearchIcon } from "../icons";
 import { IconBtn } from "../finds/Controls";
 import { chip, seg } from "../finds/shared";
@@ -17,8 +17,7 @@ const pill = (on: boolean): React.CSSProperties => {
 };
 const dateField: React.CSSProperties = { height: 34, border: `1.5px solid ${color.border}`, borderRadius: 10, padding: "0 10px", fontSize: font.base, color: color.ink, background: "#fff" };
 
-const day = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-const when = (e: NetworkingEvent) => `${day(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${day(e.endsOn)}` : ""}`;
+const when = (e: NetworkingEvent) => `${eventDay(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${eventDay(e.endsOn)}` : ""}`;
 const distance = (e: NetworkingEvent) => (e.online ? "Online" : e.miles != null ? `${e.miles} mi` : "–");
 
 type Props = {
@@ -145,7 +144,8 @@ export function EventsBoard({ events, searching, canSearch, onSearch, onPatch, o
             </div>
           </div>
           <div role="rowgroup">
-            {rows.length === 0 && <div style={{ ...muted, padding: "18px" }}>{f.view === "archived" ? "Nothing archived." : "No events match. Try another filter, or Search now."}</div>}
+            {/* With no events at all, the page above already says so; "No events match" is for a filter (#1662). */}
+            {rows.length === 0 && (events.length > 0 || f.view === "archived") && <div style={{ ...muted, padding: "18px" }}>{f.view === "archived" ? "Nothing archived." : "No events match. Try another filter, or Search now."}</div>}
             {rows.map((e) => {
               const open = openId === e.id;
               return (
@@ -172,12 +172,12 @@ export function EventsBoard({ events, searching, canSearch, onSearch, onPatch, o
                     <div role="cell" style={{ ...muted, paddingRight: 12 }}>{e.online ? "Online" : e.place || "–"}</div>
                     <div role="cell" style={{ fontSize: font.base, fontVariantNumeric: "tabular-nums" }}>{distance(e)}</div>
                     <div role="cell" style={{ fontSize: font.base, fontWeight: 700 }}>{e.fit ?? "–"}</div>
-                    <div role="cell" style={muted}>{e.cost || "–"}</div>
+                    <div role="cell" style={muted}>{shortCost(e.cost) || "–"}</div>
                   </div>
                   {open && (
                     <div role="row" style={{ padding: "12px 18px 16px 88px", borderBottom: `1px solid ${color.surface}`, background: color.surface, display: "flex", flexDirection: "column", gap: 8 }}>
                       <div role="cell" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                        <div style={{ fontSize: font.base }}>{[when(e), e.time].filter(Boolean).join(", ")} · {e.online ? "Online" : e.place} {e.cost && `· ${e.cost}`}</div>
+                        <div style={{ fontSize: font.base }}>{[when(e), e.time].filter(Boolean).join(", ")} · {e.online ? "Online" : e.place} {e.cost && `· ${shortCost(e.cost)}`}</div>
                         {e.why && <div style={{ fontSize: font.base }}>{e.why}</div>}
                         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                           <a href={e.url} target="_blank" rel="noopener noreferrer" style={{ ...btn("solid"), height: 34, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>See the event</a>
