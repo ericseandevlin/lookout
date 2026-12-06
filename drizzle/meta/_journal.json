@@ -274,6 +274,13 @@
       "when": 1795737600000,
       "tag": "0038_interview_banner",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796256000000,
+      "tag": "0039_last_seen_release",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,5 @@
+import { liveReleases } from "./releases";
+import { releaseToShow } from "./releaseRules";
 import "server-only";
 import { featureOn } from "@/lib/features";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
@@ -179,6 +181,8 @@ export async function getState(user: SessionUser): Promise<AppState> {
       interview: featureOn("INTERVIEW"),
       interviewOpen: featureOn("INTERVIEW") && !s?.interviewBannerClosed && canUseAutoApply(user) ? await hasOpenQuestion(user.id) : false,
     },
+    // The "What's new" modal (#1950): the one release this person has not seen, or null.
+    release: releaseToShow(liveReleases(), { lastSeen: s?.lastSeenRelease ?? null, joinedAt: user.createdAt.toISOString(), today: new Date().toISOString().slice(0, 10) }),
     settings: {
       freq: s?.freq ?? "Weekly",
       day: s?.runDay ?? "Mon",

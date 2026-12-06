@@ -143,3 +143,22 @@ describe("POST /api/welcome", () => {
     expect((await post({ ...ok, mode: "Moon" })).status).toBe(400);
   });
 });
+
+describe("PATCH /api/settings lastSeenRelease (#1950)", () => {
+  it("saves the release on the account, so the next session reads it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-05T12:00:00Z"));
+    try {
+      expect((await patch({ lastSeenRelease: "0.7.1" })).status).toBe(200);
+      expect((await row()).lastSeenRelease).toBe("0.7.1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a version that is not a release that is out", async () => {
+    expect((await patch({ lastSeenRelease: "9.9.9" })).status).toBe(400);
+    expect((await patch({ lastSeenRelease: "latest" })).status).toBe(400);
+    expect((await row())?.lastSeenRelease ?? null).not.toBe("9.9.9");
+  });
+});
