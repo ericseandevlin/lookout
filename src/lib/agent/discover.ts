@@ -24,6 +24,7 @@ import { jobKey } from "@/lib/extension/match";
 import { CLOSED_NOTE_SQL, repostedNote } from "./linkState";
 import { dayKey } from "@/lib/spend";
 import { env } from "@/lib/env";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Discovery pipeline, built to work with small, cheap models:
@@ -146,7 +147,7 @@ async function makeQueries(ctx: Context, usage: Usage) {
 
 Write 4 to 6 search queries for open roles that fit. Mix:
 - plain queries a person would type, e.g. "Director of Events jobs New York"
-- queries aimed at employer job pages, on the sites this field's employers really post on. Companies: "Director of Events" New York site:greenhouse.io OR site:lever.co OR site:myworkdayjobs.com OR site:ashbyhq.com. Schools and districts: site:schoolspring.com OR site:applitrack.com OR site:k12jobspot.com. Government: site:governmentjobs.com OR site:usajobs.gov. Hospitals and health systems: their own careers pages, e.g. "ICU nurse" careers Denver hospital.
+- queries aimed at employer job pages, on the sites this field's employers really post on. Companies: "Director of Events" New York site:greenhouse.io OR site:lever.co OR site:myworkdayjobs.com OR site:ashbyhq.com. Schools and districts: site:schoolspring.com OR site:applitrack.com OR site:k12jobspot.com. Government: site:governmentjobs.com OR site:usajobs.gov. Hospitals and health systems: their own careers pages, e.g. "ICU nurse" careers Denver hospital. Hotels and restaurants: site:harri.com OR site:culinaryagents.com OR site:poachedjobs.com OR site:hcareers.com, or a hotel brand's careers page.
 Use the candidate's target titles, close variants, and their city. Keep each under 120 characters.`,
   });
   const queries = distinct(out.queries).slice(0, MAX_QUERIES);
@@ -375,11 +376,11 @@ export async function scorePages(ctx: Context, pages: Page[], usage: Usage, repo
       }
     } catch (e) {
       console.error("[discover] scoring batch failed", e);
-      if (strict) throw new Error("Lookout couldn't score that posting just now. Try adding it again.");
+      if (strict) throw new Error(`${BRAND.name} couldn't score that posting just now. Try adding it again.`);
       failed++;
     }
   }
-  if (batches && failed === batches) throw new Error(`Lookout read ${pages.length} postings but couldn't score any of them. It will try again later.`);
+  if (batches && failed === batches) throw new Error(`${BRAND.name} read ${pages.length} postings but couldn't score any of them. It will try again later.`);
   return out;
 }
 

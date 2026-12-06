@@ -5,6 +5,7 @@ import { toPlain as toPlainText } from "@/lib/application/resumeLayout";
 import { btn } from "../Settings";
 import { card, muted, type Detail } from "./shared";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 export function Checklist({ d, onDone }: { d: Detail; onDone: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
@@ -35,7 +36,7 @@ export function Checklist({ d, onDone }: { d: Detail; onDone: () => void }) {
       ) : d.submit.mode === "press" ? (
         // How it's sent, said only now that everything is approved (#1664): one short line, then the extension.
         <p style={{ ...muted, margin: 0 }}>
-          {d.submit.why} The <a href="/ext/lookout-autofill.xpi" style={{ color: color.ink, fontWeight: 600 }}>Lookout extension</a> fills the form in Firefox and you press Submit. Or copy from the list below.
+          {d.submit.why} The <a href="/ext/lookout-autofill.xpi" style={{ color: color.ink, fontWeight: 600 }}>{BRAND.name} extension</a> fills the form in Firefox and you press Submit. Or copy from the list below.
         </p>
       ) : (
         <p style={{ ...muted, margin: 0 }}>Prefer to send it yourself? Open the application, then copy each answer in. Takes about two minutes.</p>
@@ -55,7 +56,7 @@ export function Checklist({ d, onDone }: { d: Detail; onDone: () => void }) {
               </button>
               {(r.kind === "resume" || r.kind === "cover_letter") && !locked && (
                 <>
-                  <a href={`/api/apply/${d.id}/items/${r.key}/docx`} title="The file Lookout uploads" download style={{ ...btn("outline"), height: 32, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
+                  <a href={`/api/apply/${d.id}/items/${r.key}/docx`} title={`The file ${BRAND.name} uploads`} download style={{ ...btn("outline"), height: 32, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
                     Download .docx
                   </a>
                   <button onClick={() => download(r.prompt, r.content)} style={{ ...btn("outline"), height: 32 }}>

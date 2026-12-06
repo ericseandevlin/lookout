@@ -8,6 +8,7 @@ import { Row, Section, Seg } from "./Settings";
 import { api } from "./store";
 import { EventsBoard } from "./events/EventsBoard";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 type Prefs = { interests: string; reach: EventReach; miles: number; freq: EventFreq };
 
@@ -227,7 +228,7 @@ function InterestPicker({ chosen, suggestions, onToggle, onAdd }: { chosen: stri
                 {t}
               </label>
             ))}
-            {!list.length && !isNew && <div style={{ ...muted, padding: "6px" }}>{suggestions.length ? "No match." : "Suggestions show up once Lookout has read your profile. Type your own above."}</div>}
+            {!list.length && !isNew && <div style={{ ...muted, padding: "6px" }}>{suggestions.length ? "No match." : `Suggestions show up once ${BRAND.name} has read your profile. Type your own above.`}</div>}
           </div>
         </div>,
         document.body,

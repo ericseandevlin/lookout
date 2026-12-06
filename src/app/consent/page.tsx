@@ -2,9 +2,10 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth/session";
 import { needsConsent } from "@/lib/legal";
 import { Consent } from "@/components/Consent";
+import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Terms · Lookout" };
+export const metadata = { title: `Terms · ${BRAND.name}` };
 
 export default async function ConsentPage() {
   const user = await getSessionUser();

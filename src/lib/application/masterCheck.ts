@@ -1,6 +1,7 @@
 import type { MasterResume } from "@/lib/db/schema";
 import { humanize, splitRole } from "./resumeLayout";
 import { looseDates } from "./masterDates";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Code-held checks on the master resume rebuild (#131). The model decides where each bullet goes;
@@ -85,7 +86,7 @@ export function finishMaster(raw: string, source: string): { md: string; uncerta
       const want = pattern === "before" ? anchored.find((r) => r.anchor > b.src) : anchored.filter((r) => r.anchor < b.src).at(-1);
       if (want && related(want.i, b.role)) continue;
       moveTo.set(b.line, want ? want.i : "unplaced");
-      uncertain.push(want ? `Lookout moved "${short(b.text)}" under ${want.name}: in your file it sits with that job's lines, not ${roles[b.role].name}. Check it.` : `"${short(b.text)}" didn't sit with any job in your file, so it's under Unplaced.`);
+      uncertain.push(want ? `${BRAND.name} moved "${short(b.text)}" under ${want.name}: in your file it sits with that job's lines, not ${roles[b.role].name}. Check it.` : `"${short(b.text)}" didn't sit with any job in your file, so it's under Unplaced.`);
     }
   }
 

@@ -7,6 +7,7 @@ import { kindOf } from "@/lib/kinds";
 import { rateLimit } from "@/lib/ratelimit";
 import { getAiConfig } from "@/lib/config";
 import { getActiveSearch } from "@/lib/searches";
+import { BRAND } from "@/lib/brand";
 
 const Input = z.object({ url: z.string().trim().url().max(1000).refine((u) => /^https?:\/\//i.test(u), "Use an http(s) link") });
 
@@ -20,7 +21,7 @@ export const POST = authed(async (req, { user }) => {
   if (!kindOf(search.kind).discovery) throw new HttpError(400, "Adding finds by link isn't on for this kind yet.");
   const ai = await getAiConfig();
   if (ai.provider !== "agent" && !ai.model) throw new HttpError(503, "Adding links isn't set up yet: no AI model is configured.");
-  if (await isRunning(user.id)) throw new HttpError(409, "Lookout is already working. Try again in a minute.");
+  if (await isRunning(user.id)) throw new HttpError(409, `${BRAND.name} is already working. Try again in a minute.`);
   await track(user.id, "find_added");
   void addByUrl(search.id, url).catch((e) => {
     if (!(e instanceof BudgetError)) console.error("addByUrl", e);

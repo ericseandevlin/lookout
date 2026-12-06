@@ -269,6 +269,11 @@ describe("tidyPay (#1662)", () => {
     expect(tidyPay("120,000")).toBe("$120,000");
   });
   it("leaves anything else as typed", () => {
-    for (const v of ["", "120k", "about 120k", "abc", "-5", "150 CAD", "500"]) expect(tidyPay(v)).toBe(v);
+    for (const v of ["", "about 120k", "abc", "-5", "150 CAD", "500", "0.5k"]) expect(tidyPay(v)).toBe(v);
+  });
+  it("writes \"95k\" out too (#1662)", () => {
+    expect(tidyPay("95k")).toBe("$95,000");
+    expect(tidyPay("$120K")).toBe("$120,000");
+    expect(tidyPay(" 92.5k ")).toBe("$92,500");
   });
 });

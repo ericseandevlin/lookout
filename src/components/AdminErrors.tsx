@@ -5,6 +5,7 @@ import { input, Tabs, when } from "./admin/shared";
 import { PageHead } from "./Profile";
 import { api } from "./store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 type Row = { id: string; source: string; message: string; stack: string | null; path: string | null; method: string | null; digest: string | null; at: string };
 type Data = { rows: Row[]; day: number; week: number };
@@ -31,7 +32,7 @@ export function AdminErrors() {
 
   return (
     <div className="page-pad settings lk-page" style={{ display: "flex", flexDirection: "column", maxWidth: 1000, gap: 4 }}>
-      <PageHead eyebrow="Admin" title="Errors" intro="Server errors Lookout hit, recorded by Lookout itself: failed requests, pages that crashed and scheduler failures. Kept 30 days. Paths never include the query string.">
+      <PageHead eyebrow="Admin" title="Errors" intro={`Server errors ${BRAND.name} hit, recorded by ${BRAND.name} itself: failed requests, pages that crashed and scheduler failures. Kept 30 days. Paths never include the query string.`}>
         <Tabs />
       </PageHead>
       <label style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 12, fontSize: font.base, fontWeight: 600 }}>

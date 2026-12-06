@@ -59,3 +59,12 @@ describe("type scale (#1232)", () => {
     for (const [k, v] of Object.entries(font)) expect(css).toContain(`--text-${k}: ${v}px;`);
   });
 });
+
+describe("load-in animation (#1662)", () => {
+  it("keeps no transform once it ends, so position:fixed panels inside a page sit on the screen", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const rules = css.match(/animation:\s*lk-in\b[^;]*;/g) ?? [];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const r of rules) expect(r).not.toMatch(/\b(both|forwards)\b/);
+  });
+});

@@ -31,6 +31,7 @@ import { finishAnalysis, honestyFindings, RECRUITER_SYSTEM, RecruiterDraft, recr
 import { addUsd, patchReport } from "./reportStore";
 import { letterButtons } from "./letterStrategy";
 import { autoApproveField, optionAnswerAllowed, settledStatus, submitClicked } from "./flowRules";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Auto-apply step 4 (#41): review, edit, revise with AI, approve; then the manual submit record (#42 part 1).
@@ -221,7 +222,7 @@ async function insertVersion(itemId: string, v: { content: string; note: string;
 /** Every change to a draft goes through here: none once it's sent or canceled, none while Lookout is still writing it. */
 export function assertEditable(status: ApplicationStatus) {
   if (LOCKED.includes(status)) throw new HttpError(409, "This application was already sent, so it can't change.");
-  if (!REVIEWABLE.includes(status)) throw new HttpError(409, "Lookout is still drafting this one. Try again in a minute.");
+  if (!REVIEWABLE.includes(status)) throw new HttpError(409, `${BRAND.name} is still drafting this one. Try again in a minute.`);
 }
 
 export async function editItem(userId: string, appId: string, itemId: string, content: string, note: string) {
@@ -271,7 +272,7 @@ export async function approveItem(userId: string, appId: string, itemId: string,
 
 const Revision = z.object({
   content: z.string().describe("The full revised text, ready to paste. Empty only if you must ask"),
-  note: z.string().describe("One sentence describing the change Lookout made, starting with a verb, e.g. 'Moved the AI workflows line to your current role.' Refer to the person as 'you'; never say 'you moved' for Lookout's own edit"),
+  note: z.string().describe(`One sentence describing the change ${BRAND.name} made, starting with a verb, e.g. 'Moved the AI workflows line to your current role.' Refer to the person as 'you'; never say 'you moved' for ${BRAND.name}'s own edit`),
   question: z.string().describe("If the request needs a fact you don't have, the one question to ask. Else empty"),
 });
 
@@ -287,7 +288,7 @@ export async function reviseItem(userId: string, appId: string, itemId: string, 
   const a = await ownApplication(userId, appId);
   assertEditable(a.status);
   const it = await ownItem(appId, itemId);
-  if (it.kind === "eeo") throw new HttpError(400, "Lookout never sends EEO answers to an AI. Pick your answer from the list.");
+  if (it.kind === "eeo") throw new HttpError(400, `${BRAND.name} never sends EEO answers to an AI. Pick your answer from the list.`);
   const [cur] = versionId
     ? await db.select().from(schema.itemVersions).where(and(eq(schema.itemVersions.id, versionId), eq(schema.itemVersions.itemId, itemId)))
     : await db.select().from(schema.itemVersions).where(eq(schema.itemVersions.itemId, itemId)).orderBy(desc(schema.itemVersions.version)).limit(1);
@@ -314,7 +315,7 @@ export async function reviseItem(userId: string, appId: string, itemId: string, 
     { applicationId: appId, role: "assistant", content: r.question.trim() || r.note.trim() },
   ]);
   await patchReport(appId, addUsd(usage.usd));
-  if (!r.content.trim()) return { status: a.status, question: r.question.trim() || "Lookout needs more detail to make that change." };
+  if (!r.content.trim()) return { status: a.status, question: r.question.trim() || `${BRAND.name} needs more detail to make that change.` };
   // A choice answer must be one of the form's options, same check as the first draft (#1054).
   const fit = it.options?.length ? checkAnswer({ index: 0, kind: it.kind, prompt: it.prompt, required: it.required, options: it.options, multi: it.fieldType === "multiselect" }, { index: 0, content: r.content, note: r.note, question: r.question, sources: [] }) : null;
   if (fit && !fit.content) return { status: a.status, question: fit.question ?? `Pick one of: ${it.options!.join(", ")}` };

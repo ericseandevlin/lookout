@@ -1,4 +1,5 @@
 import type { FactKind } from "@/lib/db/schema";
+import { BRAND } from "@/lib/brand";
 
 /**
  * The privacy rules Lookout applies to a fact by itself (#1449), held in code so the model can only add locks, never
@@ -11,7 +12,7 @@ export const LOCK = {
   complaint: "a complaint about a person or employer. Background only, never used in writing.",
   person: "it names a person. Stored by role, not by name.",
   confidential: "your employer's confidential details.",
-  personal: "family, health or other personal life. If a form asks about it, Lookout asks you first.",
+  personal: `family, health or other personal life. If a form asks about it, ${BRAND.name} asks you first.`,
   pay: "past, current and wanted pay. Never sent to the AI that writes drafts.",
 } as const;
 

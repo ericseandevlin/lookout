@@ -140,6 +140,18 @@ describe("gap questions (#1449)", () => {
     ]);
   });
 
+  it("gives a new person a question when the first two are refused, and never offers them \"done\" (#1662)", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    // Both ask for what the setup answers already say ("Grew revenue 38%"), so code refuses them.
+    const known = (topic: string): InterviewTurnOut => ({ backs: [], facts: [], next: { type: "new_topic", topic, question: "How much did revenue grow?", why: "", closest: "Grew revenue 38%" } });
+    replies = [known("revenue growth"), known("revenue size"), ask("multi-outlet operations")];
+    const v = await openInterview(user.id);
+    expect(v.current?.question).toBe("Tell me about multi-outlet operations.");
+    const last = completeJSON.mock.calls.at(-1)![0];
+    expect(last.user).toContain('You picked "revenue growth", then "revenue size"');
+    expect(last.user).not.toContain('or return "done"');
+  });
+
   it("saves facts in the person's words, keeps a named person or complaint private, and follows up on the same topic", async () => {
     const { user } = await seedUser(ALL_ANSWERS);
     replies = [ask("food and beverage programs")];

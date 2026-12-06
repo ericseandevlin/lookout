@@ -9,6 +9,7 @@ import { PageHead, ProfileTabs } from "./Profile";
 import { btn } from "./Settings";
 import { api, useStore } from "./store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 const card: React.CSSProperties = { background: "#fff", border: `1.5px solid ${color.border}`, borderRadius: 14, padding: 20 };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -200,7 +201,7 @@ export function Interview({ app }: { app?: string }) {
                 {earlierRows.map((t) => (
                   <Past key={t.id} t={t} later />
                 ))}
-                <Said who="Lookout">
+                <Said who={BRAND.name}>
                   {returning ? `Welcome back${first ? `, ${first}` : ""}.` : `Hi${first ? ` ${first}` : ""}.`} Every answer saves as you go.
                 </Said>
                 {data.turns.map((t, i) => (
@@ -216,11 +217,11 @@ export function Interview({ app }: { app?: string }) {
                   </>
                 )}
                 {cur && softStop && (
-                  <Said who="Lookout">
+                  <Said who={BRAND.name}>
                     Good place to stop. {plural(data.sitting.facts, "fact")} saved today. Your next question will be here when you come back.
                   </Said>
                 )}
-                {!cur && data.note && <Said who="Lookout">{data.note}</Said>}
+                {!cur && data.note && <Said who={BRAND.name}>{data.note}</Said>}
               </>
             )}
           </div>
@@ -251,10 +252,10 @@ export function Interview({ app }: { app?: string }) {
           {data && (
             <div style={{ ...card, display: "flex", flexDirection: "column", gap: 10, fontSize: font.base, lineHeight: 1.45 }}>
               <div>
-                Lookout knows {plural(data.knows, "fact")} about you.{" "}
+                {BRAND.name} knows {plural(data.knows, "fact")} about you.{" "}
                 {data.private > 0 && `${data.private} ${data.private === 1 ? "is" : "are"} private and never used in writing.`}
               </div>
-              <Link href="/profile/knows" style={{ fontWeight: 600, color: color.brick, textDecoration: "none" }}>See and edit what Lookout knows →</Link>
+              <Link href="/profile/knows" style={{ fontWeight: 600, color: color.brick, textDecoration: "none" }}>See and edit what {BRAND.name} knows →</Link>
             </div>
           )}
         </aside>
@@ -299,7 +300,7 @@ function Past({ t, later }: { t: ViewTurn; later: boolean }) {
         {t.outcome === "answered" ? t.answer : <em>Skipped</em>}
       </Said>
       {t.facts.length > 0 && <Saved facts={t.facts} />}
-      {showsStopNote(t, later) && <Said who="Lookout">{STOP_NOTE}</Said>}
+      {showsStopNote(t, later) && <Said who={BRAND.name}>{STOP_NOTE}</Said>}
     </div>
   );
 }

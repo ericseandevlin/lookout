@@ -13,6 +13,7 @@ import { closedTopics, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksW
 import { backKeywords, declineKeywords, keywordQuestion, keywordsBacked, missingKeywords, termsOf } from "./keywords";
 import { STOP_NOTE, asksToStop, factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey, withPlace } from "./rules";
 import { isAnswered, readSetupAnswer, setupFact, setupQuestionText, SETUP_WHY } from "./setup";
+import { BRAND } from "@/lib/brand";
 
 /**
  * The interview's flow (#1449): one pending question at a time. The first turns are the setup questions the search
@@ -28,7 +29,7 @@ export const MAX_FOLLOW_UPS = 2;
 /** The finds a question can come from: the 5 highest-match finds not marked Nope or Not a fit. */
 export const TOP_FINDS = 5;
 
-export const DONE_NOTE = "That's every gap Lookout sees for now. It asks again when new finds come in.";
+export const DONE_NOTE = `That's every gap ${BRAND.name} sees for now. It asks again when new finds come in.`;
 export { STOP_NOTE } from "./rules";
 
 /** A sitting ends after this long with no answer; the next visit starts a new one. */
@@ -159,12 +160,14 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
   const answering = answered ? focus.filter((t) => termsOf(answered.root.topic, [t]).length) : [];
   // The question they asked back about, and why Lookout asked it.
   const askedWhy = askedBack ? shortWhy(answered.turn.why || answered.root.why) : "";
-  const ask = (refused?: string, refusedWhy?: string) =>
+  // Nobody has been asked a gap question yet: "done" can't be true for them, so a refused question is tried again (#1662).
+  const fresh = !answered && !ctx.past.length;
+  const ask = (refused?: string[], refusedWhy?: string) =>
     completeJSON({
       name: "interview-turn",
       schema: InterviewTurnOut,
       system: INTERVIEW_SYSTEM,
-      user: interviewPrompt({ ...ctx, thread: answered?.thread, followUpsLeft, askedBack, askedWhy, refused, refusedWhy, priority, answering }),
+      user: interviewPrompt({ ...ctx, thread: answered?.thread, followUpsLeft, askedBack, askedWhy, refused, refusedWhy, priority, answering, mustAsk: fresh }),
       maxTokens: 2000,
       usage,
     });
@@ -211,16 +214,28 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
   if (why0 !== null) {
     const n0 = out.next;
     console.info("[interview] refused", { type: n0.type, topic: n0.topic, why: why0 || "topic" });
-    const retry = firstAsk(await ask(n0.topic, why0 || undefined));
-    const why1 = refusal(retry.next);
-    // A second try that still leans on "it" is asked anyway: a clumsy question beats none.
-    const ok = why1 === null || why1 === UNNAMED;
-    out = { facts: out.facts, backs: out.backs, next: ok ? retry.next : { type: "done", topic: "", question: "", why: "", closest: "" } };
+    const refused = [n0.topic];
+    let why = why0;
+    let next: InterviewTurnOut["next"] = { type: "done", topic: "", question: "", why: "", closest: "" };
+    // A new person's first question gets one more try: two refusals in a row left them with "every gap" and no question.
+    for (let left = fresh ? 2 : 1; left > 0; left--) {
+      const retry = firstAsk(await ask(refused, why || undefined));
+      const w = refusal(retry.next);
+      // A try that still leans on "it" is asked anyway: a clumsy question beats none.
+      if (w === null || w === UNNAMED) {
+        next = retry.next;
+        break;
+      }
+      console.info("[interview] refused again", { type: retry.next.type, topic: retry.next.topic, why: w || "topic" });
+      refused.push(retry.next.topic);
+      why = w;
+    }
+    out = { facts: out.facts, backs: out.backs, next };
   }
   // A question back always gets an answer and the same question again, even when the model won't write it.
   if (askedBack && out.next.type !== "follow_up") {
     console.info("[interview] question back answered in code");
-    const why = askedWhy || "Lookout asks so it can write about this in your resume and letters.";
+    const why = askedWhy || `${BRAND.name} asks so it can write about this in your resume and letters.`;
     out.next = { type: "follow_up", topic: answered.root.topic, question: `${why.replace(/[.!?]*$/, ".")} ${plainQuestion(answered.turn.question)}`, why: "", closest: "" };
   }
   // A missing keyword the model didn't ask about still gets asked, as a plain story question (#1485).
@@ -257,9 +272,9 @@ async function safeStep(userId: string, answered: Parameters<typeof interviewSte
     return await interviewStep(userId, answered, focus);
   } catch (e) {
     if (e instanceof BudgetError) return { note: e.message };
-    if (e instanceof AiConfigError) return { note: "Lookout's AI isn't set up yet, so it can't pick the next question. An admin can set it up under Admin > AI settings." };
+    if (e instanceof AiConfigError) return { note: `${BRAND.name}'s AI isn't set up yet, so it can't pick the next question. An admin can set it up under Admin > AI settings.` };
     console.error("[interview] step failed", e);
-    return { note: answered ? "Your answer is saved. Lookout couldn't read it just now; try again in a minute." : "Lookout couldn't pick the next question just now. Try again in a minute." };
+    return { note: answered ? `Your answer is saved. ${BRAND.name} couldn't read it just now; try again in a minute.` : `${BRAND.name} couldn't pick the next question just now. Try again in a minute.` };
   }
 }
 

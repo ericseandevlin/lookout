@@ -9,6 +9,7 @@ import { btn } from "./Settings";
 import { useConfirm } from "./Confirm";
 import { api, useStore } from "./store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 type Fact = { id: string; text: string; kind: FactKind; source: FactSource; quote: string; turnId: string | null; shareable: boolean; lockReason: string | null; createdAt: string };
 
@@ -31,7 +32,7 @@ const short = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEn
 
 const RULES: [string, string][] = [
   ["People you mention", "stored by role, never by name. A name becomes \"my manager\"."],
-  ["Complaints about people or employers", "kept as background so Lookout understands you. Never used in writing."],
+  ["Complaints about people or employers", `kept as background so ${BRAND.name} understands you. Never used in writing.`],
   ["Your employer's confidential details", "kept private (targets, client names, unreleased plans)."],
   ["Personal life", "kept private (health, family, pay, political or religious beliefs)."],
   ["Skills, projects and results", "shareable and usable in drafts. You can still make any one private."],
@@ -65,7 +66,7 @@ export function Knows() {
   };
 
   const remove = async (f: Fact) => {
-    if (!(await ask({ eyebrow: "Delete fact", title: "Delete this fact?", body: `"${short(f.text, 120)}" goes for good. Lookout won't use it in any later draft.`, confirmLabel: "Delete", danger: true }))) return;
+    if (!(await ask({ eyebrow: "Delete fact", title: "Delete this fact?", body: `"${short(f.text, 120)}" goes for good. ${BRAND.name} won't use it in any later draft.`, confirmLabel: "Delete", danger: true }))) return;
     setErr(null);
     try {
       await api(`/api/facts/${f.id}`, { method: "DELETE" });
@@ -96,8 +97,8 @@ export function Knows() {
       <ProfileTabs />
       <PageHead
         eyebrow="Search profile"
-        title="What Lookout knows about you"
-        intro="Every fact Lookout uses. Private ones never leave Lookout."
+        title={`What ${BRAND.name} knows about you`}
+        intro={`Every fact ${BRAND.name} uses. Private ones never leave ${BRAND.name}.`}
       />
       {/* The resume is read too, so say so: a short list of facts alone looked like it wasn't (#1531). */}
       {resume?.status === "done" && (
@@ -111,7 +112,7 @@ export function Knows() {
         </div>
       )}
       {err && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{err}</div>}
-      {!facts && !err && <div style={{ fontSize: font.base, color: color.t2 }}>Loading what Lookout knows…</div>}
+      {!facts && !err && <div style={{ fontSize: font.base, color: color.t2 }}>Loading what {BRAND.name} knows…</div>}
       {facts && facts.length === 0 && (
         <div style={{ ...card, fontSize: font.base, lineHeight: 1.5 }}>
           Nothing yet. <Link href="/interview" style={{ color: color.brick, fontWeight: 600 }}>Answer a question in the interview</Link> and what you say shows up here.
@@ -160,7 +161,7 @@ export function Knows() {
       {/* Saved application answers live here too, so everything Lookout collected is in one place (#1531). */}
       {state.user.autoApply && <FormAnswers heading />}
       <section aria-labelledby="rules-title" style={{ ...card, display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
-        <h2 id="rules-title" style={{ margin: 0, fontSize: font.lg, fontWeight: 700 }}>Rules Lookout applies by itself</h2>
+        <h2 id="rules-title" style={{ margin: 0, fontSize: font.lg, fontWeight: 700 }}>Rules {BRAND.name} applies by itself</h2>
         <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6, fontSize: font.base, lineHeight: 1.45 }}>
           {RULES.map(([k, v]) => (
             <li key={k}>
@@ -242,7 +243,7 @@ function Row({ f, onPatch, onDelete }: { f: Fact; onPatch: (p: { text?: string; 
       </div>
       {!f.shareable && f.lockReason && (
         <div style={{ fontSize: font.sm, lineHeight: 1.45, color: color.peachInk, background: "#FDF1E6", borderRadius: 8, padding: "7px 10px" }}>
-          {pay ? "Always private" : "Kept private by Lookout"}: {f.lockReason}
+          {pay ? "Always private" : `Kept private by ${BRAND.name}`}: {f.lockReason}
         </div>
       )}
       <div style={{ display: "flex", gap: 6 }}>

@@ -15,6 +15,7 @@ import { SearchSwitcher } from "./SearchSwitcher";
 import { trackClient } from "./track";
 import { HEARTBEAT_SECONDS } from "@/lib/events";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 export function useCounts(s: AppState) {
   const cfg = kindOf(s.profile.kind);
@@ -58,12 +59,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     ? [
         { href: "/interview", label: "Interview", on: path.startsWith("/interview") },
         materials,
-        { href: "/profile/knows", label: "What Lookout knows", on: path.startsWith("/profile/knows") },
+        { href: "/profile/knows", label: `What ${BRAND.name} knows`, on: path.startsWith("/profile/knows") },
       ]
     : [
         { href: "/profile", label: "Questions", done: answered >= total, on: path === "/profile" },
         materials,
-        { href: "/profile/sees", label: "What Lookout sees", on: path.startsWith("/profile/sees") },
+        { href: "/profile/sees", label: `What ${BRAND.name} sees`, on: path.startsWith("/profile/sees") },
       ];
   const profileTodo = subpages.some((p) => p.done === false);
   // Search profile is an accordion (#1449): open on its own pages, and a click toggles it until the next page.
@@ -87,7 +88,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: `0 ${closed ? 0 : 10}px 26px`, flexDirection: closed ? "column" : "row" }}>
-          {!closed && <div className="wordmark" style={{ flex: 1, whiteSpace: "nowrap" }}>Lookout</div>}
+          {!closed && <div className="wordmark" style={{ flex: 1, whiteSpace: "nowrap" }}>{BRAND.name}</div>}
           <button
             className="h-rail"
             onClick={() => putSettings({ railClosed: !closed })}
@@ -226,7 +227,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <main id="main" tabIndex={-1} className="lk-main" style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", outline: "none" }}>
         <div className="mob-only" style={{ position: "relative", zIndex: 8, height: 56, background: color.ink, color: "#fff", alignItems: "center", gap: 10, padding: "0 12px 0 16px" }}>
           <div className="mob-flex" style={{ display: "flex", alignItems: "center", gap: 8, height: "100%" }}>
-            <div className="wordmark">Lookout</div>
+            <div className="wordmark">{BRAND.name}</div>
             {state.user.searches && <SearchSwitcher variant="bar" />}
             <Link href="/settings" aria-label="Settings" style={{ width: 44, height: 44, marginLeft: "auto", flex: "none", display: "flex", alignItems: "center", justifyContent: "center" }}>
               <Avatar initials={initials} ring={onSettings} />

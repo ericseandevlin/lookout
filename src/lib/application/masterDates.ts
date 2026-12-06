@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/brand";
 const dashes = (s: string) => s.replace(/\s*[–—-]\s*/g, "-").toLowerCase();
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -59,7 +60,7 @@ export function looseDates(md: string, source: string): string[] {
     const short = words.length ? [] : split.filter((w) => w.length > 1 && /^[a-z0-9]+$/.test(w));
     const near = (x: string) => words.some((w) => x.includes(w)) || short.some((w) => new RegExp(`\\b${w}\\b`).test(x));
     const together = lines.some((x) => (x.includes(d) || sameDates(x, d)) && near(x));
-    if (!together) out.push(`The dates ${dates.trim()} weren't next to "${title.trim()}" in your file, so Lookout matched them by guess. Check them.`);
+    if (!together) out.push(`The dates ${dates.trim()} weren't next to "${title.trim()}" in your file, so ${BRAND.name} matched them by guess. Check them.`);
   }
   return out;
 }

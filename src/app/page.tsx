@@ -4,11 +4,12 @@ import { getAccessConfig } from "@/lib/config";
 import { Landing } from "@/components/landing/Landing";
 import { featureOn } from "@/lib/features";
 import { channelOf } from "@/lib/metrics";
+import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "Lookout · job search that reads the postings for you",
-  description: "You answer five questions about what you want. On the days you pick, Lookout searches job boards and company sites, reads each posting, and puts the jobs that fit on your board, each with a score from 1 to 5 and the reasons.",
+  title: `${BRAND.name} · job search that reads the postings for you`,
+  description: `You answer five questions about what you want. On the days you pick, ${BRAND.name} searches job boards and company sites, reads each posting, and puts the jobs that fit on your board, each with a score from 1 to 5 and the reasons.`,
   openGraph: { images: ["/landing/product.jpg"] },
 };
 

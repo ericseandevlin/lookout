@@ -47,6 +47,7 @@ import { ASHBY_QUERY, PAGE_SYSTEM, PageItems, applyUrlFor, ashbyOrgFromHtml, boa
 import { addUsd, patchReport } from "./reportStore";
 import { autoApproveField } from "./flowRules";
 import { compLabel } from "@/lib/digestComp";
+import { BRAND } from "@/lib/brand";
 
 /**
  * The auto-apply pipeline for one application: queued -> scanning -> (drafting) -> needs_review.
@@ -93,7 +94,7 @@ async function ashbyForm(org: string, id: string) {
   // Fixed public host, so the plain client is fine (fetchPage only does GET).
   const res = await fetch("https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting", {
     method: "POST",
-    headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (compatible; LookoutBot/1.0)" },
+    headers: { "content-type": "application/json", "user-agent": `Mozilla/5.0 (compatible; ${BRAND.name}Bot/1.0)` },
     body: JSON.stringify({ operationName: "ApiJobPosting", variables: { organizationHostedJobsPageName: org, jobPostingId: id }, query: ASHBY_QUERY }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -280,7 +281,7 @@ async function loadInputs(userId: string, opp: typeof schema.opportunities.$infe
   const master = await ensureMaster(userId, usage);
   const li = mats.find((m) => m.kind === "linkedin");
   const resume = withLinkedin(master?.md ?? mats.find((m) => m.kind === "resume")?.extracted?.text?.trim() ?? "", li?.url ? linkedinUrl(li.url) : null);
-  if (!resume) throw new Error("Add your resume on your profile first. Lookout drafts from it.");
+  if (!resume) throw new Error(`Add your resume on your profile first. ${BRAND.name} drafts from it.`);
   let text = opp.description;
   let hidden: string[] = [];
   let html = postingHtml;
@@ -562,7 +563,7 @@ export async function redraftLetter(appId: string, strategy?: LetterStrategy, it
     if (set?.current === strategy) return;
     if (set?.drafts[strategy]) return switchLetter(appId, item.id, strategy);
     await fillLetters(appId);
-    throw new HttpError(409, "Lookout is still writing that letter. Try again in a moment.");
+    throw new HttpError(409, `${BRAND.name} is still writing that letter. Try again in a moment.`);
   }
   await assertBudget(a.userId);
   const [opp] = await db.select().from(schema.opportunities).where(eq(schema.opportunities.id, a.opportunityId));
@@ -661,7 +662,7 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
     if (it.kind === "resume" || it.kind === "eeo") continue;
     // A form question aimed at automated tools goes to the person, never the model (#116).
     if (findTraps(it.prompt).length) {
-      out.set(it.id, { content: "", note: "This question looks planted to catch automated applications, so Lookout left it to you.", sources: [], question: `Answer this one yourself: "${it.prompt.slice(0, 200)}"` });
+      out.set(it.id, { content: "", note: `This question looks planted to catch automated applications, so ${BRAND.name} left it to you.`, sources: [], question: `Answer this one yourself: "${it.prompt.slice(0, 200)}"` });
       continue;
     }
     // A saved answer to "If yes, please explain" belongs to one question, not every copy of the label (#2084).
@@ -752,7 +753,7 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
 }
 
 /** What a submit the server lost track of records (#864). It may have gone through, so it counts as clicked (#865). */
-export const LOST_SUBMIT = "Lookout lost track of this submit, most likely because the server restarted. Check the job site and your email to see whether it went through before you send it again.";
+export const LOST_SUBMIT = `${BRAND.name} lost track of this submit, most likely because the server restarted. Check the job site and your email to see whether it went through before you send it again.`;
 
 /**
  * Re-queue work a restart interrupted, then return what's waiting. One user, or everyone.

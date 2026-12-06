@@ -5,6 +5,7 @@ import { bullets } from "./notes";
 import { sameOption } from "./fillPlan";
 import { storiesBlock } from "./stories";
 import { STRATEGY, suggestStrategy } from "./letterStrategy";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Auto-apply step 3: draft every item (#40). Two model calls per application: the ATS resume, then
@@ -120,6 +121,7 @@ Rules:
 - You may reorder, cut, merge and reword bullets, and reword the summary, to carry the posting's own terms where the experience truly supports them.
 - Keep every employer, title and date exactly as written.
 - Keep the field and specialty each line states (#1662). "10 years in water and stormwater design" never becomes "10 years in wastewater treatment design" because the posting asks for that; a keyword is never a reason to say the person worked on something else. This holds for the headline and the summary too.
+- Never swap what a line says the person did for a posting keyword (#1662). "Trained 30 servers a year on steps of service and wine pairing" never becomes "...on steps of service and responsible alcohol service": wine pairing is what they taught. Add a keyword to a line only beside what it already says, and only when the materials back it. A keyword never goes on the end of a line as a tag ("..., using POS systems"); if it doesn't fit in what was done, leave it for Skills or leave it out.
 - Keep the person's level of ownership exactly. "Helped build", "worked on", "contributed to" or "part of" never become "built", "led", "owned" or "designed"; team work stays team work. Recruiters check this in interviews.
 - A recruiter decides in about 10 seconds from the top third of page one. Write for that scan:
   - Line 2 is a headline of 12 words or fewer that positions the person for this role: their real title or function, plus the strengths this role wants. Never present the posting's title (or any title they haven't held) as theirs; a recruiter reads that as overclaiming. No year counts unless the master resume states that exact figure.
@@ -351,7 +353,7 @@ export function answersPrompt(inp: DraftInputs, items: DraftItem[]) {
 
 /** Keep a model answer only if it's usable: choice answers must be real options; otherwise it becomes a question. */
 export function checkAnswer(item: DraftItem, a: z.infer<typeof AnswersDraft>["items"][number] | undefined): Drafted {
-  if (!a) return { content: "", note: "Lookout didn't draft this one.", sources: [], question: `What should go in "${askedAs(item)}"?` };
+  if (!a) return { content: "", note: `${BRAND.name} didn't draft this one.`, sources: [], question: `What should go in "${askedAs(item)}"?` };
   let content = a.content.trim();
   let question = a.question.trim() || null;
   if (content && item.options?.length) {

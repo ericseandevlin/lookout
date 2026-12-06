@@ -143,14 +143,11 @@ export function isCommon(question: string, answer: string) {
 
 export function upsert(list: SavedAnswer[], question: string, answer: string): SavedAnswer[] {
   const key = answerKey(question);
-  // Two places in parentheses are two questions, as `match` reads them: "(Canada)" never replaces "(United States)" (#1941).
-  // Without one on either side it is the same question reworded: "Phone (mobile)" fixes "Phone" (#575).
+  // Replace only the entry `match` would hand back for this question: same key and same qualifier. "(Canada)" never
+  // replaces "(United States)" (#1941), and "Phone (mobile)" never replaces plain "Phone", or the next plain "Phone"
+  // question gets nothing (#2167). A hint or "(Required)" is no qualifier, so "Phone (Required)" still fixes "Phone" (#575).
   const q = qualifier(question);
-  const rest = list.filter((s) => {
-    if (s.key !== key && answerKey(s.question) !== key) return true;
-    const sq = qualifier(s.question);
-    return !!q && !!sq && sq !== q;
-  });
+  const rest = list.filter((s) => (s.key !== key && answerKey(s.question) !== key) || qualifier(s.question) !== q);
   return [...rest, { key, question: question.trim(), answer: answer.trim(), updatedAt: new Date().toISOString() }].sort((a, b) => a.question.localeCompare(b.question));
 }
 

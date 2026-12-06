@@ -6,6 +6,7 @@
 
 import { compLabel } from "@/lib/digestComp";
 import { parseMoney } from "@/lib/kinds";
+import { BRAND } from "@/lib/brand";
 
 const round5k = (n: number) => Math.round(n / 5000) * 5000;
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -369,7 +370,7 @@ function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; 
   // (#1796). A posted range in another currency says so below, with the range.
   const postedOther = !!i.currency && i.currency.toUpperCase() !== "USD";
   if (i.asksIn && i.asksIn !== "USD" && !postedOther && (parseMoney(i.floor) || parseMoney(i.target) || i.min || i.max)) {
-    const note = `This question asks in ${i.asksIn}. Your floor and target are in US dollars, and Lookout doesn't convert currencies, so it left this blank.`;
+    const note = `This question asks in ${i.asksIn}. Your floor and target are in US dollars, and ${BRAND.name} doesn't convert currencies, so it left this blank.`;
     return { amount: null, note, question: `${note} What do you want to ask for, in ${i.asksIn}?` };
   }
   // The same reading discovery uses for the floor, so "150" is $150,000 in both places (#761).
@@ -385,7 +386,7 @@ function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; 
   // The person decides, with their range shown in its own currency.
   if (i.currency && i.currency.toUpperCase() !== "USD") {
     const theirs = `${compLabel(lo, hi, i.currency.toUpperCase())}${i.basis === "total" ? " total cash including bonus" : ""}`;
-    const note = `Their range (${theirs}) is not in US dollars, so Lookout left this blank. It doesn't convert currencies or compare your floor with it.`;
+    const note = `Their range (${theirs}) is not in US dollars, so ${BRAND.name} left this blank. It doesn't convert currencies or compare your floor with it.`;
     return { amount: null, note, question: `${note} What do you want to ask for, in ${i.currency.toUpperCase()}?` };
   }
   // A starting pay with no top ("$150,000+") has no max to cap the ask at; a lone top ("up to $180,000") is the cap (#2026).
@@ -393,11 +394,11 @@ function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; 
   const shown = startOnly ? `${usd(lo)}+` : i.min == null ? `up to ${usd(hi)}` : `${usd(lo)} – ${usd(hi)}`;
   const range = `${shown}${i.basis === "total" ? " total cash including bonus" : ""}`;
   if (floor && floor > hi && !startOnly) {
-    const note = `Your floor (${usd(floor)}) is above their posted max (${range}), so Lookout left this blank. This role may not meet your minimum.`;
+    const note = `Your floor (${usd(floor)}) is above their posted max (${range}), so ${BRAND.name} left this blank. This role may not meet your minimum.`;
     return { amount: null, note, question: `${note} Decide whether to apply and what to ask.` };
   }
   if (i.basis === "total" && i.asksBase) {
-    const note = `Their range (${range}) is total cash, but this question asks for base. Base is lower than total cash and the posting doesn't give the split, so Lookout left this blank instead of answering with a total-cash number.`;
+    const note = `Their range (${range}) is total cash, but this question asks for base. Base is lower than total cash and the posting doesn't give the split, so ${BRAND.name} left this blank instead of answering with a total-cash number.`;
     return { amount: null, note, question: `${note} What base salary do you want to ask for?` };
   }
   const unsure = !i.basis && i.asksBase;
@@ -406,7 +407,7 @@ function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; 
     const mine = target ?? floor;
     const amount = Math.max(lo, mine ?? lo);
     const lines = [
-      `How Lookout picked ${usd(amount)} (their pay starts at ${range}, with no top posted)`,
+      `How ${BRAND.name} picked ${usd(amount)} (their pay starts at ${range}, with no top posted)`,
       mine && mine > lo
         ? `• Your ${target ? "target" : "floor"} (${usd(mine)}). Their pay goes above ${usd(lo)}, so you ask for your number.`
         : `• Their starting pay. ${mine ? `Your ${target ? "target" : "floor"} (${usd(mine)}) is below it, and` : "You gave no target, and"} asking less than they start at leaves money on the table.`,
@@ -426,7 +427,7 @@ function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; 
   const amount = Math.min(hi, Math.max(inRange ?? topQuarter, floor ?? 0));
   // The strategy in three rules, each with the reason a recruiter would give (#139).
   const lines = [
-    `How Lookout picked ${usd(amount)} (their range: ${range})`,
+    `How ${BRAND.name} picked ${usd(amount)} (their range: ${range})`,
     `• Top quarter of their range (${usd(topQuarter)}). You start high, and they still have room to come down to a number you'd take.`,
     `• Your target, if it's inside their range${inRange ? ` (${usd(inRange)})` : ""}. It's your number, and they can afford it.`,
     `• Never below your floor${floor ? ` (${usd(floor)})` : ""} or above their max (${usd(hi)}). Your walk-away number isn't your ask, and asking over budget gets you screened out.`,

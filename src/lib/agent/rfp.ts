@@ -15,6 +15,7 @@ import { LA_RAMP_URL, LaRampResponse, laRampQuery, toLaRampItem, wantsLaRamp } f
 import { DELAWARE_BIDS_URL, DelawareBidsResponse, delawareBidsQuery, toDelawareBidItem, wantsDelawareBids } from "@/lib/delawareBids";
 import { loadContext, makeReport, profileBlock, type Context } from "./discover";
 import { ensureSearchProfile } from "./searchProfile";
+import { BRAND } from "@/lib/brand";
 
 /**
  * RFP discovery (#272): SAM.gov, plus city and state portals the geo answer points at (NYC City Record
@@ -101,7 +102,7 @@ async function scoreRfps(ctx: Context, items: RfpItem[], usage: Usage) {
     }
   }
   const batches = Math.ceil(items.length / BATCH);
-  if (batches && failed === batches) throw new Error(`Lookout found ${items.length} ${items.length === 1 ? "notice" : "notices"} but couldn't score any of them. It will try again later.`);
+  if (batches && failed === batches) throw new Error(`${BRAND.name} found ${items.length} ${items.length === 1 ? "notice" : "notices"} but couldn't score any of them. It will try again later.`);
   return out;
 }
 
@@ -178,7 +179,7 @@ export async function discoverRfp(searchId: string, userId: string, trigger: "sc
       if (r.status === "rejected") console.error(`[rfp] ${portals[i].name}`, r.reason instanceof Error ? r.reason.message : r.reason);
     });
     const all = [...samResults, ...portalResults];
-    if (all.length && all.every((r) => r.status === "rejected")) throw new Error(`Lookout couldn't reach ${either(sources)} just now. It will try again later.`);
+    if (all.length && all.every((r) => r.status === "rejected")) throw new Error(`${BRAND.name} couldn't reach ${either(sources)} just now. It will try again later.`);
     const raw = samResults.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
     const portalRaw = portalResults.map((r) => (r.status === "fulfilled" ? r.value : []));
     // Notices outside the geographies the geo answer names are dropped before scoring (#272); "nationwide" or "remote" filters nothing.
