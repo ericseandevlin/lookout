@@ -288,7 +288,7 @@ function Turnstile({ siteKey, resetKey, onToken }: { siteKey: string; resetKey: 
 
 export function AuthCard({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "#EFEEEC" }}>
+    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "#EFEEEC" }}>
       <div style={{ width: "100%", maxWidth: 460, background: "#fff", borderRadius: 16, overflow: "hidden", boxShadow: "0 24px 60px rgba(29,26,15,.08)" }}>
         <div style={{ background: color.ink, color: "#fff", padding: "22px 26px" }}>
           <div className="wordmark">{BRAND.name}</div>

@@ -141,7 +141,7 @@ export function ApplicationReview({ id }: { id: string }) {
       <style>{`.lk-review{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
 .lk-posting{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:21;overflow:auto;border-radius:0 !important;box-shadow:-12px 0 40px rgba(29,26,15,.18)}
 .lk-review section[id^="s-"]{scroll-margin-top:72px}
-@media(min-width:1000px){.lk-review.with-posting{grid-template-columns:minmax(0,1fr) 380px}.lk-posting{position:sticky;top:68px;bottom:auto;width:auto;z-index:auto;max-height:calc(100vh - 84px);border-radius:14px !important;box-shadow:none}}`}</style>
+@media(min-width:1000px){.lk-review.with-posting{grid-template-columns:minmax(0,1fr) 380px}.lk-posting{position:sticky;top:68px;bottom:auto;width:auto;z-index:auto;max-height:calc(100dvh - 84px);border-radius:14px !important;box-shadow:none}}`}</style>
       <Link href="/apply" style={{ fontSize: font.base, color: color.ink }}>← All applications</Link>
       {/* The company is the biggest word; the role stands out under it, same order as the index rows (#1664). */}
       <div style={{ minWidth: 0 }}>

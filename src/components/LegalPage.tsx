@@ -22,7 +22,7 @@ export async function LegalPage({ eyebrow, title, version, children }: { eyebrow
           </Link>
         </nav>
       </header>
-      <main style={{ minHeight: "100vh", background: "#EFEEEC", padding: "32px 16px" }}>
+      <main style={{ minHeight: "100dvh", background: "#EFEEEC", padding: "32px 16px" }}>
         <article style={{ maxWidth: 680, margin: "0 auto", background: "#fff", borderRadius: 16, overflow: "hidden", boxShadow: "0 24px 60px rgba(29,26,15,.08)" }}>
           <div style={{ padding: "28px 26px 34px", fontSize: font.md, lineHeight: 1.6, color: "#3B362C" }}>
             <div style={{ fontSize: font.base, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: color.brick }}>{eyebrow}</div>

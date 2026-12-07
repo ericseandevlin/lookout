@@ -22,7 +22,7 @@ export function Modal({ title, kicker, close, children, chat }: { title: string;
         aria-modal="true"
         aria-labelledby="rv-modal-title"
         onKeyDown={(e) => e.key === "Escape" && close()}
-        style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: chat ? 640 : 560, maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100vh - 64px)", ...(chat && { height: 720 }), display: "flex", flexDirection: "column", background: "#EFEEEC", borderRadius: 16, overflow: "hidden", zIndex: 31, boxShadow: "0 24px 60px rgba(29,26,15,.3)" }}
+        style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: chat ? 640 : 560, maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100dvh - 64px)", ...(chat && { height: 720 }), display: "flex", flexDirection: "column", background: "#EFEEEC", borderRadius: 16, overflow: "hidden", zIndex: 31, boxShadow: "0 24px 60px rgba(29,26,15,.3)" }}
       >
         <div style={{ background: color.ink, color: "#fff", padding: "18px 22px", display: "flex", alignItems: "flex-start", gap: 12 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
