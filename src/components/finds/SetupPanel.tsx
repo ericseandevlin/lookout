@@ -6,6 +6,7 @@ import { kindOf } from "@/lib/kinds";
 import { CheckIcon } from "../icons";
 import { useStore } from "../store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 export function SetupPanel({ answered, sources }: { answered: number; sources: number }) {
   const { state } = useStore();
@@ -23,16 +24,16 @@ export function SetupPanel({ answered, sources }: { answered: number; sources: n
   const now = !d1 ? 1 : !d2 ? 2 : 0;
   const tiles = [
     { n: 1, done: d1, status: d1 ? "Done" : `${answered} of ${total} answered`, title: cfg.id === "rfp" ? "Answer the questions" : "Answer five questions", body: cfg.id === "rfp" ? "What your business can do, the contracts you want, and where you can work." : "What you want next, the comp you need, and what’s off the table.", href: "/profile", btn: d1 ? "Review answers" : answered > 0 ? "Continue" : "Start profile" },
-    { n: 2, done: d2, status: d2 ? `${sources} of 3 added` : "Resume needed", title: "Add your materials", body: "Your resume, LinkedIn and any links. Lookout reads these to fill in gaps and to write in your voice.", href: "/profile/materials", btn: d2 ? "Review materials" : "Add materials" },
-    { n: 3, done: false, status: s3, title: "Lookout gets to work", body: "New matches land here each week with a green dot. Pin, archive and move them through stages as you go." },
+    { n: 2, done: d2, status: d2 ? `${sources} of 3 added` : "Resume needed", title: "Add your materials", body: `Your resume, LinkedIn and any links. ${BRAND.name} reads these to fill in gaps and to write in your voice.`, href: "/profile/materials", btn: d2 ? "Review materials" : "Add materials" },
+    { n: 3, done: false, status: s3, title: `${BRAND.name} gets to work`, body: "New matches land here each week with a green dot. Pin, archive and move them through stages as you go." },
   ];
   return (
     <div className="setup board-sec lk-in" style={{ background: color.ink, color: "#fff", display: "flex", flexDirection: "column" }}>
       <div>
         <div style={{ fontSize: font.base, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: color.orange }}>Getting started</div>
-        <div className="setup-title" style={{ fontWeight: 700, letterSpacing: "-0.01em", marginTop: 6, textWrap: "pretty" }}>Tell Lookout what you&apos;re looking for</div>
+        <div className="setup-title" style={{ fontWeight: 700, letterSpacing: "-0.01em", marginTop: 6, textWrap: "pretty" }}>Tell {BRAND.name} what you&apos;re looking for</div>
         <div style={{ fontSize: font.base, lineHeight: 1.5, color: "#C9C1B5", marginTop: 6, maxWidth: 620, textWrap: "pretty" }}>
-          Lookout searches for new roles every week and scores each one against your profile. The more it knows about you, the better the matches on this board.
+          {BRAND.name} searches for new roles every week and scores each one against your profile. The more it knows about you, the better the matches on this board.
         </div>
       </div>
       <div className="setup-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>

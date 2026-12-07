@@ -5,7 +5,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { draftToDocx } from "./docx";
-import { answersBox, checksBox, CONFIRMATION, pickOne, pickOptions, planFill, uploadLabels, type FillStep } from "./fillPlan";
+import { answersBox, checksBox, CONFIRMATION, pickOne, pickOptions, placeName, planFill, uploadLabels, type FillStep } from "./fillPlan";
 import { letterHeaderFrom, type Template } from "./resumeLayout";
 import { getAutoApplySettings } from "@/lib/apply";
 import { resolve } from "./eeo";
@@ -13,8 +13,9 @@ import { fileSafe } from "./fileName";
 import { loadEeo } from "./eeoStore";
 import { autoSubmitOn, CAPTCHA_STOP } from "./submitMode";
 import { patchReport } from "./reportStore";
-import { statusAfterFill } from "./flowRules";
+import { statusAfterFill, submitClicked } from "./flowRules";
 import { countryOption, phoneCountryOf } from "./phoneCountry";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Auto-apply step 5, browser half (#42): fill the real form with the approved versions in headless
@@ -68,7 +69,7 @@ export async function preparePacket(appId: string) {
     const { consent, profile } = await loadEeo(a.userId);
     if (consent)
       for (const i of items.filter((x) => x.kind === "eeo")) {
-        const answer = resolve(profile, i.prompt, i.options);
+        const answer = resolve(profile, i.prompt, i.options, i.fieldType === "multiselect");
         // The options go along (#1093): radios labeled "question + option" need them to find the answer's radio.
         if (answer) steps.push({ prompt: i.prompt, required: false, itemKind: "eeo", kind: "choice", content: answer, ...(i.options?.length ? { options: i.options } : {}) });
       }
@@ -138,11 +139,11 @@ export async function runFill(appId: string, mode: "test" | "submit"): Promise<F
         report.stopped = CAPTCHA_STOP;
         report.captcha = true;
       }
-      else if (outcome === "unknown") report.stopped = "Lookout clicked Submit but didn't see a confirmation. Check the screenshot and your email before sending again.";
+      else if (outcome === "unknown") report.stopped = `${BRAND.name} clicked Submit but didn't see a confirmation. Check the screenshot and your email before sending again.`;
       else report.confirmation = (await outcome.innerText().catch(() => "")).slice(0, 300);
     } catch (e) {
       const why = e instanceof Error ? e.message.split("\n")[0] : "an error";
-      report.stopped = `Lookout clicked Submit, then hit an error (${why}). Check your email before sending again.`;
+      report.stopped = `${BRAND.name} clicked Submit, then hit an error (${why}). Check your email before sending again.`;
     }
     return report;
   } finally {
@@ -160,12 +161,24 @@ type ConfirmPage = Pick<Page, "evaluate" | "getByText" | "waitForTimeout">;
 const BEFORE_SUBMIT = "__lookoutBeforeSubmit";
 
 /**
- * Mark the page, then count the confirmation lines it already shows. Posting text beside the form can already match
+ * Mark the page, then read the confirmation lines it already shows. Posting text beside the form can already match
  * ("Thanks for applying to Acme!"), so on this page only a line past these counts (#784).
  */
 export async function beforeSubmit(page: ConfirmPage) {
   await page.evaluate((m) => void ((window as unknown as Record<string, boolean>)[m] = true), BEFORE_SUBMIT).catch(() => {});
-  return page.getByText(CONFIRMATION).count().catch(() => 0);
+  return confirmationTexts(page);
+}
+
+/** The matched words of each confirmation line on the page, in order, lowercase: other text in the element may change. */
+async function confirmationTexts(page: ConfirmPage) {
+  const all = page.getByText(CONFIRMATION);
+  const n = await all.count().catch(() => 0);
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const text = (await all.nth(i).innerText().catch(() => "")).replace(/\s+/g, " ");
+    out.push((text.match(CONFIRMATION)?.[0] ?? text).trim().toLowerCase());
+  }
+  return out;
 }
 
 /**
@@ -173,15 +186,21 @@ export async function beforeSubmit(page: ConfirmPage) {
  * mark is gone), every line there is new: Greenhouse's thank-you page has one, and waiting for a line past the posting's
  * count read a sent application as unconfirmed (#2003). Stops early once `wait.over` is set.
  */
-export async function newConfirmation(page: ConfirmPage, seen: number, wait: { over: boolean } = { over: false }, timeout = 25000, every = 250) {
+export async function newConfirmation(page: ConfirmPage, seen: string[], wait: { over: boolean } = { over: false }, timeout = 25000, every = 250) {
   // Counted in steps, not by the clock, so a stand-in page in tests doesn't wait the full time.
   for (let waited = 0; !wait.over; waited += every) {
     // null while the page is between documents: look again.
     const samePage = await page.evaluate((m) => !!(window as unknown as Record<string, boolean>)[m], BEFORE_SUBMIT).catch(() => null);
     if (samePage !== null) {
-      const at = samePage ? seen : 0;
-      const n = await page.getByText(CONFIRMATION).count().catch(() => 0);
-      if (n > at) return page.getByText(CONFIRMATION).nth(at);
+      // Matched by text, not by count: a page that swaps the posting for its thank-you can keep the count the same.
+      // The extension does the same (#1290, #2105).
+      const left = new Map<string, number>();
+      if (samePage) for (const t of seen) left.set(t, (left.get(t) ?? 0) + 1);
+      for (const [i, t] of (await confirmationTexts(page)).entries()) {
+        const k = left.get(t) ?? 0;
+        if (!k) return page.getByText(CONFIRMATION).nth(i);
+        left.set(t, k - 1);
+      }
     }
     if (waited >= timeout) break;
     await page.waitForTimeout(every).catch(() => {});
@@ -209,8 +228,10 @@ export const isPhoneCountry = (e: Element) => {
 };
 
 /** The control whose label is the question. Of two "Country" controls, the one that isn't the phone's picker (#1505). */
-async function exactControl(page: Page, prompt: string) {
+async function exactControl(page: Page, prompt: string, nth = 0) {
   const exact = page.getByLabel(labelIs(prompt));
+  // The second "If yes, please explain" is the second box with that label (#2084).
+  if (nth) return exact.nth(nth);
   const n = /^\s*country\s*$/i.test(prompt) ? await exact.count() : 0;
   for (let i = 0; n > 1 && i < n; i++) if (!(await exact.nth(i).evaluate(isPhoneCountry).catch(() => false))) return exact.nth(i);
   return exact.first();
@@ -287,7 +308,8 @@ async function letterBox(page: Page, prompt: string) {
  */
 async function pickLine(page: Page, field: ReturnType<Page["getByLabel"]>, line: string, options?: string[]) {
   const i = options?.length ? pickOne(line, options) : -1;
-  const want = i >= 0 ? options![i] : line;
+  // A list that loads as you type finds "United States", not "USA" (#2032).
+  const want = i >= 0 ? options![i] : (placeName(line) ?? line);
   await field.click();
   const multi =
     (await field.evaluate((e) => e.getAttribute("aria-multiselectable") === "true" || !!e.closest?.("[aria-multiselectable=true], [class*=--is-multi]")).catch(() => false)) ||
@@ -306,6 +328,20 @@ async function pickLine(page: Page, field: ReturnType<Page["getByLabel"]>, line:
 }
 
 /** Find the control for one question by its label and put the approved answer in. */
+// Same words as OTHER_DOC in scan.ts (#1937); the extension's fileInputFor has the same check (#2116).
+const OTHER_DOC = /portfolio|(?:work|writing) samples?|transcripts?|references?/i;
+const namesOtherDoc = (t: string) => OTHER_DOC.test(t) && !/cover\s*letter/i.test(t);
+
+/** In the page: an upload's labels, then its boxes a few levels up while they hold no other upload (#2116). */
+function uploadText(e: Element): string {
+  const input = e as HTMLInputElement;
+  const parts = [...(input.labels ?? [])].map((l) => l.textContent ?? "");
+  parts.push(input.getAttribute("aria-label") ?? "");
+  let n = input.parentElement;
+  for (let i = 0; n && i < 3 && n.querySelectorAll("input[type=file]").length === 1; i++, n = n.parentElement) parts.push(n.textContent ?? "");
+  return parts.join(" ");
+}
+
 async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: string }> {
   try {
     if (s.kind === "file") {
@@ -336,7 +372,9 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
         const typed = await typeLetter();
         if (typed) return typed;
       }
-      const found = own ? box.locator("input[type=file]").first() : fallback >= 0 ? page.locator("input[type=file]").nth(fallback) : null;
+      let found = own ? box.locator("input[type=file]").first() : fallback >= 0 ? page.locator("input[type=file]").nth(fallback) : null;
+      // The letter's second upload must not be one that names another document: "Transcript" or "Portfolio" (#2116).
+      if (found && !own && letter && (await found.count()) && namesOtherDoc(await found.evaluate(uploadText))) found = null;
       // An upload this fill already put a file in is taken: a combined "Resume/Cover Letter" box would get the letter
       // over the resume (#1633). The extension's fileInputFor does the same.
       const input = found && (await found.count()) && !(await found.evaluate((e) => e.hasAttribute("data-lookout-filled"))) ? found : null;
@@ -347,7 +385,7 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
       return { ok: true, how: "uploaded .docx" };
     }
     // The label that is the question first, then any label holding it: "Website" is not the earlier "Portfolio Website" (#698).
-    const exact = await exactControl(page, s.prompt);
+    const exact = await exactControl(page, s.prompt, s.nth);
     // "Select any that apply" (#165) and one-of radio questions (#694) are a group of boxes under one legend, with no single labeled control.
     const boxes = page.locator("input[type=checkbox], input[type=radio]");
     // The group named by the question itself first: "Do you require sponsorship?" is not the later group
@@ -357,7 +395,7 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
     // is not "If other, how did you hear about us?" (#952).
     const hasExact = (await exact.count()) > 0;
     const groupFirst = !hasExact && s.kind === "choice" && (await named.count()) > 0;
-    const field = hasExact ? exact : page.getByLabel(labelHas(s.prompt)).first();
+    const field = hasExact ? exact : page.getByLabel(labelHas(s.prompt)).nth(s.nth ?? 0);
     const tag = !groupFirst && (await field.count()) ? await field.evaluate((e) => `${e.tagName.toLowerCase()}:${e.getAttribute("type") ?? ""}:${e.getAttribute("role") ?? ""}`) : "";
     // A [role=radiogroup] named by aria-labelledby is the labeled control itself.
     const labeledGroup = /:(radio)?group$/.test(tag);
@@ -489,7 +527,7 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
  * "165 thousand" and "1.2 million"; a lone lowercase m after a space ("5 m") is left alone, as months or minutes (#1585).
  * The second end may start with any currency mark or code: "£60 - £70k" is 60000, as "$60 - $70k" is (#1771).
  * "And" joins the ends like "to": "Between 150 and 170k" is 150000 (#1851). "1,2 Mio", "1.2 mil" and "25 lakh" are
- * 1200000, 1200000 and 2500000 (#1863).
+ * 1200000, 1200000 and 2500000 (#1863). "Mid 170s" is 175000 (#2090).
  */
 const DOT_THOUSANDS = /(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g;
 // A space, no-break space, narrow no-break space or apostrophe between groups of three is thousands too: "150 000 €" and
@@ -511,17 +549,35 @@ const bigUnits = (t: string) =>
     return a ? `${n(a)}${sep}${n(b)}` : n(b);
   });
 
+// Pay said by its decade (#2090): "Low 200s" and "$200s" are 200000, "Mid 170s" 175000, "High 150s" 158000. A number in
+// the hundreds, or two digits after a $; "late 20s" (an age) and "1990s" are left alone.
+const DECADE = /(?:\b(low(?:er)?|mid(?:dle)?|high(?:er)?|upper)[\s-]+(?:the\s+)?)?(\$\s?)?(?<![\d.,])(\d{2,3})['’]?s\b/gi;
+const decades = (t: string) =>
+  t.replace(DECADE, (all, part: string | undefined, dollar: string | undefined, n: string) => {
+    if (!dollar && n.length < 3) return all;
+    const p = (part ?? "").toLowerCase();
+    return String(+n * 1000 + (p.startsWith("mid") ? 5000 : /^(?:high|upper)/.test(p) ? 8000 : 0));
+  });
+
+const DECIMAL_COMMA = /(?<![\d.,])(\d+),(\d{1,2})(?![\d.,])/g;
+
 export const numberAnswer = (t: string) => {
-  t = bigUnits(t);
+  t = decades(bigUnits(t));
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
   t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
   t = t.replace(SPACE_THOUSANDS, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""));
-  const m = t.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?\d[\d,]*(?:\.\d+)?((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b))?/);
+  // A lone comma before one or two digits is a decimal point: "7,5" is 7.5 and "$85,50" is 85.50, not 75 or 8550 (#2118).
+  t = t.replace(DECIMAL_COMMA, "$1.$2");
+  const m = t.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?)?/);
   if (!m) return "";
   const n = m[1].replace(/,/g, "");
-  const unit = m[2] ?? (Number(n) < 1000 ? m[3] : undefined);
-  return unit ? String(Math.round(Number(n) * (unit.trim()[0].toLowerCase() === "m" ? 1e6 : 1e3))) : n;
+  const unit = m[2] ?? (Number(n) < 1000 ? m[4] : undefined);
+  if (unit) return String(Math.round(Number(n) * (unit.trim()[0].toLowerCase() === "m" ? 1e6 : 1e3)));
+  // A range's second end written out covers a bare first end, as its k does: "$120-150,000" is 120000, not 120 (#2131).
+  // Only when the thousands land within the range's top half: "5 - 10 years" and "2 to 3" stay as they are.
+  const top = m[3] ? Number(m[3].replace(/,/g, "")) : 0;
+  return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
 };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -530,13 +586,16 @@ const MONTH_WORD = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|
 
 /**
  * The answer as yyyy-mm-dd for a date field: "12/01/2026" (month first, as US forms ask), "December 1, 2026" and
- * "1 Dec 2026" all read as "2026-12-01", as do "2026/12/01" and "12/01/26" (#1295). "" when the answer holds no date
- * or a day the month doesn't have. The extension does the same (#1242).
+ * "1 Dec 2026" all read as "2026-12-01", as do "2026/12/01" and "12/01/26" (#1295). A time from now, "ASAP" or "Two weeks
+ * after an offer", counts from today, and a day past the month's end is its last day: the field is never left blank when the
+ * answer names a time (#2021). "" only when it names none ("Open to discuss"). The extension does the same (#1242).
  */
 export const dateAnswer = (t: string) => {
-  // A day the month doesn't have ("2026-02-30") is dropped by the field, so it reads as no date (#1295).
+  // A day past the month's end is the month's last day: "2026-02-30" is 2026-02-28, not a blank field (#2021). No month 13.
   const iso = (y: number, m: number, d: number) =>
-    m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate() ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : "";
+    m >= 1 && m <= 12 && d >= 1 && d <= 31
+      ? `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, "0")}`
+      : "";
   const mon = (w: string) => MONTHS.indexOf(w.slice(0, 3).toLowerCase()) + 1;
   // Year first with - or / ("2026/12/01"), and month first with a two-digit year ("12/15/26" is 2026) (#1295).
   // Dots too, and dots with the day first, the way dotted dates are written ("2026.12.01", "01.12.2026") (#1774).
@@ -556,6 +615,10 @@ export const dateAnswer = (t: string) => {
   // "1-Dec-2026" and "1st of December 2026" too (#1774).
   m = t.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${MON}(?:,?\s+|-)(\d{4})\b`, "i"));
   if (m) return iso(+m[3], mon(m[2]), +m[1]);
+  // Part of a month: "Early January" is the 1st, "Mid-January" the 15th, "End of January 2027" its last day. With no year,
+  // the next time it comes; this month's start that has passed is today (#2031).
+  m = t.match(new RegExp(String.raw`\b${MONTH_PART}[\s-]+(?:the\s+)?${NO_YEAR_MONTH}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
+  if (m) return m[3] ? iso(+m[3], mon(m[2]), partDay(m[1])) : soonest(iso, mon(m[2]), partDay(m[1]));
   // A month and year with no day, "January 2027", "Jan. 2027", "01/2027" or "2027-01", is the first of that month (#1801).
   // Whole month names only, so "market 2026" is no date. A dash may join them: "Dec-2026" (#1862).
   m = t.match(new RegExp(String.raw`\b${MONTH_WORD}(?:,?\s+|-)(\d{4})\b`, "i"));
@@ -570,7 +633,153 @@ export const dateAnswer = (t: string) => {
   if (m) return nextDay(iso, mon(m[1]), +m[2]);
   m = t.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${NO_YEAR_MONTH}(?![a-z])`, "i"));
   if (m) return nextDay(iso, mon(m[2]), +m[1]);
+  // A month and day with no year, "12/1" or "1/15", is the next time that day comes, month first as US forms ask, day first
+  // when the first number can't be a month. "1/2 a month" and "24/7" are no date (#2031).
+  m = t.match(/(?<![\d/.])(\d{1,2})\/(\d{1,2})(?![\d/])(?!\s*(?:a\s+)?(?:days?|weeks?|wks?|months?|mos?|years?|yrs?|hours?|hrs?)\b)/i);
+  if (m && `${+m[1]}/${+m[2]}` !== "24/7") {
+    const dayFirst = +m[1] > 12 && +m[2] <= 12;
+    const d = nextDay(iso, dayFirst ? +m[2] : +m[1], dayFirst ? +m[1] : +m[2]);
+    if (d) return d;
+  }
+  return fromNow(iso, t);
+};
+
+const MONTH_PART = String.raw`(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)`;
+/** The day a part of a month names: early is the 1st, mid the 15th, late or end the last (iso caps 31 at the month's end). */
+const partDay = (part: string) => (/^(?:early|beginning|start)/i.test(part) ? 1 : /^mid/i.test(part) ? 15 : 31);
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+const COUNT_WORDS = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const COUNT = String.raw`(\d{1,2}|(?:a\s+)?couple(?:\s+of)?|next|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+
+/**
+ * A start date given as a time from now: "ASAP", "Immediately" or "Today" is today, "Tomorrow" tomorrow, and "2 weeks",
+ * "Two weeks after an offer", "two-week notice", "2-3 weeks" (the first end) or "1 month notice" that long from today (#2021). Years and
+ * experience are not start dates: "5 years in marketing" is no date.
+ */
+const fromNow = (iso: (y: number, m: number, d: number) => string, t: string) => {
+  const now = new Date();
+  const at = (days: number, months = 0) => {
+    const x = new Date(now.getFullYear(), now.getMonth() + months, 1);
+    const day = Math.min(now.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()) + days;
+    const d = new Date(x.getFullYear(), x.getMonth(), day);
+    return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  };
+  const span = spanAnswer(iso, t, now);
+  if (span) return span;
+  const m = t.match(
+    new RegExp(String.raw`\b${COUNT}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${COUNT_WORDS.slice(1).join("|")})\s*)?(days?|weeks?|wks?|fortnights?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"),
+  );
+  if (m) {
+    const w = m[1].toLowerCase();
+    const n = /^\d/.test(w) ? +w : /couple/.test(w) ? 2 : w === "next" || w === "an" ? 1 : COUNT_WORDS.indexOf(w) || 1;
+    const unit = m[2].toLowerCase();
+    return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : unit.startsWith("f") ? at(14 * n) : at(0, n);
+  }
+  // Checked after the count: "Two weeks from today", "A month from now" and "Not immediately; 4 weeks notice" name a time
+  // from now, not today (#2052).
+  if (/\b(?:asap|a\.s\.a\.p|as\s+soon\s+as\s+possible|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(t)) return at(0);
+  if (/\btomorrow\b/i.test(t)) return at(1);
+  // A weekday is the next one to come: "Monday" or "Next Monday" a week on when today is Monday, "This Monday" today (#2031).
+  const wd = t.match(/\b(?:(this|next|coming|following)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+  if (wd) {
+    const ahead = (WEEKDAYS.indexOf(wd[2].toLowerCase()) - now.getDay() + 7) % 7;
+    return at(ahead === 0 && wd[1]?.toLowerCase() !== "this" ? 7 : ahead);
+  }
+  // "End of the week" is the coming Friday, "end of the month" this month's last day, "end of the year" December 31 (#2031).
+  const end = t.match(/\bend\s+of\s+(?:the\s+|this\s+)?(week|month|year)\b/i)?.[1].toLowerCase();
+  if (end === "week") return at((5 - now.getDay() + 7) % 7);
+  if (end === "month") return iso(now.getFullYear(), now.getMonth() + 1, 31);
+  if (end === "year") return iso(now.getFullYear(), 12, 31);
+  // A month alone, "January" or "Available in March", is its 1st, the next time it comes; this month is today (#2031).
+  const mo = t.match(new RegExp(String.raw`\b${NO_YEAR_MONTH}(?![a-z])`, "i"));
+  return mo ? soonest(iso, MONTHS.indexOf(mo[1].slice(0, 3).toLowerCase()) + 1, 1) : yearAnswer(iso, t, now);
+};
+
+type Iso = (y: number, m: number, d: number) => string;
+// "Early", "mid", "late" or "end of" before a quarter, a season or a year (#2088).
+const SPAN_PART = String.raw`(?:(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?)?`;
+
+/**
+ * The first day of a span still ahead (#2088): the day m/d itself, or today when the span from it to the end of month endM
+ * has begun. With no year, the next time it comes: "Q1" on December 3 is January 1, "Q4" is today. With "next" (strict) a
+ * span already under way is skipped. With a year, that year's day.
+ */
+const spanDay = (iso: Iso, now: Date, m: number, d: number, endM: number, y?: number, strict = false) => {
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const fits = (yy: number) => {
+    const from = Date.UTC(yy, m - 1, Math.min(d, new Date(Date.UTC(yy, m, 0)).getUTCDate()));
+    const to = Date.UTC(endM < m ? yy + 1 : yy, endM, 0);
+    return from >= today ? iso(yy, m, d) : !strict && to >= today ? iso(now.getFullYear(), now.getMonth() + 1, now.getDate()) : "";
+  };
+  if (y) return fits(y) || iso(y, m, d);
+  const yr = now.getFullYear();
+  return fits(yr - 1) || fits(yr) || fits(yr + 1);
+};
+
+/** A part of a three-month span starting at month s: the first day, the 15th of the middle month, the third month's 1st, its last. */
+const partOf = (part: string | undefined, s: number): [number, number, number] => {
+  const mo = (k: number) => ((s - 1 + k) % 12) + 1;
+  const p = (part ?? "").toLowerCase();
+  return p.startsWith("mid") ? [mo(1), 15, mo(2)] : p === "late" ? [mo(2), 1, mo(2)] : p.startsWith("end") ? [mo(2), 31, mo(2)] : [s, 1, mo(2)];
+};
+
+const SEASONS: Record<string, number> = { spring: 3, summer: 6, fall: 9, autumn: 9, winter: 12 };
+
+/**
+ * A start date named by a quarter, a season, a holiday or a part of next month (#2088): "Q1 2027" and "Next quarter" are a
+ * quarter's first day, "End of Q1" its last, "Summer" June 1, "Winter 2027" January 1 2027, "After the holidays" January 2,
+ * "Beginning of next month" its 1st and "End of next month" its last day. "" when none is named.
+ */
+const spanAnswer = (iso: Iso, t: string, now: Date) => {
+  const yr = now.getFullYear();
+  let m = t.match(/\b(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?(?:next|coming|following)\s+month\b/i);
+  if (m) {
+    const next = new Date(yr, now.getMonth() + 1, 1);
+    return iso(next.getFullYear(), next.getMonth() + 1, partDay(m[1]));
+  }
+  m = t.match(new RegExp(String.raw`\b${SPAN_PART}q([1-4])(?:\s*(?:of\s+)?((?:19|20)\d{2}))?\b`, "i"));
+  if (m) {
+    const [mo, d, end] = partOf(m[1], 3 * +m[2] - 2);
+    return spanDay(iso, now, mo, d, end, m[3] ? +m[3] : undefined);
+  }
+  m = t.match(new RegExp(String.raw`\b${SPAN_PART}(?:(next|this|coming|current)\s+)?quarter\b`, "i"));
+  if (m && (m[1] || m[2])) {
+    const q = Math.floor(now.getMonth() / 3) + (/^(?:next|coming)$/i.test(m[2] ?? "") ? 1 : 0);
+    const [mo, d, end] = partOf(m[1], (q % 4) * 3 + 1);
+    return spanDay(iso, now, mo, d, end, yr + Math.floor(q / 4));
+  }
+  m = t.match(new RegExp(String.raw`\b${SPAN_PART}(?:(this|next|coming)\s+)?(spring|summer|fall|autumn|winter)(?![a-z])(?:\s+(?:of\s+)?((?:19|20)\d{2}))?`, "i"));
+  if (m) {
+    const y = m[4] ? +m[4] : undefined;
+    // "Winter 2027" is that year's first months, from January; winter with no year starts in December.
+    const [mo, d, end] = partOf(m[1], y && m[3].toLowerCase() === "winter" ? 1 : SEASONS[m[3].toLowerCase()]);
+    return spanDay(iso, now, mo, d, end, y, /^(?:next|coming)$/i.test(m[2] ?? ""));
+  }
+  if (/\b(?:after|following|post)\s+(?:the\s+)?(?:holidays?|new\s+year(?:['’]s)?)(?![a-z])/i.test(t)) return spanDay(iso, now, 1, 2, 1);
+  if (/\b(?:after|following|post)\s+(?:christmas|xmas)\b/i.test(t)) return spanDay(iso, now, 12, 26, 12);
+  if (/\bin\s+the\s+new\s+year\b/i.test(t)) return spanDay(iso, now, 1, 1, 1);
   return "";
+};
+
+// A year is a date only when it is the whole answer, after a word like "Available" or "Starting": "market 2026",
+// "2026-2027" and "2026-12-011" are not (#1801, #1862).
+const YEAR_LEAD = String.raw`(?:(?:available|availability|starting|start|from|in|by|sometime|around|about)\s+)*`;
+
+/**
+ * A year with no month (#2088): "2027" and "Early 2027" are January 1, "Mid 2027" July 1, "Late 2027" October 1, "End of
+ * 2027" December 31, and "Next year" the same for next year. Only this year and the next five; a span under way is today.
+ * The whole answer only.
+ */
+const yearAnswer = (iso: Iso, t: string, now: Date) => {
+  const m = t.match(new RegExp(String.raw`^\W*${YEAR_LEAD}${SPAN_PART}(next\s+year|(?:19|20)\d{2})\W*$`, "i"));
+  if (!m) return "";
+  const yr = now.getFullYear();
+  const y = /^next/i.test(m[2]) ? yr + 1 : +m[2];
+  if (y < yr || y > yr + 5) return "";
+  const p = (m[1] ?? "").toLowerCase();
+  const [mo, d, end] = p.startsWith("mid") ? [7, 1, 8] : p === "late" ? [10, 1, 12] : p.startsWith("end") ? [12, 31, 12] : p ? [1, 1, 4] : [1, 1, 12];
+  return spanDay(iso, now, mo, d, end, y);
 };
 
 // Whole month names and their short forms; "may" only when no word follows it.
@@ -580,7 +789,16 @@ const NO_YEAR_MONTH = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il
 const nextDay = (iso: (y: number, m: number, d: number) => string, m: number, d: number) => {
   const now = new Date();
   const y = now.getFullYear();
-  return Date.UTC(y, m - 1, d) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, m, d) : iso(y, m, d);
+  // "Feb 30" is the month's last day, so compare that day, not March 2 (#2021).
+  const day = Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate());
+  return Date.UTC(y, m - 1, day) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, m, d) : iso(y, m, d);
+};
+
+/** As nextDay, but a day already past in this month is today: "Early December" on December 3 is not next year (#2031). */
+const soonest = (iso: (y: number, m: number, d: number) => string, m: number, d: number) => {
+  const now = new Date();
+  const y = now.getFullYear();
+  return m === now.getMonth() + 1 && Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate()) < now.getDate() ? iso(y, m, now.getDate()) : nextDay(iso, m, d);
 };
 
 /**
@@ -597,6 +815,7 @@ export async function startFill(appId: string, mode: "test" | "submit"): Promise
     if (!claimed.length) return false;
   }
   void (async () => {
+    const started = new Date().toISOString();
     let fill: FillReport;
     try {
       fill = await runFill(appId, mode);
@@ -606,9 +825,11 @@ export async function startFill(appId: string, mode: "test" | "submit"): Promise
     const [a] = await db.select().from(schema.applications).where(eq(schema.applications.id, appId));
     if (!a) return;
     if (mode === "test") {
-      // A submit that started and finished while this test ran keeps its record: dropping "clicked" would offer
-      // Submit for me again on an application that may have gone out (#923, #865).
-      await patchReport(appId, (r) => (r.fill?.mode === "submit" ? r : { ...r, fill }), { updatedAt: new Date() });
+      // A submit that clicked, or that started and finished while this test ran, keeps its record: dropping "clicked"
+      // would offer Submit for me again on an application that may have gone out (#923, #865). An older submit that
+      // stopped before the click gives way, or the review page waits forever for this test's result (#2065).
+      const keep = (f: FillReport | undefined) => f?.mode === "submit" && (submitClicked(f) || f.at >= started);
+      await patchReport(appId, (r) => (keep(r.fill) ? r : { ...r, fill }), { updatedAt: new Date() });
       return;
     }
     // Read before the transaction: a query on `db` inside it needs a second connection while the first is held.

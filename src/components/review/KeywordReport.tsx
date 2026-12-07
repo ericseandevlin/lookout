@@ -60,7 +60,7 @@ export function KeywordReport({ d, rows, reload, locked }: { d: Detail; rows: Ke
         {d.keywordsApproved
           ? `You approved these ${used.length} keywords and the resume below uses them. Change the list and you'll be asked again.`
           : "Green keywords are backed by your resume or notes and go in. Red ones aren't backed yet, so they stay out unless you add the experience. Click a keyword to see where the posting asks for it and what backs it. Nothing goes in until you press \u201cUse these keywords\u201d."}
-        {d.keywordsApproved && k.length > 0 && ` Keyword match ${k.filter((x) => x.before).length}/${k.length} → ${k.filter((x) => x.after).length}/${k.length}.`}
+        {d.keywordsApproved && k.length > 0 && ` Approved keywords in the resume ${k.filter((x) => x.before).length}/${k.length} → ${k.filter((x) => x.after).length}/${k.length}.`}
       </div>
       {!locked && rows.some((r) => !r.removed && !r.support) && (
         <div style={{ fontSize: font.base }}>

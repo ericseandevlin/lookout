@@ -48,6 +48,13 @@ export function parseTemplate(template: string): Chunk[] {
 
 export const blankCount = (chunks: Chunk[]) => chunks.reduce((c, ch) => c + ch.parts.filter((p) => "blank" in p).length, 0);
 
+/** A typed "$" or "%" the template already writes around the blank is not written twice ("$$310,000", #1662). */
+function bare(v: string, before?: Part, after?: Part): string {
+  if (before && "text" in before && before.text.endsWith("$")) v = v.replace(/^\$\s*/, "");
+  if (after && "text" in after && after.text.startsWith("%")) v = v.replace(/\s*%$/, "");
+  return v;
+}
+
 /** The finished sentence for these fills, or "" when a required blank is still empty. */
 export function fillTemplate(chunks: Chunk[], fills: string[]): string {
   const val = (i: number) => (fills[i] ?? "").trim();
@@ -56,7 +63,7 @@ export function fillTemplate(chunks: Chunk[], fills: string[]): string {
     const empty = ch.parts.some((p) => "blank" in p && !val(p.blank));
     if (empty && !ch.optional) return "";
     if (empty) continue;
-    out += ch.parts.map((p) => ("blank" in p ? val(p.blank) : p.text)).join("");
+    out += ch.parts.map((p, i) => ("blank" in p ? bare(val(p.blank), ch.parts[i - 1], ch.parts[i + 1]) : p.text)).join("");
   }
   out = out.replace(/\s+/g, " ").replace(/[\s,;:]+$/, "").trim();
   if (!out) return "";

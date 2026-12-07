@@ -112,6 +112,8 @@ function resumeChecks(md: string): Finding[] {
   let inRole = false;
   const latest: string[] = [];
   const all: string[] = [];
+  // The summary is judged whole: a paragraph wrapped over two lines is one summary, and a bullet can carry the framing (#2082).
+  const summary: { t: string; text: string }[] = [];
   for (const b of blocks) {
     if (b.t === "section") {
       section = b.text;
@@ -123,26 +125,8 @@ function resumeChecks(md: string): Finding[] {
         titles = 0;
       } else if (inRole) titles++;
     }
-    else if (b.t === "text" && SUMMARY_HEADING.test(section)) {
-      const n = words(b.text);
-      if (n > 35)
-        out.push({
-          dim: "scan",
-          line: b.text,
-          what: `Your summary runs ${n} words.`,
-          why: "Recruiters skim the summary in a second or two. Past about 30 words they skip it, and your latest role is pushed down.",
-          fix: "Cut my summary to one sentence under 30 words: my level, my field, and my biggest result.",
-          from: "code",
-        });
-      if (FRAMING.test(b.text))
-        out.push({
-          dim: "relevance",
-          line: b.text,
-          what: "The summary frames you as moving into this field.",
-          why: "\"Hoping to move into\" tells a recruiter you haven't done the job yet. Lead with the work you have done that matches it.",
-          fix: "Rewrite my summary so it leads with the work I've already done that matches this role, with no 'moving into' framing.",
-          from: "code",
-        });
+    else if ((b.t === "text" || b.t === "bullet") && SUMMARY_HEADING.test(section)) {
+      summary.push(b);
     } else if (b.t === "bullet" && inRole) {
       all.push(b.text);
       if (roles === 1 && titles <= 1) latest.push(b.text);
@@ -159,6 +143,28 @@ function resumeChecks(md: string): Finding[] {
       });
     }
   }
+
+  const para = summary.filter((b) => b.t === "text").map((b) => b.text);
+  const summaryWords = words(para.join(" "));
+  if (summaryWords > 35)
+    out.push({
+      dim: "scan",
+      line: para[0],
+      what: `Your summary runs ${summaryWords} words.`,
+      why: "Recruiters skim the summary in a second or two. Past about 30 words they skip it, and your latest role is pushed down.",
+      fix: "Cut my summary to one sentence under 30 words: my level, my field, and my biggest result.",
+      from: "code",
+    });
+  const framed = summary.find((b) => FRAMING.test(b.text)) ?? (FRAMING.test(para.join(" ")) ? { text: para[0] } : undefined);
+  if (framed)
+    out.push({
+      dim: "relevance",
+      line: framed.text,
+      what: "The summary frames you as moving into this field.",
+      why: "\"Hoping to move into\" tells a recruiter you haven't done the job yet. Lead with the work you have done that matches it.",
+      fix: "Rewrite my summary so it leads with the work I've already done that matches this role, with no 'moving into' framing.",
+      from: "code",
+    });
 
   // Numbers: recruiters scan for scale. The latest role counts most, so its bullets are named one by one.
   const bare = latest.filter((l) => !hasNumber(l));
@@ -203,7 +209,7 @@ const GREETING =
 // A sign-off on its own line ("Best regards,", "Thanks,"), with the name and contact lines under it.
 // "Yours sincerely,", "Respectfully,", "Many thanks,", "With gratitude," and "Thank you for your consideration," too (#1846).
 const SIGN_OFF =
-  /^(yours (sincerely|truly|faithfully|respectfully)|(sincerely|truly|faithfully|respectfully)( yours)?|best|thanks|many thanks|thank you( for your (time and consideration|consideration|time))?|regards|kind regards|warm regards|warmly|cheers|all the best|with (gratitude|appreciation|thanks)|gratefully)\b[\w ]{0,15},?$/i;
+  /^(yours (sincerely|truly|faithfully|respectfully)|(sincerely|truly|faithfully|respectfully)( yours)?|best|thanks|many thanks|thank you( for your (time and consideration|consideration|time))?|regards|(with )?(kind(est)?|warm(est)?|best) regards|warmly|cheers|all the best|with (gratitude|appreciation|thanks)|gratefully)\b[\w ]{0,15},?$/i;
 
 /**
  * The letter's paragraphs without the greeting and sign-off. Only those lines go, not the paragraph they sit in:

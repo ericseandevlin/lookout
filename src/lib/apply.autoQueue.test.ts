@@ -127,6 +127,37 @@ describe("autoQueue", () => {
     expect(kick).toHaveBeenCalledTimes(1);
   });
 
+  it("never queues a posting the person passed on or applied to on another search's board (#2122)", async () => {
+    const u = await user();
+    await on(u, { threshold: 1, dailyCap: 10 });
+    const [s2] = await db.insert(schema.searches).values({ userId: u.id, name: "Second search" } as typeof schema.searches.$inferInsert).returning();
+    // Each is on the first board as the person left it, then the second search finds it as a new Not applied find.
+    const cases: { stage: string; archived?: boolean; closedFrom?: string; queues: boolean }[] = [
+      { stage: "Nope", queues: false },
+      { stage: "Not applied", archived: true, queues: false }, // Not a fit, or Just not interested
+      { stage: "Applied", queues: false },
+      { stage: "Interview", queues: false },
+      { stage: "Not selected", queues: false },
+      { stage: "Closed", queues: false }, // closed by hand
+      { stage: "Closed", archived: true, closedFrom: "Applied", queues: false }, // the link check closed one they'd applied to
+      { stage: "Closed", archived: true, closedFrom: "Not applied", queues: true }, // the link check closed one they hadn't touched
+      { stage: "Not applied", queues: true },
+    ];
+    const finds = [];
+    for (const c of cases) {
+      const f = await find(u, 5);
+      await db
+        .update(schema.userOpportunities)
+        .set({ stage: c.stage, archived: c.archived ?? false, closedFrom: c.closedFrom ?? null })
+        .where(eq(schema.userOpportunities.opportunityId, f.id));
+      await db.insert(schema.userOpportunities).values({ userId: u.id, searchId: s2.id, opportunityId: f.id, stage: "Not applied", score: 5 } as typeof schema.userOpportunities.$inferInsert);
+      finds.push(f);
+    }
+    const want = finds.filter((_, i) => cases[i].queues).map((f) => f.id);
+    expect(await autoQueue(u.id, finds)).toBe(want.length);
+    expect((await queued(u.id)).sort()).toEqual(want.sort());
+  });
+
   it("does nothing when the setting is off", async () => {
     const u = await user();
     expect(await autoQueue(u.id, [await find(u, 5)])).toBe(0);

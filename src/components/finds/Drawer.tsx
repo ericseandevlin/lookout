@@ -13,6 +13,7 @@ import { SubmitModeNote } from "../SubmitModeNote";
 import { trackClient } from "../track";
 import { useFocusTrap } from "../useFocusTrap";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 const Label = ({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) => (
   <div style={{ fontSize: font.base, letterSpacing: ".1em", textTransform: "uppercase", color: color.ink, fontWeight: 700, ...style }}>{children}</div>
@@ -214,7 +215,7 @@ export function Drawer({ f, currentComp, close, toggle, setStage, enter, nav }: 
               <div style={{ fontSize: font.base, color: color.t2 }}>{readOnly ? "View only" : "Saves when you pause or close"}</div>
             </div>
             <div style={{ position: "relative", flex: 1, display: "flex" }}>
-              <textarea value={notes} readOnly={readOnly} onChange={(e) => onNotes(e.target.value)} onBlur={flushNotes} placeholder="Contacts, follow-ups, or what is off about this role. Lookout reads your notes before its next search." aria-label="Notes" className="f-brick" style={{ flex: 1, minHeight: 160, resize: "vertical", border: `1.5px solid ${color.border}`, borderRadius: 10, padding: "12px 14px 34px", fontSize: font.base, lineHeight: 1.5, outline: "none", color: color.ink, cursor: noteState === "saving" ? "progress" : undefined }} />
+              <textarea value={notes} readOnly={readOnly} onChange={(e) => onNotes(e.target.value)} onBlur={flushNotes} placeholder={`Contacts, follow-ups, or what is off about this role. ${BRAND.name} reads your notes before its next search.`} aria-label="Notes" className="f-brick" style={{ flex: 1, minHeight: 160, resize: "vertical", border: `1.5px solid ${color.border}`, borderRadius: 10, padding: "12px 14px 34px", fontSize: font.base, lineHeight: 1.5, outline: "none", color: color.ink, cursor: noteState === "saving" ? "progress" : undefined }} />
               <div aria-live="polite" style={{ position: "absolute", right: 10, bottom: 10, padding: "3px 10px", borderRadius: 999, fontSize: font.base, fontWeight: 600, background: noteState === "saved" ? "#E8F1E6" : color.surface, color: noteState === "saved" ? "#2F5A2A" : "#3B362C", opacity: noteState === "idle" ? 0 : 1, transition: "opacity .25s", pointerEvents: "none" }}>
                 {noteState === "saving" ? "Saving…" : noteState === "saved" ? "Saved" : ""}
               </div>
@@ -237,7 +238,7 @@ export function Drawer({ f, currentComp, close, toggle, setStage, enter, nav }: 
             ) : (
               <>
                 <button onClick={applyWithLookout} disabled={applyMsg === "Queuing…"} style={{ height: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid #1D1A0F", background: "#fff", fontSize: font.base, fontWeight: 600, color: color.ink, cursor: "pointer" }}>
-                  {applyMsg === "Queuing…" ? "Queuing…" : "Apply with Lookout"}
+                  {applyMsg === "Queuing…" ? "Queuing…" : `Apply with ${BRAND.name}`}
                 </button>
                 <span style={{ fontSize: font.base, color: applyMsg ? color.brick : color.t2 }}>{applyMsg ?? "Beta. Drafts everything for your review first."}</span>
                 {!applyMsg && <SubmitModeNote submit={f.submit} />}
@@ -247,7 +248,7 @@ export function Drawer({ f, currentComp, close, toggle, setStage, enter, nav }: 
         )}
         {asking && !f.archived && (
           <div className={nav.index >= 0 && nav.total > 1 ? "drawer-foot" : undefined} style={{ padding: "14px 26px 0", borderTop: `1px solid ${color.border}`, display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontSize: font.base, fontWeight: 600 }}>What&apos;s off about it? Lookout uses this on your next searches.</div>
+            <div style={{ fontSize: font.base, fontWeight: 600 }}>What&apos;s off about it? {BRAND.name} uses this on your next searches.</div>
             <div role="group" aria-label="Why it's not a fit" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {NOT_A_FIT.map((r) => (
                 <button key={r} onClick={() => { patchFind(f.id, { archived: true, feedback: r === "Just not interested" ? null : r }); setAsking(false); }} style={{ height: 32, padding: "0 12px", borderRadius: 999, border: `1.5px solid ${color.border}`, background: "#fff", color: color.ink, fontSize: font.base, fontWeight: 600, cursor: "pointer" }}>{r}</button>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { decodeEntities } from "@/lib/ai/entities";
 import type { ApplicationReport, SkillNote } from "@/lib/db/schema";
 import { hasKeyword, shortWordAt } from "./draft";
 import { isJunkKeyword, postingBody, postingTitle } from "./posting";
@@ -70,20 +71,24 @@ const JSON_TAIL = /\\?"\s*,\s*\\?"@?[A-Za-z][\w-]*\\?"\s*:[^\n]*/g;
  */
 export function cleanPostingText(posting: string) {
   if (!/\\u00[0-9a-f]{2}|\\n/i.test(posting)) return posting.replace(JSON_TAIL, "");
-  return posting
-    .replace(JSON_TAIL, "")
-    .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/\\[nr]/g, "\n")
-    .replace(/\\t/g, " ")
-    .replace(/<\/?(li|p|div|br|ul|ol|h[1-6])\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\n\s*\n+/g, "\n");
+  // The other JSON escapes and the HTML's own entities go too: "We value \"ownership\"" and "Figma &amp; prototyping" (#2038).
+  return decodeEntities(
+    posting
+      .replace(JSON_TAIL, "")
+      .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+      .replace(/\\[nr]/g, "\n")
+      .replace(/\\t/g, " ")
+      .replace(/\\(["/\\])/g, "$1")
+      .replace(/<\/?(li|p|div|br|ul|ol|h[1-6])\b[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, ""),
+  ).replace(/\n\s*\n+/g, "\n");
 }
 
 /** The posting sentence a keyword came from. */
 export function postingSnippet(posting: string, term: string) {
   const hit = cleanPostingText(posting)
-    .split(/\n+|(?<=[.!?])\s+/)
+    // "U.S. GAAP" and "e.g. NetSuite" are one sentence: a lone letter or a short abbreviation before the dot ends none (#1662).
+    .split(/\n+|(?<=[.!?])(?<!(?:^|[^A-Za-z])[A-Za-z]\.)(?<!\b(?:e\.g|i\.e|etc|Inc|Co|Ltd|Jr|Sr|vs|approx|incl)\.)\s+/)
     .map((s) => s.trim().replace(/^[•·*-]\s*/, ""))
     // The page title line ("TITLE: Sales Manager at Path Robotics | Dreamwork") is Lookout's, not the posting's (#1662).
     .find((s) => s && !/^(TITLE|TEXT|Role|Company|Location|Work mode|Pay range on file):/.test(s) && hasKeyword(s, term));
@@ -209,8 +214,11 @@ export function keywordPicks(rows: KeywordRow[], posting: string, title: string,
       const k = r.term.toLowerCase();
       const re = new RegExp(`(^|[^a-z0-9])${escape(k)}(?=$|[^a-z0-9])`, "g");
       // A one- or two-character skill counts only as its own word: "Go" is not in "go-to-market", "R" not in "R&D" (#1377).
-      const count = (text: string) => [...text.matchAll(re)].filter((m) => k.length > 2 || shortWordAt(text, m.index + m[1].length, k)).length;
-      const score = count(posting.toLowerCase()) + (count(title.toLowerCase()) ? 2 : 0) + (r.snippet && MUST.test(r.snippet) ? 1 : 0);
+      const count = (original: string) => {
+        const text = original.toLowerCase();
+        return [...text.matchAll(re)].filter((m) => k.length > 2 || shortWordAt(text, m.index + m[1].length, k, original)).length;
+      };
+      const score = count(posting) + (count(title) ? 2 : 0) + (r.snippet && MUST.test(r.snippet) ? 1 : 0);
       return { term: r.term, score };
     })
     .filter((x) => x.score >= 2)

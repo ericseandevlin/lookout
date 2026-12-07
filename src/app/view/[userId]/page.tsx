@@ -9,8 +9,9 @@ import { Finds } from "@/components/Finds";
 import { StoreProvider } from "@/components/store";
 
 import { font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "View board · Lookout" };
+export const metadata = { title: `View board · ${BRAND.name}` };
 
 /** Admins only: someone's board exactly as they see it, read only. Nothing on this page can write. */
 export default async function Page({ params }: { params: Promise<{ userId: string }> }) {

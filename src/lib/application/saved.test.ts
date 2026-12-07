@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onlyThisOne, answerKey, isCommon, match, savedBlock, upsert } from "./saved";
+import { onlyThisOne, answerKey, answerKeys, isCommon, match, savedBlock, upsert } from "./saved";
 
 describe("saved answers", () => {
   it("keeps common facts, never salary or essays", () => {
@@ -371,6 +371,54 @@ describe("moving to the employer's site or for this one job (#1814)", () => {
   });
 });
 
+describe("a hint in parentheses is the same question (#2036)", () => {
+  it("reuses the plain question's answer when the form adds a format hint", () => {
+    const phone = upsert([], "Phone number", "+1 212 555 0100");
+    for (const q of [
+      "Phone number (include country code)",
+      "Phone number (e.g. 555-555-5555)",
+      "Phone Number (with area code)",
+      "Phone number (digits only)",
+      "Phone number (10 digits)",
+      "Phone number (mobile preferred)",
+      "Phone number (no spaces)",
+    ])
+      expect(match(phone, q), q).toBe("+1 212 555 0100");
+    const start = upsert([], "Earliest start date", "Two weeks after an offer");
+    expect(match(start, "Earliest start date (MM/DD/YYYY)")).toBe("Two weeks after an offer");
+    expect(match(start, "Earliest start date (approximate)")).toBe("Two weeks after an offer");
+    expect(match(upsert([], "Zip code", "10001"), "Zip code (5 digits)")).toBe("10001");
+  });
+
+  it("keeps one answer when two hinted wordings are saved", () => {
+    let list = upsert([], "Mobile phone (e.g. +1 555 555 5555)", "+1 212 555 0100");
+    list = upsert(list, "Mobile phone (e.g. 555-555-5555)", "212 555 0100");
+    expect(list).toHaveLength(1);
+    expect(match(list, "Mobile phone")).toBe("212 555 0100");
+  });
+
+  it("still keeps places apart", () => {
+    const us = upsert([], "Are you authorized to work? (United States)", "Yes");
+    expect(match(us, "Are you authorized to work? (Canada)")).toBeNull();
+    expect(match(upsert([], "Will you require visa sponsorship? (US roles)", "No"), "Will you require visa sponsorship? (UK roles)")).toBeNull();
+    expect(match(upsert([], "Phone (mobile)", "555"), "Phone (home)")).toBeNull();
+  });
+
+  it("keeps a sponsorship or visa qualifier apart (#2042)", () => {
+    const auth = upsert([], "Are you authorized to work in the US?", "Yes");
+    for (const q of [
+      "Are you authorized to work in the US (without sponsorship)?",
+      "Are you authorized to work in the US (with sponsorship)?",
+      "Are you authorized to work in the US (without a visa)?",
+      "Are you authorized to work in the US (no sponsorship required)?",
+    ])
+      expect(match(auth, q), q).toBeNull();
+    expect(match(upsert([], "Phone", "555"), "Phone (with country and area code)")).toBe("555");
+    expect(match(upsert([], "Phone", "555"), "Phone (without dashes or spaces)")).toBe("555");
+    expect(match(upsert([], "Phone", "555"), "Phone (include the country code)")).toBe("555");
+  });
+});
+
 describe("one question asked for two places (#1941)", () => {
   it("keeps each place's answer when the other is saved", () => {
     let list = upsert([], "Are you authorized to work? (United States)", "Yes");
@@ -388,5 +436,75 @@ describe("one question asked for two places (#1941)", () => {
     list = upsert(list, "Are you authorized to work in the US?", "yes");
     list = upsert(list, "Are you authorized to work in the US? (Required)", "no");
     expect(list).toHaveLength(2);
+  });
+});
+
+describe("a qualified answer keeps the plain one (#2167)", () => {
+  it("still answers the plain question after the qualified one is saved", () => {
+    let list = upsert([], "Phone", "212 555 0100");
+    list = upsert(list, "Phone (mobile)", "212 555 0199");
+    expect(list).toHaveLength(2);
+    expect(match(list, "Phone")).toBe("212 555 0100");
+    expect(match(list, "Phone (mobile)")).toBe("212 555 0199");
+  });
+
+  it("keeps the qualified answer when the plain one is saved after it", () => {
+    let list = upsert([], "Are you authorized to work? (United States)", "Yes");
+    list = upsert(list, "Are you authorized to work?", "No");
+    expect(list).toHaveLength(2);
+    expect(match(list, "Are you authorized to work? (United States)")).toBe("Yes");
+    expect(match(list, "Are you authorized to work?")).toBe("No");
+  });
+
+  it("still lets a hint or field marker fix the plain answer", () => {
+    let list = upsert([], "Phone", "555");
+    list = upsert(list, "Phone (Required)", "556");
+    list = upsert(list, "Phone (include country code)", "+1 557");
+    expect(list).toHaveLength(1);
+    expect(match(list, "Phone")).toBe("+1 557");
+  });
+});
+
+describe("a saved select-any answer (#2076)", () => {
+  const q = "Which states are you authorized to work in?";
+  const list = [{ key: answerKey(q), question: q, answer: "New Jersey\nNew York", updatedAt: "" }];
+  it("is reused when every line is on the list, in the form's order", () => {
+    expect(match(list as never, q, ["New York", "New Jersey", "Connecticut"], true)).toBe("New York\nNew Jersey");
+  });
+  it("is not reused when one line has no option, or on a pick-one question", () => {
+    expect(match(list as never, q, ["New York", "Connecticut"], true)).toBeNull();
+    expect(match(list as never, q, ["New York", "New Jersey", "Connecticut"])).toBeNull();
+  });
+});
+
+describe("a select-all hint is the same question (#2085)", () => {
+  const heard = "How did you hear about us?";
+  const opts = ["LinkedIn", "Company website", "Indeed"];
+  it("reuses the answer when the form adds or drops a select-all hint", () => {
+    const list = upsert([], heard, "LinkedIn\nCompany website");
+    for (const q of [
+      "How did you hear about us? (select all that apply)",
+      "How did you hear about us? (Check all that apply)",
+      "How did you hear about us? (select any)",
+      "How did you hear about us? (choose one or more)",
+      "How did you hear about us? Select all that apply.",
+      "How did you hear about us? Please check all that apply",
+    ])
+      expect(match(list, q, opts, true), q).toBe("LinkedIn\nCompany website");
+    const tail = upsert([], "How did you hear about us? Select all that apply.", "LinkedIn\nIndeed");
+    expect(match(tail, heard, opts, true)).toBe("LinkedIn\nIndeed");
+  });
+
+  it("matches an answer saved under the old key, and replaces it", () => {
+    const q = "How did you hear about us? Select all that apply.";
+    const old = [{ key: "how did you hear about us select all that apply", question: q, answer: "LinkedIn", updatedAt: "" }];
+    expect(match(old as never, heard)).toBe("LinkedIn");
+    expect(upsert(old as never, q, "Indeed")).toHaveLength(1);
+    expect(answerKeys(q)).toEqual(["how did you hear about us", "how did you hear about us select all that apply"]);
+  });
+
+  it("keeps a question that is only the hint, and places stay apart", () => {
+    expect(answerKey("Select all that apply")).toBe("select all that apply");
+    expect(match(upsert([], "Are you authorized to work? (United States)", "Yes"), "Are you authorized to work? (select all that apply)")).toBeNull();
   });
 });

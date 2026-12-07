@@ -155,6 +155,26 @@ describe("save", () => {
     expect(await db.select().from(schema.opportunities)).toHaveLength(0);
   });
 
+  it("adds a different job whose lookalike this run cut under the floor or as a dealbreaker (#2114)", async () => {
+    const r = await save(
+      ctx({ floor: 180000 }),
+      [
+        find({ title: "Director of Design (Payments)", url: "https://job-boards.greenhouse.io/acme/jobs/4001111001", comp_min: 120000, comp_max: 150000 }),
+        find({ title: "Director of Design (Identity)", url: "https://job-boards.greenhouse.io/acme/jobs/4002222002", comp_min: 200000, comp_max: 240000 }),
+        find({ title: "Director of Design (Growth)", url: "https://job-boards.greenhouse.io/acme/jobs/4003333003", dealbreaker: true }),
+        find({ title: "Director of Design (Ads)", url: "https://job-boards.greenhouse.io/acme/jobs/4004444004", comp_min: 200000, comp_max: 240000 }),
+      ],
+      "agent",
+    );
+    expect(r).toMatchObject({ postings: 4, belowFloor: 1, dealbreaker: 1, added: 2 });
+    expect((await board()).map((b) => b.title).sort()).toEqual(["Director of Design (Ads)", "Director of Design (Identity)"]);
+  });
+
+  it("adds a posting in another country whose lookalike this run cut (#2114)", async () => {
+    const r = await save(ctx({ floor: 180000 }), [find({ location: "Remote, US", comp_min: 120000, comp_max: 150000 }), find({ location: "Remote, Canada", url: "https://jobs.example.com/acme/456", comp_min: null, comp_max: null })], "agent");
+    expect(r).toMatchObject({ postings: 2, belowFloor: 1, added: 1 });
+  });
+
   it("drops dealbreakers on a search but keeps them when the person adds the link", async () => {
     expect(await save(ctx(), [find({ dealbreaker: true })], "agent")).toMatchObject({ dealbreaker: 1, added: 0 });
     const manual = await save(ctx({ knownUrls: ["https://jobs.example.com/acme/123"] }), [find({ dealbreaker: true })], "manual");
@@ -318,6 +338,29 @@ describe("save", () => {
     expect(o).toMatchObject({ sourceUrl: "https://jobs.example.com/acme/123", description: "Lead the design team.", attributes: goneCheck });
   });
 
+  it("takes a repost's link when the last check of the old link couldn't reach it (#2094)", async () => {
+    await save(ctx(), [find()], "agent");
+    const unknownCheck = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+    await db.update(schema.opportunities).set({ attributes: unknownCheck });
+    const [u2] = await db.insert(schema.users).values({ email: "b@example.com" }).returning();
+    const [s2] = await db.insert(schema.searches).values({ userId: u2.id, name: "Job search", answers: {} }).returning();
+    await save(ctx({ userId: u2.id, searchId: s2.id }), [find({ url: "https://jobs.example.com/acme/456" })], "agent");
+    const [o] = await db.select().from(schema.opportunities);
+    expect(o.sourceUrl).toBe("https://jobs.example.com/acme/456");
+    expect(o.attributes).not.toHaveProperty("linkCheck");
+  });
+
+  it("keeps the link and check of a posting that read unknown and was never gone (#2094)", async () => {
+    await save(ctx(), [find()], "agent");
+    const unknownCheck = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it" } };
+    await db.update(schema.opportunities).set({ attributes: unknownCheck });
+    const [u2] = await db.insert(schema.users).values({ email: "b@example.com" }).returning();
+    const [s2] = await db.insert(schema.searches).values({ userId: u2.id, name: "Job search", answers: {} }).returning();
+    await save(ctx({ userId: u2.id, searchId: s2.id }), [find({ url: "https://jobs.example.com/acme/456" })], "agent");
+    const [o] = await db.select().from(schema.opportunities);
+    expect(o).toMatchObject({ sourceUrl: "https://jobs.example.com/acme/123", attributes: unknownCheck });
+  });
+
   describe("a repost of a find the link check closed (#922)", () => {
     const closedLine = "Closed: the posting was gone (404) as of 2026-10-31. Lookout archived it.";
     const repost = () => find({ url: "https://jobs.example.com/acme/456" });
@@ -382,6 +425,106 @@ describe("save", () => {
       await closeIt(null, "Not for me.");
       await save(ctx(), [repost()], "agent");
       expect(await mine()).toMatchObject({ stage: "Closed", notes: "Not for me." });
+    });
+
+    it("brings it back on every board, not only the first that saves the repost (#2070)", async () => {
+      const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+      await save(ctx({ searchId: other.id }), [find()], "agent");
+      await closeIt("Not applied");
+      expect(await save(ctx(), [repost()], "agent")).toMatchObject({ added: 1 });
+      // The shared posting now has the new link and no gone check; the other board still reads it as new.
+      const c = await loadContext(other.id);
+      expect(c.knownUrls).not.toContain("https://jobs.example.com/acme/456");
+      const r = await save({ ...ctx({ searchId: other.id }), knownUrls: c.knownUrls }, [repost()], "agent");
+      expect(r).toMatchObject({ added: 1, known: 0 });
+      const rows = await db.select().from(schema.userOpportunities);
+      expect(rows.map((x) => [x.stage, x.archived])).toEqual([
+        ["Not applied", false],
+        ["Not applied", false],
+      ]);
+    });
+
+    it("brings back one closed before they applied when the old link last read unknown (#2094)", async () => {
+      await closeIt("Not applied");
+      const goneThenUnknown = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+      await db.update(schema.opportunities).set({ attributes: goneThenUnknown });
+      const r = await save(ctx(), [repost()], "agent");
+      expect(r).toMatchObject({ added: 1, known: 0 });
+      expect(await mine()).toMatchObject({ stage: "Not applied", archived: false });
+      expect((await db.select().from(schema.opportunities))[0].sourceUrl).toBe("https://jobs.example.com/acme/456");
+    });
+
+    it("keeps one closed when the old link, still gone then unknown, is found again (#2094)", async () => {
+      await closeIt("Not applied");
+      const goneThenUnknown = { linkCheck: { checkedAt: "2026-11-02T00:00:00.000Z", state: "unknown", reason: "couldn't reach it", goneSince: "2026-10-30T00:00:00.000Z" } };
+      await db.update(schema.opportunities).set({ attributes: goneThenUnknown });
+      const r = await save(ctx(), [find()], "agent");
+      expect(r.added).toBe(0);
+      expect(await mine()).toMatchObject({ stage: "Closed", archived: true });
+      expect((await loadContext(searchId)).knownUrls).toEqual(["https://jobs.example.com/acme/123"]);
+    });
+
+    describe("one closed while auto-applying (#2098)", () => {
+      const appFor = async (status: string, report: Record<string, unknown> = {}) => {
+        const [o] = await db.select().from(schema.opportunities);
+        return (await db.insert(schema.applications).values({ userId, opportunityId: o.id, queuedBy: "auto", status, report } as typeof schema.applications.$inferInsert).returning())[0];
+      };
+      const app = async () => (await db.select().from(schema.applications))[0];
+
+      it("starts again the application the link check canceled, and shows Auto-applying", async () => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor("canceled", { canceledGone: "2026-10-31", applyUrl: "https://jobs.example.com/acme/123" });
+        const r = await save(ctx(), [repost()], "agent");
+        expect(r.added).toBe(1);
+        expect(await mine()).toMatchObject({ stage: "Auto-applying", archived: false });
+        const a = await app();
+        expect(a.status).toBe("queued");
+        expect(a.report).toEqual({ applyUrl: "https://jobs.example.com/acme/123" });
+      });
+
+      it("keeps an application still in progress and shows Auto-applying", async () => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor("needs_review");
+        await save(ctx(), [repost()], "agent");
+        expect(await mine()).toMatchObject({ stage: "Auto-applying", archived: false });
+        expect((await app()).status).toBe("needs_review");
+      });
+
+      it.each(["canceled", "failed"])("leaves one that is %s by the person or the run as it is", async (status) => {
+        await closeIt("Auto-applying", closedLine);
+        await appFor(status);
+        await save(ctx(), [repost()], "agent");
+        expect(await mine()).toMatchObject({ stage: "Not applied", archived: false });
+        expect((await app()).status).toBe(status);
+      });
+
+      it("brings it back as Auto-applying on every board (#2070)", async () => {
+        const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+        await save(ctx({ searchId: other.id }), [find()], "agent");
+        await closeIt("Auto-applying", closedLine);
+        await appFor("canceled", { canceledGone: "2026-10-31" });
+        await save(ctx(), [repost()], "agent");
+        const c = await loadContext(other.id);
+        await save({ ...ctx({ searchId: other.id }), knownUrls: c.knownUrls }, [repost()], "agent");
+        expect((await db.select().from(schema.userOpportunities)).map((x) => x.stage)).toEqual(["Auto-applying", "Auto-applying"]);
+        expect((await app()).status).toBe("queued");
+      });
+    });
+
+    it("keeps a closed find on the board's known links while its posting is still gone (#2070)", async () => {
+      await closeIt("Not applied");
+      expect((await loadContext(searchId)).knownUrls).toEqual(["https://jobs.example.com/acme/123"]);
+    });
+
+    it("keeps one closed after they applied closed on the other board too, with one note (#2070)", async () => {
+      const [other] = await db.insert(schema.searches).values({ userId, name: "Other", answers: {} }).returning();
+      await save(ctx({ searchId: other.id }), [find()], "agent");
+      await closeIt("Ghosted");
+      await save(ctx(), [repost()], "agent");
+      const r = await save(ctx({ searchId: other.id }), [repost()], "agent");
+      expect(r).toMatchObject({ added: 0, known: 1 });
+      const [uo] = await db.select().from(schema.userOpportunities).where(eq(schema.userOpportunities.searchId, other.id));
+      expect(uo).toMatchObject({ stage: "Closed", archived: true });
     });
 
     it("does nothing when it is found again at the same link", async () => {

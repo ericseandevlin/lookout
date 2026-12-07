@@ -284,6 +284,20 @@ describe("runFill (#385)", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it("a repeated follow-up goes into its own box, not the first one again (#2084)", async () => {
+    const id = await seed("approved", [
+      { kind: "answer", prompt: "If yes, please explain", content: "First.", required: false, fieldType: "textarea" },
+      { kind: "answer", prompt: "If yes, please explain", content: "Second.", fieldType: "textarea" },
+    ]);
+    page = fakePage([
+      { kind: "control", label: "If yes, please explain (optional)", tag: "textarea" },
+      { kind: "control", label: "If yes, please explain *", tag: "textarea" },
+    ]);
+    const r = await runFill(id, "test");
+    expect(r.log.map((l) => l.ok)).toEqual([true, true]);
+    expect(page.did.filter((d) => d.startsWith("fill "))).toEqual(["fill If yes, please explain (optional)=First.", "fill If yes, please explain *=Second."]);
+  });
+
   it("stops before Submit when a required field isn't on the page", async () => {
     const id = await seed("approved", ITEMS);
     page = fakePage([...FORM.filter((e) => e.label !== "Phone"), THANKS]);
@@ -354,6 +368,24 @@ describe("runFill (#385)", () => {
     expect(["$2.3K", "$1.2M", "7.5 years", "165000", "5 months", "$165,000 base"].map(numberAnswer)).toEqual(["2300", "1200000", "7.5", "165000", "5", "165000"]);
   });
 
+  it("a range's written-out second end covers its bare first end, as its k does (#2131)", () => {
+    expect(["$120-150,000", "$120 - $150,000", "150 to 180,000", "$90-100,000"].map(numberAnswer)).toEqual(["120000", "120000", "150000", "90000"]);
+    // A plain count range, or one whose thousands would land outside the range's top half, stays as it is.
+    expect(["5 - 10 years", "2 to 3", "1 - 5,000", "$120,000 - $150,000", "2 to 1,500"].map(numberAnswer)).toEqual(["5", "2", "1", "120000", "2"]);
+  });
+
+  it("reads a lone decimal comma as a decimal point (#2118)", () => {
+    expect(["7,5", "1,5 years", "$85,50 per hour", "€ 1,5k", "$150,000", "90.000,00 €", "$120,000 - 150k"].map(numberAnswer)).toEqual(["7.5", "1.5", "85.50", "1500", "150000", "90000", "120000"]);
+  });
+
+  it("pay said by its decade is thousands (#2090)", () => {
+    expect(["Low 200s", "$200s", "Mid 170s", "mid-170s", "High 150s", "Upper 150's", "the low $200s", "Mid $90s", "Around the mid 170s, flexible"].map(numberAnswer)).toEqual([
+      "200000", "200000", "175000", "175000", "158000", "158000", "200000", "95000", "175000",
+    ]);
+    // An age, a decade of years, and a plain number stay as they are.
+    expect(["Late 20s", "1990s", "5 years", "170"].map(numberAnswer)).toEqual(["20", "1990", "5", "170"]);
+  });
+
   it("a range's k covers its bare first end (#1254)", () => {
     expect(["$120-150k", "120 to 150K", "$120 – $150k", "$1-1.5M", "$120,000 - 150k", "5 - 10 years"].map(numberAnswer)).toEqual(["120000", "120000", "120000", "1000000", "120000", "5"]);
     // Any currency on the second end, not only "$" (#1771).
@@ -408,12 +440,12 @@ describe("runFill (#385)", () => {
   });
 
   it("a date field with no date in the answer is not filled (#1242)", async () => {
-    const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Two weeks after an offer" }]);
+    const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Open to discuss" }]);
     page = fakePage([{ kind: "control", label: "Earliest start date", type: "date" }]);
     const r = await runFill(id, "test");
     expect(r.log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
     expect(
-      ["December 1, 2026", "Dec. 1st 2026", "1 December 2026", "2026-12-01", "Available 3/5/2027", "13/01/2026", "ASAP"].map(dateAnswer),
+      ["December 1, 2026", "Dec. 1st 2026", "1 December 2026", "2026-12-01", "Available 3/5/2027", "13/01/2026", "Open to discuss"].map(dateAnswer),
     ).toEqual(["2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2027-03-05", "2026-01-13", ""]);
   });
 
@@ -439,7 +471,7 @@ describe("runFill (#385)", () => {
       "2026-12-01",
       "2026-12-01",
       "2026-12-01",
-      "",
+      "2026-02-28",
       "",
     ]);
   });
@@ -472,10 +504,10 @@ describe("runFill (#385)", () => {
         "2026-11-27",
         "2027-11-26",
         "2027-03-15",
-        "",
-        "",
-        "",
-        "",
+        "2027-02-28",
+        "2027-02-28",
+        "2026-12-11",
+        "2026-12-11",
         "",
         "",
       ]);
@@ -484,16 +516,154 @@ describe("runFill (#385)", () => {
     }
   });
 
-  it("a date answered year first with slashes or with a two-digit year is read; an impossible day is not (#1295)", () => {
+  it("a date answered year first with slashes or with a two-digit year is read; a day past the month's end is its last day (#1295, #2021)", () => {
     expect(["2026/12/01", "12/15/26", "12-15-26", "Available 3/5/27", "2026-02-30", "02/29/2027", "02/29/2028"].map(dateAnswer)).toEqual([
       "2026-12-01",
       "2026-12-15",
       "2026-12-15",
       "2027-03-05",
-      "",
-      "",
+      "2026-02-28",
+      "2027-02-28",
       "2028-02-29",
     ]);
+  });
+
+  it("a start date given as a time from now counts from today; an answer that names no time is no date (#2021)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["ASAP", "2026-12-03"],
+        ["As soon as possible", "2026-12-03"],
+        ["as soon as possible after an offer", "2026-12-03"],
+        ["Immediately", "2026-12-03"],
+        ["Available now", "2026-12-03"],
+        ["Today", "2026-12-03"],
+        ["Tomorrow", "2026-12-04"],
+        ["2 weeks", "2026-12-17"],
+        ["Two weeks after an offer", "2026-12-17"],
+        ["two-week notice", "2026-12-17"],
+        ["2-3 weeks", "2026-12-17"],
+        ["a couple of weeks", "2026-12-17"],
+        ["Within a week", "2026-12-10"],
+        ["10 days", "2026-12-13"],
+        ["1 month notice", "2027-01-03"],
+        // A count anchored on today, or a negated "immediately", is that long from today (#2052).
+        ["Two weeks from today", "2026-12-17"],
+        ["2 weeks from now", "2026-12-17"],
+        ["A month from now", "2027-01-03"],
+        ["I can start 3 weeks from today.", "2026-12-24"],
+        ["Not immediately; I need 4 weeks notice", "2026-12-31"],
+        ["Cannot start right away, 30 days notice", "2027-01-02"],
+        ["Three months after signing", "2027-03-03"],
+        ["Next month", "2027-01-03"],
+        ["I have 5 years experience and need 4 weeks notice", "2026-12-31"],
+        ["5 years in marketing", ""],
+        ["6 months of experience", ""],
+        ["Open to discuss", ""],
+        ["Augmented 3", ""],
+        ["15/13/2027", ""],
+        ["", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+      // A month from January 31 is the last day of February.
+      vi.setSystemTime(new Date(2027, 0, 31, 12));
+      expect(dateAnswer("1 month")).toBe("2027-02-28");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a weekday, part of a month, a month alone, a fortnight or a month and day with no year is a date (#2031)", () => {
+    // Thursday, December 3, 2026.
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["Next Monday", "2026-12-07"],
+        ["Monday", "2026-12-07"],
+        ["This Wednesday", "2026-12-09"],
+        ["Thursday", "2026-12-10"],
+        ["This Thursday", "2026-12-03"],
+        ["End of the week", "2026-12-04"],
+        ["End of the month", "2026-12-31"],
+        ["end of year", "2026-12-31"],
+        ["Early January", "2027-01-01"],
+        ["Beginning of February", "2027-02-01"],
+        ["Mid-January", "2027-01-15"],
+        ["the middle of May", "2027-05-15"],
+        ["End of January", "2027-01-31"],
+        ["Late Feb 2028", "2028-02-29"],
+        ["End of January 2027", "2027-01-31"],
+        ["Early December", "2026-12-03"],
+        ["January", "2027-01-01"],
+        ["Available in March", "2027-03-01"],
+        ["A fortnight", "2026-12-17"],
+        ["12/15", "2026-12-15"],
+        ["1/15", "2027-01-15"],
+        ["15/1", "2027-01-15"],
+        ["12/1", "2027-12-01"],
+        ["24/7", ""],
+        ["50/50", ""],
+        ["2 weeks from Monday", "2026-12-17"],
+        ["Maybe later", ""],
+        ["5 years in marketing", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a quarter, a season, a holiday, a part of next month or a year is a date (#2088)", () => {
+    // Thursday, December 3, 2026.
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["Q1 2027", "2027-01-01"],
+        ["Q2", "2027-04-01"],
+        ["Q4", "2026-12-03"],
+        ["End of Q1", "2027-03-31"],
+        ["mid-Q2 2027", "2027-05-15"],
+        ["Next quarter", "2027-01-01"],
+        ["Start of next quarter", "2027-01-01"],
+        ["End of the quarter", "2026-12-31"],
+        ["2027", "2027-01-01"],
+        ["Early 2027", "2027-01-01"],
+        ["Mid 2027", "2027-07-01"],
+        ["Late 2027", "2027-10-01"],
+        ["End of 2027", "2027-12-31"],
+        ["Next year", "2027-01-01"],
+        ["Early next year", "2027-01-01"],
+        ["Spring 2027", "2027-03-01"],
+        ["Summer", "2027-06-01"],
+        ["This summer", "2027-06-01"],
+        ["Late summer", "2027-08-01"],
+        ["Winter", "2026-12-03"],
+        ["Next winter", "2027-12-01"],
+        ["Winter 2027", "2027-01-01"],
+        ["In the fall", "2027-09-01"],
+        ["After the holidays", "2027-01-02"],
+        ["After New Year's", "2027-01-02"],
+        ["After Christmas", "2026-12-26"],
+        ["In the new year", "2027-01-01"],
+        ["Beginning of next month", "2027-01-01"],
+        ["End of next month", "2027-01-31"],
+        ["Mid next month", "2027-01-15"],
+        // Not a time: a past year, a place, a quarter of anything else.
+        ["Since 2019", ""],
+        ["Starting 2027", "2027-01-01"],
+        ["Sometime in early 2027.", "2027-01-01"],
+        ["2026-2027", ""],
+        ["Springfield", ""],
+        ["A quarter of my time", ""],
+        ["Flexible", ""],
+      ];
+      expect(cases.map(([t]) => [t, dateAnswer(t)])).toEqual(cases);
+      // In the middle of summer, "Summer" is today and "Next summer" a year on.
+      vi.setSystemTime(new Date(2027, 6, 10, 12));
+      expect([dateAnswer("Summer"), dateAnswer("Next summer"), dateAnswer("Q3"), dateAnswer("Next quarter")]).toEqual(["2027-07-10", "2028-06-01", "2027-07-10", "2027-10-01"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a one-choice <select> with several lines takes the first and reports the rest not filled (#1132)", async () => {
@@ -960,6 +1130,14 @@ describe("runFill controls (#567)", () => {
       expect(uploads()).toEqual(["upload Resume=Pat Lee - Acme Inc. Resume.docx", "upload Other documents=Pat Lee - Acme Inc. Cover Letter.docx"]);
     });
 
+    it("never takes a second upload labeled for another document, which keeps its own file (#2116)", async () => {
+      const id = await seed("approved", [RESUME, LETTER, { kind: "answer", prompt: "Transcript", content: "My transcript", fieldType: "file", required: true }]);
+      page = fakePage([{ kind: "file", label: "Resume", type: "file" }, { kind: "file", label: "Transcript", type: "file" }]);
+      const r = await runFill(id, "test");
+      expect(r.log.find((l) => l.prompt === "Cover Letter")).toMatchObject({ ok: false, how: "upload field not found" });
+      expect(uploads()).toEqual(["upload Resume=Pat Lee - Acme Inc. Resume.docx", "upload Transcript=Pat Lee - Acme Inc. Transcript.docx"]);
+    });
+
     it("with nowhere to go, counts as not filled instead of taking the resume's upload", async () => {
       const id = await seed("approved", [RESUME, LETTER]);
       page = fakePage([{ kind: "file", label: "Resume", type: "file" }]);
@@ -1050,6 +1228,22 @@ describe("startFill test (#923)", () => {
       return a;
     });
     expect(a.report.fill).toEqual(submitted);
+  });
+
+  it("a test fill after an older submit that stopped before the click records its result (#2065)", async () => {
+    const id = await seed("approved", ITEMS);
+    const stopped = { mode: "submit" as const, at: "2026-11-13T09:00:00.000Z", log: [], missing: ["Phone"], stopped: "Couldn't fill: Phone" };
+    const before = new Date("2026-11-13T09:00:00.000Z");
+    await db.update(schema.applications).set({ report: { applyUrl: "https://jobs.example.com/apply", fill: stopped }, updatedAt: before }).where(eq(schema.applications.id, id));
+    page = fakePage(FORM);
+    await startFill(id, "test");
+    const a = await vi.waitFor(async () => {
+      const a = await app(id);
+      if (a.updatedAt.getTime() === before.getTime()) throw new Error("still filling");
+      return a;
+    });
+    expect(a.report.fill?.mode).toBe("test");
+    expect(a.report.fill?.stopped).toBeUndefined();
   });
 
   it("a test fill with no submit before it records its result", async () => {

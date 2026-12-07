@@ -247,6 +247,13 @@ describe("discover (#379)", () => {
     const scored = completeJSON.mock.calls.map((c) => c[0] as Call).filter((c) => c.name === "score");
     const sent = scored.flatMap((c) => [...c.user.matchAll(/^\[\d+\] URL: (\S+)/gm)].map((m) => m[1].replace(/\/$/, ""))).sort();
     expect(sent).toEqual(["https://jobs.example.com/b", "https://jobs.example.com/role"]);
+    // Employer-page queries point at where the field posts, not only company ATS sites (walkthrough 12-04, #1662).
+    const planned = completeJSON.mock.calls.map((c) => c[0] as Call).find((c) => c.name === "queries");
+    expect(planned?.user).toContain("site:schoolspring.com");
+    expect(planned?.user).toContain("site:governmentjobs.com");
+    // Hotels and restaurant groups post on hospitality boards, not company ATS sites (walkthrough 12-05).
+    expect(planned?.user).toContain("site:harri.com");
+    expect(planned?.user).toContain("site:culinaryagents.com");
     const run = await runRow();
     // Three different pages opened: two scored, one on the board (#1649).
     expect(run.report).toMatchObject({ read: 3 });

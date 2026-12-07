@@ -66,11 +66,19 @@ async function dueSearches() {
       .select({ n: sql<number>`count(*)::int` })
       .from(schema.runs)
       .where(and(eq(schema.runs.searchId, search.id), sql`${schema.runs.trigger} in ('scheduled','manual')`, eq(schema.runs.status, "done")));
-    // Back off for 2h after a failed search so a broken setup doesn't retry every tick.
+    // Back off for 2h after a failed search so a broken setup doesn't retry every tick. Only this search's own runs:
+    // a pasted link that isn't a job, or a resume read that failed, says nothing about the search (#2069).
     const [{ n: failing }] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(schema.runs)
-      .where(and(eq(schema.runs.userId, user.id), eq(schema.runs.status, "failed"), gte(schema.runs.startedAt, new Date(Date.now() - 2 * 3600_000))));
+      .where(
+        and(
+          eq(schema.runs.searchId, search.id),
+          sql`${schema.runs.trigger} in ('scheduled','manual')`,
+          eq(schema.runs.status, "failed"),
+          gte(schema.runs.startedAt, new Date(Date.now() - 2 * 3600_000)),
+        ),
+      );
     if (failing > 0) continue;
     if (await isRunning(user.id)) continue;
     if (ever[0].n === 0) {

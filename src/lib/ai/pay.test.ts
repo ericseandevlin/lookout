@@ -39,6 +39,16 @@ describe("findPay", () => {
     ["£", "GBP"],
     ["<b>GBP</b>", "USD"],
     [42, "USD"],
+    // Country-prefixed dollars (#2046).
+    ["CA$", "CAD"],
+    ["c$", "CAD"],
+    ["A$", "AUD"],
+    ["AU$", "AUD"],
+    ["NZ$", "NZD"],
+    ["S$", "SGD"],
+    ["HK$", "HKD"],
+    ["MX$", "MXN"],
+    ["NT$", "TWD"],
   ])("reads a structured-data currency %j as %s (#1130)", (currency, want) => {
     const ld = { "@type": "JobPosting", baseSalary: { currency, value: { minValue: 150000, maxValue: 180000, unitText: "YEAR" } } };
     expect(findPay(`<script type="application/ld+json">${JSON.stringify(ld)}</script>`)?.currency).toBe(want);
@@ -273,6 +283,25 @@ describe("findPay", () => {
     ["Base salary plus bonus: $150,000 - $180,000", 150000, 180000],
   ])("skips a bonus, equity or relocation range above $20k in %s (#1238)", (text, min, max) => {
     expect(findPay("", text)).toMatchObject({ min, max });
+  });
+
+  it.each([
+    ["Total compensation $300k-$400k (base $200k-$250k)", 200000, 250000],
+    ["Total rewards: $210k-$260k, including base salary of $180k-$220k", 180000, 220000],
+    ["OTE: $300,000 - $350,000. Base salary: $180,000 - $200,000", 180000, 200000],
+    ["On-target earnings $250,000 - $300,000\nSalary range: $150,000 - $180,000", 150000, 180000],
+    ["$300,000 - $400,000 total compensation, with a base of $200,000 - $250,000", 200000, 250000],
+    ["Total target cash: $260,000 - $300,000\nThe base pay range is $200,000 - $230,000", 200000, 230000],
+    ["Total comp $300k - $400k. Base salary: $210,000", 210000, 210000],
+  ])("reads base pay after a total pay range in %s (#2030)", (text, min, max) => {
+    expect(findPay("", text)).toMatchObject({ min, max });
+  });
+
+  it("keeps a total pay range when the page gives no base (#2030)", () => {
+    expect(findPay("", "Total compensation: $300,000 - $400,000")).toMatchObject({ min: 300000, max: 400000 });
+    expect(findPay("", "OTE $250,000 - $300,000 (60/40 split)")).toMatchObject({ min: 250000, max: 300000 });
+    // "Total base" names base pay.
+    expect(findPay("", "Total base compensation $180,000 - $220,000. Salary range $150,000 - $170,000")).toMatchObject({ min: 180000, max: 220000 });
   });
 
   it("keeps a range when a bonus comes later on the line (#1238)", () => {
@@ -613,5 +642,22 @@ describe("a job site's own estimate is not posted pay (#1662)", () => {
   });
   it("still reads posted pay further down the page", () => {
     expect(findPay("", "$95k - $140k\nSite estimate, not employer-provided\n\nSalary range: $105,000 - $130,000 per year")).toMatchObject({ min: 105000, max: 130000 });
+  });
+});
+
+describe("equity as fairness is not stock (#2054)", () => {
+  it.each([
+    "We are committed to pay equity and transparency: the range for this role is $150,000 - $180,000 per year.",
+    "In the interest of pay equity the expected range for this role is $150,000 - $180,000.",
+    "As part of our commitment to diversity, equity and inclusion, the range for this role is $150,000 - $180,000.",
+  ])("reads the range in %s", (text) => {
+    expect(findPay("", text)).toMatchObject({ min: 150000, max: 180000, currency: "USD" });
+  });
+  it("reads one amount in a pay equity sentence", () => {
+    expect(findPay("", "We believe in pay equity. Base salary for this role: $165,000 per year.")).toMatchObject({ min: 165000, max: 165000 });
+    expect(findPay("", "In line with our pay equity policy, the base salary is $165,000 per year.")).toMatchObject({ min: 165000, max: 165000 });
+  });
+  it("still skips a range named as stock equity", () => {
+    expect(findPay("", "Equity grant of $50,000 - $80,000 over four years.")).toBeNull();
   });
 });

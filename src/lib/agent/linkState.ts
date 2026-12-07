@@ -1,11 +1,14 @@
 /** Pure classification of a posting check, kept apart from the DB code so it's testable. */
+import { BRAND } from "@/lib/brand";
 import { listPage } from "./rules";
 
 export type LinkState = "open" | "gone" | "unknown";
 
 /** The line Lookout adds to a find's notes when it closes the posting. */
-export const closedNote = (reason: string, day: string) => `Closed: the posting was gone (${reason}) as of ${day}. Lookout archived it.`;
-const CLOSED_NOTE = /^Closed: the posting was gone \(.*\) as of \d{4}-\d{2}-\d{2}\. Lookout archived it\.$/gm;
+export const closedNote = (reason: string, day: string) => `Closed: the posting was gone (${reason}) as of ${day}. ${BRAND.name} archived it.`;
+// Notes saved before a rename say "Lookout archived it", so the match takes the old name and the current one (#30).
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const CLOSED_NOTE = new RegExp(String.raw`^Closed: the posting was gone \(.*\) as of \d{4}-\d{2}-\d{2}\. (?:Lookout|${escapeRe(BRAND.name)}) archived it\.$`, "gm");
 
 /** The same closed line for Postgres (newline-sensitive "n" flag), to drop closed-only notes inside a query (#1050). */
 export const CLOSED_NOTE_SQL = CLOSED_NOTE.source;
@@ -19,6 +22,11 @@ export const LOOKOUT_NOTES_SQL = `${CLOSED_NOTE.source}|${REPOSTED_NOTE.source}`
 
 /** A find's notes without Lookout's own closed and reposted lines: what the person wrote (#792, #1362). */
 export const ownNotes = (notes: string) => notes.replace(CLOSED_NOTE, "").replace(REPOSTED_NOTE, "").trim();
+
+// Not "from agencies" or "by email" (#1083), and not a limit on who may apply: "not currently accepting candidates who require
+// visa sponsorship", "in Colorado", or "at this time for candidates who need a visa" (#2130). The job is still open.
+const WHO = String.raw`(?!,? (?:from|via|by|through)\b|,?\s+(?:who|that|in|outside|located|residing|living|based|requiring|needing)\b|,?\s+for\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens)\b)`;
+const limited = (re: RegExp) => new RegExp(re.source + WHO, re.flags);
 
 // Phrases job boards use for a posting that's no longer live. Checked against the start of the page text only.
 const CLOSED = [
@@ -54,12 +62,14 @@ const CLOSED = [
   // "This job post has expired", "This advert has expired" (#1279). "This job posting is expired", "This job opening has expired" (#1361).
   // The phrase must end there, or go on to a date: "customers whose job posting expired renew it" and "the listing has
   // expired items" are duties (#1516).
-  /\b(job|posting|position|listing|vacancy|opportunity|role|advert|opening|requisition)( ad| advert| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
+  // "This job advertisement has expired" too (#2157).
+  /\b(job|posting|position|listing|vacancy|opportunity|role|advert|advertisement|opening|requisition)( ad| advert| advertisement| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
   /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you(['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open)) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
   // available anymore": the job must be the subject, as above (#1864).
-  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (is not|isn['’]t) (available|open|active|live) (anymore|any longer)\b/i,
+  // "The job you're looking for isn't available anymore" too (#2150).
+  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)?( you(['’]re| are| were) looking for)? (is not|isn['’]t) (available|open|active|live) (anymore|any longer)\b/i,
   // A duty about such a screen is not one: "the screen that says the page you're looking for doesn't exist", "customers who
   // can't find the page they need", "users who couldn't find the page, across web" (#1553).
   /(?<!\b(?:says|said|saying|reads|shows|showing|tells (?:them|users|people|you)|like|when|if|where|that|which) (?:that )?(?:the |this )?)page you(['’]re| are| were) looking for (doesn['’]t|does not|no longer) exists?|(?<!\bwho )(can(['’]|no)t|couldn['’]t|could not) find (that|this|the) page(?=\s*(?:[.!?\n]|$)|\s+you(?:['’]re| are| were)? (?:looking for|requested|wanted))/i,
@@ -73,19 +83,20 @@ const CLOSED = [
   /applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is|have) (now )?closed\b(?! to\b)/i,
   // "Applications are no longer being accepted", but not from agencies or by email, as above (#1158). "Applications for
   // this position are no longer being accepted" too (#1732).
-  /applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer being (accepted|considered)\b(?! (from|via|by (e-?mail|mail|post|phone|fax)|through (e-?mail|mail|linkedin|indeed|recruiters?|agencies))\b)/i,
+  // "Applications are no longer accepted" without "being" too (#2157).
+  /applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (?:being )?(accepted|considered)\b(?! (from|via|by (e-?mail|mail|post|phone|fax)|through (e-?mail|mail|linkedin|indeed|recruiters?|agencies))\b)/i,
   // "This job posting has closed", "This vacancy has now closed", "Job Closed", but not "closed to contractors" (#760),
   // a live page's "Position Closed Date: 11/30" label or "closed-loop" (#832).
   // "This job post is closed" and "This job advert has now closed" too (#1279). "This job opening is closed" and
   // "This requisition is closed" (#1361).
   // Not a duty about other jobs: "every requisition is closed out", "each role is closed in Greenhouse", "the opportunity is
   // closed won" (#1493).
-  /(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)\b(job|posting|position|role|vacancy|opportunity|listing|advert|opening|requisition)( posting| post| ad| advert| opening)? (is |has )?(now )?closed\b(?! to\b|[- ]?date\b|-|\s+(?:out|won|lost)\b)/i,
+  /(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)\b(job|posting|position|role|vacancy|opportunity|listing|advert|advertisement|opening|requisition)( posting| post| ad| advert| advertisement| opening)? (is |has )?(now )?closed\b(?! to\b|[- ]?date\b|-|\s+(?:out|won|lost)\b)/i,
   // "This job is closed to new applicants", "This position is now closed to further applications": closed to everyone new,
   // not to one group as in "closed to contractors" above, and not from agencies or by email (#1754).
   /\b(job|posting|position|role|vacancy|opportunity|listing|advert|opening|requisition)( posting| post| ad| advert| opening)? (is |has )?(now )?(been )?closed to (all )?(new|further|additional|any more|more) (applicants|applications|candidates|submissions)\b(?!,? (from|via|by|through)\b)/i,
   // Not "not accepting applications at this time from third-party recruiters" (#1083).
-  /not accepting applications (for this (job|role|position)|at this time)(?!,? (from|via|by|through)\b)/i,
+  limited(/not accepting applications (for this (job|role|position)|at this time)/i),
   // Only as the page's own message, ending the line, sentence or title: "Own our 404 page not found experience" and "Page
   // not found errors are something you'll debug" are duties (#1516).
   /(?:\bpage not found|\b404\b.{0,40}(not found|doesn.t exist))(?=\s*(?:[.!?,;:|)\n-]|$))/i,
@@ -96,18 +107,25 @@ const CLOSED = [
   /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( you(['’]re| are) looking for)? is (currently )?not available( anymore)?\s*(?:[.!?\n]|$)/i,
   // "This job is unavailable", "This position is currently unavailable." Only as the end of the sentence, so "this role is
   // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
-  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? is (currently |now )?unavailable\s*(?:[.!?\n]|$)/i,
+  // "This job is inactive", "This job has been deactivated by the employer", "This job is no longer listed" too, ending the
+  // sentence the same way, so "this role is inactive until Q2" stays open (#2150).
+  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted)|is no longer listed)(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?\s*(?:[.!?\n]|$)/i,
+  // "We've filled this position", ending the sentence, so "we've filled this role twice before" stays open (#2150).
+  /\bwe(?:['’]ve| have) (?:now |already )?filled (?:this|the) (?:job|position|role|opening|vacancy)\s*(?:[.!?\n]|$)/i,
   // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
-  /\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b(?!,? (from|via|by|through)\b)/i,
+  limited(/\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b/i),
   // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800).
   /(?:^|\n)\s*(?:(?:this )?(?:job|position|role|posting|vacancy) (?:has been )?filled|not (?:currently )?accepting (?:new )?applications)\s*[.!]?\s*(?:\n|$)/i,
   // "This position is not currently accepting applications", but not from agencies or by email, as above.
-  /\b(is|are) not currently accepting (applications|applicants|candidates)\b(?!,? (from|via|by|through)\b)/i,
+  limited(/\b(is|are) not currently accepting (applications|applicants|candidates)\b/i),
   // "Applications closed" on its own line, "Closed for applications" too (#1887), and "The application deadline has passed".
   /(?:^|\n)\s*(?:applications? (?:are )?closed|closed (?:to|for) (?:new )?applications)\s*[.!]?\s*(?:\n|$)/i,
   /\b(application|applications|submission) deadline (has|have) (now )?passed\b/i,
   // "The deadline to apply for this job has passed", "The deadline for this position has passed", "The application
   // deadline for this role has now passed" (#1714). The job or applying must follow "deadline".
+  // "The closing date for this vacancy has passed", as UK and public-sector boards say (#2157). It needs "has passed", so a
+  // live page's "Closing date: December 31, 2026" stays open.
+  /\bclosing date(?: for (?:applications|applying|submissions|(?:this|the) (?:job|role|position|posting|vacancy|opening|opportunity)))?\s+has (?:now |already )?passed\b/i,
   /\bdeadline (?:to apply|for (?:applications|applying|submissions|(?:this|the) (?:job|role|position|posting|vacancy|opening|opportunity)))\b[^.!?\n]{0,40}?\bhas (?:now |already )?passed\b/i,
   // "We're no longer hiring for this role", "We are no longer recruiting for this position" (#1458). The job must follow,
   // so "no longer hiring for our old office" or "we're no longer recruiting through agencies" stays open.
@@ -132,7 +150,7 @@ const CLOSED = [
   // "Applications are no longer open", ending the sentence, so "no longer open to agencies" stays open (#1887).
   /\bapplications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (open|available)\s*(?:[.!?\n]|$)/i,
   // "We have stopped accepting applications for this job", but not from agencies or by email, as above (#1458).
-  /\b(have|has|we['’]ve) (now )?stopped accepting (applications|applicants|candidates)\b(?!,? (from|via|by|through)\b)/i,
+  limited(/\b(have|has|we['’]ve) (now )?stopped accepting (applications|applicants|candidates)\b/i),
 ];
 // Pages that prove nothing either way.
 // Only a maintenance page's own wording: "the creation and maintenance of our design system" is a live posting (#933).
@@ -168,9 +186,13 @@ const thenCondition = (after: string) => THEN_CONDITION.test(after) && !/^[ \t]*
 
 const lastOf = (s: string, marks: string[]) => Math.max(...marks.map((c) => s.lastIndexOf(c)));
 
+// A repost's note about the earlier posting: "Previous posting expired, this is a new one", "the original listing was
+// removed by mistake", "our last opening closed fast". The phrase is about another posting, not this page (#2154).
+const OTHER_POSTING = /\b(?:previous|prior|earlier|original|former|old|older|last|other)\s+(?:[a-z-]+\s+)?$/i;
+
 /**
- * A closed phrase counts unless it is led into with a condition (#980), reported, followed by a condition (#1591), or
- * quoted as an example (#1620).
+ * A closed phrase counts unless it is led into with a condition (#980), reported, followed by a condition (#1591),
+ * quoted as an example (#1620), or about an earlier posting (#2154).
  */
 function saysClosed(r: RegExp, text: string) {
   for (const m of text.matchAll(new RegExp(r.source, r.flags.includes("g") ? r.flags : `${r.flags}g`))) {
@@ -179,7 +201,7 @@ function saysClosed(r: RegExp, text: string) {
     const before = text.slice(0, m.index + (/^[.!?:;\n\s]*/.exec(m[0])?.[0].length ?? 0));
     const sentence = before.slice(lastOf(before, [".", "!", "?", "\n", ";"]) + 1);
     const clause = sentence.slice(lastOf(sentence, [",", ":"]) + 1);
-    if (REPORTED.test(clause) || QUOTED.test(before) || thenCondition(text.slice(m.index + m[0].length))) continue;
+    if (REPORTED.test(clause) || QUOTED.test(before) || OTHER_POSTING.test(clause) || thenCondition(text.slice(m.index + m[0].length))) continue;
     if (!CONDITION.test(sentence) && !NEAR_CONDITION.test(clause)) return true;
   }
   return false;

@@ -1,4 +1,4 @@
-import { answerKey } from "./saved";
+import { answerKeys, sameOptions } from "./saved";
 
 /**
  * Voluntary EEO questions (#122). The person's answers live only in their profile, encrypted, and
@@ -73,16 +73,23 @@ export function classify(prompt: string): EeoCategory | null {
   // "currently" only about service: "Do you currently have a disability?" is still the disability question (#1683).
   const serving = /\bcurrently (?:serving|enlisted|a member of|in the (?:military|armed forces|reserves?|national guard|service))\b/;
   if (!/veteran/.test(p) && (serving.test(p) || /\b(active duty|now serving|reservists?|national guard)\b/.test(p))) return null;
-  if (/disabilit/.test(first) && !/veteran|armed forces|military/.test(first)) return "disability";
+  // The first sentence names the question; the whole prompt only when it names none. "What is your gender? We do not
+  // discriminate on the basis of veteran status or disability." is the gender question, not the veteran one (#2050).
+  const named = topic(first);
+  return named === undefined ? (topic(p) ?? null) : named;
+}
+
+/** The category a piece of question text names; null for one it names but Lookout must ask; undefined for none. */
+function topic(t: string): EeoCategory | null | undefined {
+  if (/disabilit/.test(t) && !/veteran|armed forces|military/.test(t)) return "disability";
   // "Are you a military spouse?" is about family, not the person's own service (#909).
-  if (/veteran|armed forces|military/.test(p)) return /spouse|dependent|family member/.test(p) ? null : "veteran";
-  if (/disabilit/.test(p)) return "disability";
-  if (/\brace\b|racial|ethnic/.test(p)) return "race";
-  if (/hispanic|latin[oax]/.test(p)) return "hispanic";
+  if (/veteran|armed forces|military/.test(t)) return /spouse|dependent|family member/.test(t) ? null : "veteran";
+  if (/\brace\b|racial|ethnic/.test(t)) return "race";
+  if (/hispanic|latin[oax]/.test(t)) return "hispanic";
   // "Sex" alone asks gender; "sexual orientation" was caught above (#816). So do "What is your sex?" and "Please select
   // your legal sex", but not "convicted of a sex offense" (#1275) or "Sex offender registry" (#1512).
-  if (/gender|^\W*sex\b(?! offen)|\byour (\w+ )?sex\b(?! offen)/.test(p)) return "gender";
-  return null;
+  if (/gender|^\W*sex\b(?! offen)|\byour (\w+ )?sex\b(?! offen)/.test(t)) return "gender";
+  return undefined;
 }
 
 // "Prefer to not answer", "Opt out", "Undisclosed" and "Not specified" decline too (#754).
@@ -175,10 +182,14 @@ const VETERAN_KIND =
   /^\W*(?:are you|do you (?:identify|consider yourself)(?: as)?|would you describe yourself as)\s+(?:an?\s+)?(?:special\s+)?(?:disabled|recently[\s-]+separated|active[\s-]+duty\s+wartime|campaign[\s-]+badge|armed\s+forces\s+service\s+medal)\b/i;
 
 /** The answer to fill for one EEO question: the exact wording first, then the category answer. */
-export function resolve(profile: EeoProfile, prompt: string, options: string[] | null): string | null {
+export function resolve(profile: EeoProfile, prompt: string, options: string[] | null, multi = false): string | null {
   const opts = options ?? [];
-  const saved = profile.exact[answerKey(prompt)];
+  // The key from before #2085 too, when the wording ended in "Select all that apply."
+  const saved = answerKeys(prompt).map((k) => profile.exact[k]).find(Boolean);
   if (saved && (!opts.length || opts.includes(saved))) return saved;
+  // A remembered select-all answer ("Asian" and "White", one per line) is theirs too, not only a single option (#2076).
+  const several = saved && multi ? sameOptions(saved, opts) : null;
+  if (several) return several;
   const cat = categoryOf(prompt, opts);
   const choice = cat ? profile.answers[cat] : undefined;
   if (!choice) return null;

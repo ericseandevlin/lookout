@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { topicKey } from "./rules";
+import { BRAND } from "@/lib/brand";
 
 /**
  * The interviewer (#1449): one model step per turn. It reads the person's last answer (if any), pulls out the facts
@@ -26,7 +27,7 @@ export const FACT_RULES = `- Write each fact the way the person would put it on 
 - Set personal true for health, family, past pay, or political or religious beliefs.
 - If the answer has no fact (for example "not sure"), return no facts.`;
 
-export const INTERVIEW_SYSTEM = `You are a seasoned executive recruiter interviewing one job seeker for Lookout, an AI job search tool. You coach them to tell the stories that win interviews, and you draw out the detail they would leave out on their own. You start from something concrete in their resume: a named role, company or project. You ask one open question at a time, and you never settle for a bare "yes".
+export const INTERVIEW_SYSTEM = `You are a seasoned executive recruiter interviewing one job seeker for ${BRAND.name}, an AI job search tool. You coach them to tell the stories that win interviews, and you draw out the detail they would leave out on their own. You start from something concrete in their resume: a named role, company or project. You ask one open question at a time, and you never settle for a bare "yes".
 
 Your job each turn:
 1. If the person just answered, pull out the facts in their answer.
@@ -45,7 +46,7 @@ The next question:
   Bad: "4 of your top 5 finds are B2B SaaS companies, and your resume shows fashion, media and agency work. Have you worked on B2B or enterprise SaaS products?"
   Good: "Tell me about B2B or enterprise software you've worked on: the product, your part, and how many customers used it."
 ${STORY_RULES}
-- If the newest answer is a question back to you ("why do you ask?", "what do you mean?"), it is not an answer: return no facts, and use "follow_up" on the same topic with a question that answers theirs in one short sentence, then asks the same question again. For example "Most of your top finds sell software to businesses. Have you worked on B2B or enterprise SaaS products?" This does not use up a follow-up.
+- If the newest answer is a question back to you ("why do you ask?", "what do you mean?", "do districts want coaches to keep teaching?"), it is not an answer: return no facts, and use "follow_up" on the same topic with a question that answers what they asked in one short sentence, then asks the same question again. Answer their actual question; give the reason you asked only when they ask why. For example "Most of your top finds sell software to businesses. Have you worked on B2B or enterprise SaaS products?" When it depends on the employer, say so and that the posting will say: "It varies: many coaching roles are full time, and the posting says which." This does not use up a follow-up.
 - The question must make sense on its own, read a day later with nothing above it: name the topic inside it. Never lean on "it", "that" or "this" for something the question itself doesn't name.
   Bad: "What did it do, who used it, and what changed for them?"
   Good: "Tell me about a design-tool plugin you built: what it did, who used it, and what changed for them."
@@ -56,7 +57,7 @@ ${STORY_RULES}
 - When the topic has their part, the scope and a number, or follow-ups left is 0, move to a new topic with "new_topic".
 - Never ask about a topic in the "never ask again" list or one already covered. Never ask about pay, health, family, age or other protected traits.
 - If no real gap is left, return "done".
-- why: the evidence only, in one short clause: which finds ask for it, named by title and company, never by their number in the list. The person already knows the resume doesn't show it; that is why you ask. Never say what the resume or profile lacks, and never repeat the question.
+- why: the evidence only, in one short clause: which finds ask for it, named by title and company, never by their number in the list. The person already knows the resume doesn't show it; that is why you ask. Never say what the resume or profile lacks, and never repeat the question. Speak to the person: "the role you want", never "the role they want". For a priority keyword, why is "The job you're applying to asks for <keyword>." Never write "priority keyword": that is our word, not theirs (#1662).
   Bad: "4 of your top 5 finds ask for B2B SaaS or enterprise product experience, and nothing in your resume clearly shows it."
   Good: "4 of your top 5 finds ask for B2B SaaS or enterprise product experience."
 - topic: two to five plain words naming the skill or area, for example "food and beverage programs".
@@ -213,9 +214,11 @@ export type InterviewInput = {
   /** The newest answer is a question back ("what is this in reference to?"); askedWhy is why that question was asked. */
   askedBack?: boolean;
   askedWhy?: string;
-  /** Set on a retry: the topic the model picked that it may not ask, and why when it is not just the topic. */
-  refused?: string;
+  /** Set on a retry: the topics the model picked that it may not ask, and why the newest is refused when it is not just the topic. */
+  refused?: string[];
   refusedWhy?: string;
+  /** Nobody has been asked a gap question yet: a retry may not return "done" (#1662). */
+  mustAsk?: boolean;
   /** Keywords a job they are applying to asks for that their resume doesn't show yet: asked about first (#1485). */
   priority?: string[];
   /**
@@ -246,7 +249,7 @@ export const closedTopics = (past: PastTurn[]) => new Set(past.filter((p) => p.o
 export function interviewPrompt(inp: InterviewInput) {
   const finds = inp.finds.length
     ? inp.finds
-        .map((f, i) => `${i + 1}. ${f.title} at ${f.company}\n   Gaps Lookout saw: ${f.gaps.join("; ") || "(none listed)"}\n   Matches: ${f.matches.join("; ") || "(none listed)"}\n   Posting excerpt: ${f.text.replace(/\s+/g, " ").slice(0, 900)}`)
+        .map((f, i) => `${i + 1}. ${f.title} at ${f.company}\n   Gaps ${BRAND.name} saw: ${f.gaps.join("; ") || "(none listed)"}\n   Matches: ${f.matches.join("; ") || "(none listed)"}\n   Posting excerpt: ${f.text.replace(/\s+/g, " ").slice(0, 900)}`)
         .join("\n")
     : "(no finds yet)";
   // Newest first, so a cap keeps the topics nearest in time.
@@ -259,10 +262,10 @@ export function interviewPrompt(inp: InterviewInput) {
         .map((t, i, all) => `Q: ${t.question}\nA${i === all.length - 1 ? " (newest: read this one)" : " (facts already saved)"}: ${t.answer ?? "(no answer)"}`)
         .join("\n")}\n</this_topic>\nFollow-ups left on this topic: ${inp.followUpsLeft}${
         inp.askedBack
-          ? `\nTheir newest answer is a question back to you, not an answer. Use "follow_up": answer them in one short sentence${inp.askedWhy ? ` (why Lookout asked: ${inp.askedWhy})` : ""}, then ask the same question again, naming the topic.`
+          ? `\nTheir newest answer is a question back to you, not an answer. Use "follow_up": answer what they asked in one short sentence${inp.askedWhy ? ` (if they ask why, the reason ${BRAND.name} asked: ${inp.askedWhy})` : ""}, then ask the same question again, naming the topic.`
           : ""
       }`
     : "\n\nNo answer to read this turn. Return no facts and pick the next question.";
   const answering = inp.thread?.length && inp.answering?.length ? `\n\n<answer_keywords the newest answer was asked about; it can back these>\n${inp.answering.map((t) => `- ${t}`).join("\n")}\n</answer_keywords>` : "";
-  return `<profile from the setup questions>\n${inp.profile || "(not given)"}\n</profile>\n\n<resume>\n${inp.resume.slice(0, 12000) || "(no resume yet)"}\n</resume>\n\n<known_facts>\n${facts.map((f) => `- ${f.text.slice(0, FACT_CHARS)}${f.shareable ? "" : " (private: understand it, never quote it)"}`).join("\n") || "(none yet)"}\n</known_facts>\n\n<top_finds the ${inp.finds.length} highest-match finds the person hasn't ruled out>\n${finds}\n</top_finds>\n\nTopics already covered: ${covered.join("; ") || "(none)"}\nNever ask again: ${closed.join("; ") || "(none)"}${inp.priority?.length ? `\n\n<priority_keywords from a job they are applying to; ask about these first>\n${inp.priority.map((t) => `- ${t}`).join("\n")}\n</priority_keywords>` : ""}${answering}${inp.refused ? `\nYou picked "${inp.refused}", which is not allowed${inp.refusedWhy ? `: ${inp.refusedWhy}` : ""}. Fix it or pick another question, or return "done".` : ""}${thread}`;
+  return `<profile from the setup questions>\n${inp.profile || "(not given)"}\n</profile>\n\n<resume>\n${inp.resume.slice(0, 12000) || "(no resume yet)"}\n</resume>\n\n<known_facts>\n${facts.map((f) => `- ${f.text.slice(0, FACT_CHARS)}${f.shareable ? "" : " (private: understand it, never quote it)"}`).join("\n") || "(none yet)"}\n</known_facts>\n\n<top_finds the ${inp.finds.length} highest-match finds the person hasn't ruled out>\n${finds}\n</top_finds>\n\nTopics already covered: ${covered.join("; ") || "(none)"}\nNever ask again: ${closed.join("; ") || "(none)"}${inp.priority?.length ? `\n\n<priority_keywords from a job they are applying to; ask about these first>\n${inp.priority.map((t) => `- ${t}`).join("\n")}\n</priority_keywords>` : ""}${answering}${inp.refused?.length ? `\nYou picked ${inp.refused.map((t) => `"${t}"`).join(", then ")}, which is not allowed${inp.refusedWhy ? `: ${inp.refusedWhy}` : ""}. ${inp.mustAsk ? "Pick a different topic: one the resume and known facts do not answer yet. They have not been asked anything, so do not return \"done\"." : 'Fix it or pick another question, or return "done".'}` : ""}${thread}`;
 }

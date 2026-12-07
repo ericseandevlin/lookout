@@ -15,7 +15,9 @@ FROM node:22-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 CHROMIUM_PATH=/usr/bin/chromium-browser PORT=3000 HOSTNAME=0.0.0.0 DATA_DIR=/data MIGRATIONS_DIR=/app/drizzle
 # Chromium for the auto-apply browser worker (fills application forms headless).
-RUN apk upgrade --no-cache && apk add --no-cache chromium ttf-freefont && addgroup -S app && adduser -S app -G app && mkdir -p /data && chown app:app /data
+# app is 100:101, the owner of the /data volume on staging and prod. Make it before apk runs:
+# apk upgrade can add system users (klogd) that would take those ids (#2140).
+RUN addgroup -S -g 101 app && adduser -S -u 100 -G app app && apk upgrade --no-cache && apk add --no-cache chromium ttf-freefont && mkdir -p /data && chown app:app /data
 # The app runs with node alone. npm and its bundled packages only add scan findings (cross-spawn CVE-2026-137199).
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=build --chown=app:app /app/.next/standalone ./

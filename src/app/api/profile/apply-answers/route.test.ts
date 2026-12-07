@@ -72,9 +72,17 @@ describe("PUT /api/profile/apply-answers (#575)", () => {
   });
 
   it("fixes an answer asked in nearly the same words instead of adding another", async () => {
-    const { answers } = await (await save({ question: "Phone (mobile)!", answer: "555-0123" })).json();
-    expect(answers).toEqual([expect.objectContaining({ key: "phone", question: "Phone (mobile)!", answer: "555-0123" })]);
+    const { answers } = await (await save({ question: "Phone (required)!", answer: "555-0123" })).json();
+    expect(answers).toEqual([expect.objectContaining({ key: "phone", question: "Phone (required)!", answer: "555-0123" })]);
     expect(await stored(current!.id)).toHaveLength(1);
+  });
+
+  it("keeps the plain answer when a qualified one is saved (#2167)", async () => {
+    const { answers } = await (await save({ question: "Phone (mobile)", answer: "555-0123" })).json();
+    expect(answers.map((a: { question: string; answer: string }) => [a.question, a.answer])).toEqual([
+      ["Phone", "555-0100"],
+      ["Phone (mobile)", "555-0123"],
+    ]);
   });
 
   it("forgets an answer when it's saved empty", async () => {

@@ -36,6 +36,9 @@ export const PATCH = authed<Ctx>(async (req, { user, params }) => {
     const cfg = kindOf(opp?.type);
     if (!cfg.stages.includes(rest.stage)) throw new HttpError(400, "Not a stage for this find.");
     if (cfg.endedStages.includes(rest.stage)) set.archived = true;
+    // closed_from marks a find the link check closed, so a repost can bring it back (#922). Once the person moves it to
+    // another stage it is theirs: a later close of their own must not read as Lookout's (#2100).
+    if (rest.stage !== "Closed") set.closedFrom = null;
   }
   if (feedback !== undefined) set.feedback = feedback ? { reason: feedback, at: new Date().toISOString() } : null;
   // Any interaction marks the find as seen, like opening it does.

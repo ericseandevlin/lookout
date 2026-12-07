@@ -16,7 +16,7 @@ vi.mock("@/lib/ai/runs", () => ({ assertBudget: async () => {} }));
 const completeJSON = vi.fn();
 vi.mock("@/lib/ai/llm", async (orig) => ({ ...(await orig<typeof import("@/lib/ai/llm")>()), completeJSON: (...a: unknown[]) => completeJSON(...a) }));
 
-const { analyzeItem, approveItem, draftFacts, editItem, getApplicationDetail, markSubmitted, ownApplication, reviseItem, sentRecord } = await import("./review");
+const { analyzeItem, approveItem, assertEditable, draftFacts, editItem, getApplicationDetail, markSubmitted, ownApplication, reviseItem, sentRecord } = await import("./review");
 
 let userId: string;
 let otherId: string;
@@ -309,6 +309,28 @@ describe("sentRecord and markSubmitted", () => {
     expect((await app(appId)).confirmation).toEqual(first.confirmation);
   });
 
+  it("refuses when Submit for me claims it between the check and the write (#2064)", async () => {
+    const { appId } = await seed("approved", [{ kind: "resume", prompt: "Resume", approved: true }], "browser");
+    const orig = db.transaction.bind(db);
+    // Submit for me's claim lands after markSubmitted read "approved".
+    const spy = vi.spyOn(db, "transaction").mockImplementationOnce(async (fn, config) => {
+      await db.update(schema.applications).set({ status: "submitting" }).where(eq(schema.applications.id, appId));
+      return orig(fn, config);
+    });
+    await expect(markSubmitted(userId, appId)).rejects.toMatchObject({ status: 409, message: "It's already sending." });
+    spy.mockRestore();
+    const a = await app(appId);
+    expect(a.status).toBe("submitting");
+    expect(a.confirmation).toBeNull();
+    const [uo] = await db.select().from(schema.userOpportunities).where(eq(schema.userOpportunities.opportunityId, oppId));
+    expect(uo.stage).not.toBe("Applied");
+  });
+
+  it("says it's already sending while Submit for me runs", async () => {
+    const { appId } = await seed("submitting", [{ kind: "resume", prompt: "Resume", approved: true }], "browser");
+    await expect(markSubmitted(userId, appId)).rejects.toMatchObject({ status: 409, message: "It's already sending." });
+  });
+
   it("is a 404 for someone else's application", async () => {
     const { appId } = await seed("manual", [{ kind: "resume", prompt: "Resume", approved: true }]);
     await expect(markSubmitted(otherId, appId)).rejects.toMatchObject({ status: 404 });
@@ -395,5 +417,17 @@ describe("analyzeItem", () => {
     expect(analysis).toMatchObject({ versionId: ids[0].version, verdict: "Clear and specific.", overall: 80 });
     expect(completeJSON.mock.calls[0][0].user).toContain("Posting: Design Director at Acme");
     expect((await app(appId)).report.recruiter?.[ids[0].item]).toMatchObject({ versionId: ids[0].version, overall: 80 });
+  });
+});
+
+describe("assertEditable (#2136)", () => {
+  it("refuses once the application is sending, sent or canceled", () => {
+    for (const st of ["submitting", "submitted", "canceled"] as ApplicationStatus[]) expect(() => assertEditable(st)).toThrow(/already sent/);
+  });
+  it("refuses while Lookout is still drafting", () => {
+    for (const st of ["queued", "scanning", "drafting"] as ApplicationStatus[]) expect(() => assertEditable(st)).toThrow(/still drafting/);
+  });
+  it("passes every status the person can review", () => {
+    for (const st of ["needs_review", "manual", "approved", "failed"] as ApplicationStatus[]) expect(() => assertEditable(st)).not.toThrow();
   });
 });

@@ -413,7 +413,7 @@ export const trapWordsIn = (draft: string, traps: Trap[], own: string) =>
 
 export type PostingBlock = { t: "facts"; rows: [string, string][] } | { t: "heading"; text: string } | { t: "bullets"; items: string[] } | { t: "para"; text: string };
 
-const FACT = /^(Role|Company|Location|Work mode|Pay range on file|Title|Job Title|Reports to|Exemption Status|Employment type|Department|[A-Za-z ]*Compensation Range|PAY ON PAGE \(text\)|Pay)\s*:\s*(.+)$/i;
+const FACT = /^(Role|Company|Location|Work mode|Pay range on file|Title|Job Title|Reports to|Exemption Status|Employment type|Department|[A-Za-z ]*Compensation Range|PAY ON PAGE \([^)]*\)|Pay)\s*:\s*(.+)$/i;
 const NOISE = /^(apply|back to jobs|apply now|share|save|job application for .+)$/i;
 
 /**
@@ -429,7 +429,9 @@ export function postingBody(text: string): string {
     .map((l) => l.trim())
     .filter((l) => {
       const m = l.match(FACT);
-      if (m && /^(role|title|job title)$/i.test(m[1])) role = m[2].trim().toLowerCase();
+      // The first Role or Title fact names the job. Lookout's own "TITLE: <page title>" line is not one: it read as a Title
+      // fact and replaced the role with "designer at acme | greenhouse", so the title heading stayed in the body (#2137).
+      if (m && !role && /^(role|title|job title)$/i.test(m[1]) && !/^TITLE:/.test(l)) role = m[2].trim().toLowerCase();
       return l && !(m && m[2].length < 120) && !/^(TITLE:|TEXT:)/.test(l) && !NOISE.test(l);
     });
   return lines.filter((l) => !role || l.toLowerCase().replace(/[^a-z0-9 ]+/g, "").trim() !== role.replace(/[^a-z0-9 ]+/g, "").trim()).join("\n");
@@ -449,7 +451,7 @@ export function postingBlocks(text: string): PostingBlock[] {
   for (const l of lines) {
     const m = l.match(FACT);
     if (m && m[2].length < 120) {
-      const k = m[1].replace(/^PAY ON PAGE \(text\)$/i, "Pay").replace(/^Pay range on file$/i, "Pay");
+      const k = m[1].replace(/^PAY ON PAGE \([^)]*\)$/i, "Pay").replace(/^Pay range on file$/i, "Pay");
       if (!facts.some(([fk, fv]) => fk.toLowerCase() === k.toLowerCase() || fv === m[2])) facts.push([k, m[2]]);
     } else body.push(l);
   }

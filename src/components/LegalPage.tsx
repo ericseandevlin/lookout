@@ -3,6 +3,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { versionDate } from "@/lib/legal";
 import { LegalLinks } from "./LegalLinks";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 export const LEGAL_CONTACT = "privacy@lookout.ericdevlin.co";
 
@@ -13,9 +14,9 @@ export async function LegalPage({ eyebrow, title, version, children }: { eyebrow
     <>
       {/* A way back into the app, so the page isn't a dead end (#251). */}
       <header style={{ background: color.ink, color: "#fff" }}>
-        <nav aria-label="Lookout" style={{ maxWidth: 680, margin: "0 auto", padding: "16px", display: "flex", alignItems: "center", gap: 16 }}>
-          <Link href="/" className="wordmark" style={{ color: "#fff", textDecoration: "none", flex: 1 }}>Lookout</Link>
-          <Link href="/" style={{ color: "#D8D2C8", fontSize: font.base, textDecoration: "none" }}>&larr; Back to Lookout</Link>
+        <nav aria-label={BRAND.name} style={{ maxWidth: 680, margin: "0 auto", padding: "16px", display: "flex", alignItems: "center", gap: 16 }}>
+          <Link href="/" className="wordmark" style={{ color: "#fff", textDecoration: "none", flex: 1 }}>{BRAND.name}</Link>
+          <Link href="/" style={{ color: "#D8D2C8", fontSize: font.base, textDecoration: "none" }}>&larr; Back to {BRAND.name}</Link>
           <Link href={signedIn ? "/finds" : "/"} style={{ color: color.ink, background: "#fff", borderRadius: 8, padding: "7px 14px", fontSize: font.base, fontWeight: 700, textDecoration: "none" }}>
             {signedIn ? "Board" : "Sign in"}
           </Link>

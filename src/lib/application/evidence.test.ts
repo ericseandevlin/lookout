@@ -33,6 +33,18 @@ describe("keyword evidence (#121)", () => {
     // A posting stored as JSON-escaped HTML quotes as clean text (#1481).
     const escaped = "end-to-end ownership, and product excellence.\\u003c/li\\u003e\\n\\u003cli\\u003eStrong customer advocacy, with design decisions grounded in data.\\u003c/li\\u003e";
     expect(postingSnippet(escaped, "customer advocacy")).toBe("Strong customer advocacy, with design decisions grounded in data.");
+    // Its other JSON escapes and its HTML entities are decoded too (#2038).
+    const quoted = "\\u003cp\\u003eWe value \\\"ownership\\\" in our work.\\u003c\\/p\\u003e\\u003cul\\u003e\\u003cli\\u003eFigma \\u0026amp; prototyping\\u003c/li\\u003e\\u003cli\\u003eUsing a C:\\\\ drive \\u0026#39;daily\\u0026#39;\\u003c/li\\u003e\\u003c/ul\\u003e";
+    expect(postingSnippet(quoted, "ownership")).toBe('We value "ownership" in our work.');
+    expect(postingSnippet(quoted, "Figma")).toBe("Figma & prototyping");
+    expect(postingSnippet(quoted, "daily")).toBe("Using a C:\\ drive 'daily'");
+    // An abbreviation's dot does not end the quote (#1662): it was cut at "U.S." and "U.S. GAAP" read as not in the posting.
+    const gaap = "Ensure revenue recognition and leases are accounted for in accordance with U.S. GAAP. Use tools, e.g. NetSuite, daily.";
+    expect(postingSnippet(gaap, "revenue recognition")).toBe("Ensure revenue recognition and leases are accounted for in accordance with U.S. GAAP.");
+    expect(postingSnippet(gaap, "U.S. GAAP")).toBe("Ensure revenue recognition and leases are accounted for in accordance with U.S. GAAP.");
+    expect(postingSnippet(gaap, "NetSuite")).toBe("Use tools, e.g. NetSuite, daily.");
+    // Plain text is left as it was.
+    expect(postingSnippet("We use R&amp;D budgets.", "budgets")).toBe("We use R&amp;D budgets.");
     expect(postingSnippet(posting, "Design Engineer")).toBeUndefined();
   });
 

@@ -8,8 +8,11 @@
   // match straight ones: "I don't wish to answer" is "I don’t wish to answer" (#1255). An en or em dash, spaced or not, is
   // a hyphen: "Yes - I am authorized" is "Yes – I am authorized" (#ISSUE).
   const norm = (t) => (t || "").replace(/[*✱]/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
-  /** A heading without a trailing "(required)": "How did you hear about us? (required)" is that question (#1150). */
-  const bare = (t) => t.replace(/\s*\(required\)$/, "");
+  /**
+   * A heading without a trailing "(required)" or "(optional)": "How did you hear about us? (required)" is that question
+   * (#1150), and so is "... (optional)", as Submit for me's labelIs takes it (#2120).
+   */
+  const bare = (t) => t.replace(/\s*\((?:required|optional)\)$/, "");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const visible = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
   /** Does a sibling branch at any level between `descendant` and `container` have the key text? (#913) */
@@ -88,13 +91,15 @@
    * onsite?" (#888). Long labels (80+ characters) match on their first 80, as in pickOne. A "(required)" or "(optional)"
    * mark is not part of the label, and a label holds the question only as whole words: "City" is not in "Ethnicity" (#1253).
    */
-  function labeledBy(all, prompt) {
+  function labeledBy(all, prompt, nth = 0) {
     const q = norm(prompt);
     const own = (el) => labelOf(el).replace(/\s*\((?:required|optional)\)$/, "");
     const word = new RegExp(`(?:^|[^\\p{L}\\p{N}])${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
     const long = (el) => Math.min(labelOf(el).length, q.length) >= 80 && sameText(labelOf(el), prompt);
     // Two controls with the question's own label: the phone's Country picker is not the "Country" question (#1498).
     const exact = all.filter((el) => own(el) === q);
+    // The second "If yes, please explain" is the second box with that label, same as the worker (#2084).
+    if (nth) return exact[nth] || all.filter((el) => word.test(labelOf(el)))[nth] || null;
     return (exact.length > 1 && exact.find((el) => !isPhoneCountry(el))) || exact[0] || all.find((el) => word.test(labelOf(el))) || all.find(long) || null;
   }
 
@@ -114,9 +119,9 @@
   const listButton = (el) => el.tagName === "BUTTON" && el.getAttribute("aria-haspopup") === "listbox";
 
   // A button input ("Apply with LinkedIn") is not a field: typing into it overwrites its caption (#1399).
-  function controlFor(prompt) {
+  function controlFor(prompt, nth = 0) {
     const input = "input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image])";
-    return labeledBy([...document.querySelectorAll(`${input}, textarea, select, [role=combobox], button[aria-haspopup=listbox]`)], prompt);
+    return labeledBy([...document.querySelectorAll(`${input}, textarea, select, [role=combobox], button[aria-haspopup=listbox]`)], prompt, nth);
   }
 
   /** A lone checkbox labeled with the question itself ("I agree to the privacy policy", #669). */
@@ -256,7 +261,21 @@
     if (labeledOnly) return null;
     // Unlabeled, only the resume takes the first upload and the letter the second. Any other upload (writing sample,
     // portfolio) would replace the resume there, so it reports not found instead (#1030).
-    return itemKind === "cover_letter" ? pick(inputs[1]) : itemKind === "resume" ? pick(inputs[0]) : null;
+    // The letter's second upload must not be one that names another document: "Transcript" or "Portfolio" (#2116).
+    if (itemKind === "cover_letter") return inputs[1] && namesOtherDoc(uploadText(inputs[1])) ? null : pick(inputs[1]);
+    return itemKind === "resume" ? pick(inputs[0]) : null;
+  }
+
+  // Same words as OTHER_DOC in src/lib/application/scan.ts (#1937) and in submit.ts (#2116).
+  const OTHER_DOC = /portfolio|(?:work|writing) samples?|transcripts?|references?/i;
+  const namesOtherDoc = (t) => OTHER_DOC.test(t) && !/cover\s*letter/i.test(t);
+
+  /** What an upload is labeled with: its own labels, then its boxes a few levels up while they hold no other upload (#2116). */
+  function uploadText(input) {
+    const parts = [labelOf(input)];
+    let n = input.parentElement;
+    for (let i = 0; n && i < 3 && n.querySelectorAll("input[type=file]").length === 1; i++, n = n.parentElement) parts.push(ownText(n));
+    return parts.join(" ");
   }
 
   /** a starts b and ends on a word boundary there: "no" starts "no, thanks" but not "none" (#632). A blank option starts nothing (#722). */
@@ -293,6 +312,34 @@
   }
 
   /**
+   * The full name of the country or US state an answer or option names, lowercase, or null: "USA" and "US" are "united
+   * states", "NY" is "new york". A short form counts only in capitals or with dots. Same list as fillPlan.ts (#2032).
+   */
+  function placeOf(t) {
+    const groups = [
+      "united states|us|usa|united states of america", "united kingdom|uk|great britain|britain|gb", "united arab emirates|uae", "south korea|korea republic of|republic of korea|korea south",
+      "netherlands|holland", "czechia|czech republic", "russia|russian federation", "vietnam|viet nam", "turkey|turkiye|türkiye",
+      "alabama|al", "alaska|ak", "arizona|az", "arkansas|ar", "california|ca", "colorado|co", "connecticut|ct", "delaware|de", "florida|fl", "georgia|ga", "hawaii|hi",
+      "idaho|id", "illinois|il", "indiana|in", "iowa|ia", "kansas|ks", "kentucky|ky", "louisiana|la", "maine|me", "maryland|md", "massachusetts|ma", "michigan|mi",
+      "minnesota|mn", "mississippi|ms", "missouri|mo", "montana|mt", "nebraska|ne", "nevada|nv", "new hampshire|nh", "new jersey|nj", "new mexico|nm", "new york|ny",
+      "north carolina|nc", "north dakota|nd", "ohio|oh", "oklahoma|ok", "oregon|or", "pennsylvania|pa", "rhode island|ri", "south carolina|sc", "south dakota|sd",
+      "tennessee|tn", "texas|tx", "utah|ut", "vermont|vt", "virginia|va", "washington|wa", "west virginia|wv", "wisconsin|wi", "wyoming|wy",
+      "district of columbia|dc|washington dc",
+    ];
+    const raw = String(t || "").replace(/[*✱]/g, "").trim();
+    const key = raw.toLowerCase().replace(/\./g, "").replace(/[,()]/g, " ").replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+    if (key.length <= 3 && !raw.includes(".") && raw !== raw.toUpperCase()) return null;
+    const group = groups.find((g) => g.split("|").includes(key));
+    return group ? group.split("|")[0] : null;
+  }
+
+  /** The full name to type into a list that loads its options as you type: "USA" is "United States" (#2032). */
+  function placeName(t) {
+    const p = placeOf(t);
+    return p && p.replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
+  }
+
+  /**
    * The index of the one option a dropdown answer means: exact text, then the pickOptions rule, then the long-label
    * match (first 80 characters). A plain prefix put "No" on "None of the above" (#644). Same rule as pickOne in fillPlan.ts (#695).
    */
@@ -300,6 +347,10 @@
     const a = norm(answer);
     const exact = labels.findIndex((l) => norm(l) === a);
     if (exact >= 0) return exact;
+    // "USA" is "United States", "NY" is "New York", "United States" is "USA": whole options only (#2032).
+    const place = placeOf(answer);
+    const named = place ? labels.findIndex((l) => placeOf(l) === place) : -1;
+    if (named >= 0) return named;
     const [hit] = pickOptions(answer, labels);
     if (hit != null) return labels.indexOf(hit);
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
@@ -319,24 +370,38 @@
         return a ? `${n(a)}${sep}${n(b)}` : n(b);
       })
       .replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g, (n) => n.split(",")[0].replace(/\./g, ""))
-      .replace(/(?<![\d.,'\u2019])\d{1,3}(?:[ \u00a0\u202f'\u2019]\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,'\u2019])/g, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""));
-    const m = s.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?\d[\d,]*(?:\.\d+)?((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b))?/);
+      // "Low 200s" and "$200s" are 200000, "Mid 170s" 175000, "High 150s" 158000; "late 20s" stays: same as the worker (#2090).
+      .replace(/(?:\b(low(?:er)?|mid(?:dle)?|high(?:er)?|upper)[\s-]+(?:the\s+)?)?(\$\s?)?(?<![\d.,])(\d{2,3})['’]?s\b/gi, (all, part, dollar, n) => {
+        if (!dollar && n.length < 3) return all;
+        const p = (part || "").toLowerCase();
+        return String(+n * 1000 + (p.startsWith("mid") ? 5000 : /^(?:high|upper)/.test(p) ? 8000 : 0));
+      })
+      .replace(/(?<![\d.,'\u2019])\d{1,3}(?:[ \u00a0\u202f'\u2019]\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,'\u2019])/g, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""))
+      // A lone comma before one or two digits is a decimal point: "7,5" is 7.5, same as the worker (#2118).
+      .replace(/(?<![\d.,])(\d+),(\d{1,2})(?![\d.,])/g, "$1.$2");
+    const m = s.match(/(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?(?:\s*(?:-|–|—|to|To|TO|and|And|AND)\s*(?:[$€£¥₹]|[A-Z]{3}\s?)?(\d[\d,]*(?:\.\d+)?)((?:\s?(?:[kK]|[tT]housand|[mM]illion)|[mM]|\sM)\b)?)?/);
     if (!m) return "";
     const n = m[1].replace(/,/g, "");
-    const unit = m[2] || (Number(n) < 1000 ? m[3] : undefined);
-    return unit ? String(Math.round(Number(n) * (unit.trim()[0].toLowerCase() === "m" ? 1e6 : 1e3))) : n;
+    const unit = m[2] || (Number(n) < 1000 ? m[4] : undefined);
+    if (unit) return String(Math.round(Number(n) * (unit.trim()[0].toLowerCase() === "m" ? 1e6 : 1e3)));
+    // A range's second end written out covers a bare first end, as its k does: "$120-150,000" is 120000, same as the worker (#2131).
+    const top = m[3] ? Number(m[3].replace(/,/g, "")) : 0;
+    return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
   }
 
   /**
    * A date field keeps only yyyy-mm-dd and drops anything else without a word, so "12/01/2026" or "December 1, 2026"
-   * is turned into "2026-12-01" first; "" when the answer holds no date. Same as the worker (#1242).
+   * is turned into "2026-12-01" first. "ASAP" or "Two weeks after an offer" counts from today and "2026-02-30" is the
+   * month's last day; "" only when the answer names no time. Same as the worker (#1242, #2021).
    */
   function dateAnswer(t) {
     const s = String(t || "");
     const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-    // A day the month doesn't have ("2026-02-30") is dropped by the field, so it reads as no date (#1295).
+    // A day past the month's end is the month's last day: "2026-02-30" is 2026-02-28 (#2021). No month 13.
     const iso = (y, m, d) =>
-      m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate() ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : "";
+      m >= 1 && m <= 12 && d >= 1 && d <= 31
+        ? `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, "0")}`
+        : "";
     const mon = (w) => months.indexOf(w.slice(0, 3).toLowerCase()) + 1;
     // Year first with - or / ("2026/12/01"), and month first with a two-digit year ("12/15/26" is 2026) (#1295).
     // Dots too, and dots with the day first: "2026.12.01", "01.12.2026" (#1774).
@@ -355,6 +420,23 @@
     // "1-Dec-2026" and "1st of December 2026" too (#1774).
     m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+|-)(\d{4})\b/i);
     if (m) return iso(+m[3], mon(m[2]), +m[1]);
+    // Part of a month: "Early January" is the 1st, "Mid-January" the 15th, "End of January 2027" its last day. With no year,
+    // the next time it comes; this month's start that has passed is today. Same as the worker (#2031).
+    const noYearMonth = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?!\s+[a-z])|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
+    const nextOf = (mo, d) => {
+      const now = new Date();
+      const y = now.getFullYear();
+      const day = Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate());
+      return Date.UTC(y, mo - 1, day) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, mo, d) : iso(y, mo, d);
+    };
+    const soonest = (mo, d) => {
+      const now = new Date();
+      const y = now.getFullYear();
+      return mo === now.getMonth() + 1 && Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate()) < now.getDate() ? iso(y, mo, now.getDate()) : nextOf(mo, d);
+    };
+    const partDay = (part) => (/^(?:early|beginning|start)/i.test(part) ? 1 : /^mid/i.test(part) ? 15 : 31);
+    m = s.match(new RegExp(String.raw`\b(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?${noYearMonth}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
+    if (m) return m[3] ? iso(+m[3], mon(m[2]), partDay(m[1])) : soonest(mon(m[2]), partDay(m[1]));
     // A month and year with no day, "January 2027", "01/2027" or "2027-01", is the first of that month (#1801).
     m = s.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:,?\s+|-)(\d{4})\b/i);
     if (m) return iso(+m[2], mon(m[1]), 1);
@@ -368,13 +450,107 @@
     const next = (mo, d) => {
       const now = new Date();
       const y = now.getFullYear();
-      return Date.UTC(y, mo - 1, d) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, mo, d) : iso(y, mo, d);
+      const day = Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate());
+      return Date.UTC(y, mo - 1, day) < Date.UTC(y, now.getMonth(), now.getDate()) ? iso(y + 1, mo, d) : iso(y, mo, d);
     };
     m = s.match(new RegExp(String.raw`\b${month}\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![:.]?\d)(?!\s*(?:days?|weeks?|wks?|months?|years?)\b)`, "i"));
     if (m) return next(mon(m[1]), +m[2]);
     m = s.match(new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+|\s+|-)${month}(?![a-z])`, "i"));
     if (m) return next(mon(m[2]), +m[1]);
-    return "";
+    // A month and day with no year, "12/1" or "1/15", is the next time that day comes, month first, day first when the
+    // first number can't be a month. "1/2 a month" and "24/7" are no date. Same as the worker (#2031).
+    m = s.match(/(?<![\d/.])(\d{1,2})\/(\d{1,2})(?![\d/])(?!\s*(?:a\s+)?(?:days?|weeks?|wks?|months?|mos?|years?|yrs?|hours?|hrs?)\b)/i);
+    if (m && `${+m[1]}/${+m[2]}` !== "24/7") {
+      const dayFirst = +m[1] > 12 && +m[2] <= 12;
+      const d = next(dayFirst ? +m[2] : +m[1], dayFirst ? +m[1] : +m[2]);
+      if (d) return d;
+    }
+    // A time from now: "ASAP" is today, "Tomorrow" tomorrow, "2 weeks", "two-week notice" or "1 month notice" that long
+    // from today; "5 years in marketing" is no date (#2021).
+    const now = new Date();
+    const at = (days, months = 0) => {
+      const x = new Date(now.getFullYear(), now.getMonth() + months, 1);
+      const d = new Date(x.getFullYear(), x.getMonth(), Math.min(now.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()) + days);
+      return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    };
+    // A quarter, a season, a holiday, a part of next month or a year, as in the worker (#2088): the span's first day still
+    // ahead, or today when it has begun; "next" skips one under way; a year names that year's day.
+    const yr = now.getFullYear();
+    const spanPart = String.raw`(?:(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?)?`;
+    const spanDay = (mo, d, endM, y, strict) => {
+      const today = Date.UTC(yr, now.getMonth(), now.getDate());
+      const fits = (yy) => {
+        const from = Date.UTC(yy, mo - 1, Math.min(d, new Date(Date.UTC(yy, mo, 0)).getUTCDate()));
+        const to = Date.UTC(endM < mo ? yy + 1 : yy, endM, 0);
+        return from >= today ? iso(yy, mo, d) : !strict && to >= today ? iso(yr, now.getMonth() + 1, now.getDate()) : "";
+      };
+      if (y) return fits(y) || iso(y, mo, d);
+      return fits(yr - 1) || fits(yr) || fits(yr + 1);
+    };
+    const partOf = (part, st) => {
+      const at3 = (k) => ((st - 1 + k) % 12) + 1;
+      const p = (part || "").toLowerCase();
+      return p.startsWith("mid") ? [at3(1), 15, at3(2)] : p === "late" ? [at3(2), 1, at3(2)] : p.startsWith("end") ? [at3(2), 31, at3(2)] : [st, 1, at3(2)];
+    };
+    m = s.match(/\b(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?(?:next|coming|following)\s+month\b/i);
+    if (m) {
+      const nx = new Date(yr, now.getMonth() + 1, 1);
+      return iso(nx.getFullYear(), nx.getMonth() + 1, partDay(m[1]));
+    }
+    m = s.match(new RegExp(String.raw`\b${spanPart}q([1-4])(?:\s*(?:of\s+)?((?:19|20)\d{2}))?\b`, "i"));
+    if (m) {
+      const [mo, d, endM] = partOf(m[1], 3 * +m[2] - 2);
+      return spanDay(mo, d, endM, m[3] ? +m[3] : undefined);
+    }
+    m = s.match(new RegExp(String.raw`\b${spanPart}(?:(next|this|coming|current)\s+)?quarter\b`, "i"));
+    if (m && (m[1] || m[2])) {
+      const q = Math.floor(now.getMonth() / 3) + (/^(?:next|coming)$/i.test(m[2] || "") ? 1 : 0);
+      const [mo, d, endM] = partOf(m[1], (q % 4) * 3 + 1);
+      return spanDay(mo, d, endM, yr + Math.floor(q / 4));
+    }
+    m = s.match(new RegExp(String.raw`\b${spanPart}(?:(this|next|coming)\s+)?(spring|summer|fall|autumn|winter)(?![a-z])(?:\s+(?:of\s+)?((?:19|20)\d{2}))?`, "i"));
+    if (m) {
+      const y = m[4] ? +m[4] : undefined;
+      const season = m[3].toLowerCase();
+      const [mo, d, endM] = partOf(m[1], y && season === "winter" ? 1 : { spring: 3, summer: 6, fall: 9, autumn: 9, winter: 12 }[season]);
+      return spanDay(mo, d, endM, y, /^(?:next|coming)$/i.test(m[2] || ""));
+    }
+    if (/\b(?:after|following|post)\s+(?:the\s+)?(?:holidays?|new\s+year(?:['’]s)?)(?![a-z])/i.test(s)) return spanDay(1, 2, 1);
+    if (/\b(?:after|following|post)\s+(?:christmas|xmas)\b/i.test(s)) return spanDay(12, 26, 12);
+    if (/\bin\s+the\s+new\s+year\b/i.test(s)) return spanDay(1, 1, 1);
+    const words = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+    const count = String.raw`(\d{1,2}|(?:a\s+)?couple(?:\s+of)?|next|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+    m = s.match(new RegExp(String.raw`\b${count}[\s-]*(?:(?:-|–|—|to|or)\s*(?:\d{1,2}|${words.slice(1).join("|")})\s*)?(days?|weeks?|wks?|fortnights?|months?|mos?)\b(?!\s*(?:of\s+)?(?:experience|ago)\b)`, "i"));
+    if (m) {
+      const w = m[1].toLowerCase();
+      const n = /^\d/.test(w) ? +w : /couple/.test(w) ? 2 : w === "next" || w === "an" ? 1 : words.indexOf(w) || 1;
+      const unit = m[2].toLowerCase();
+      return unit.startsWith("d") ? at(n) : unit.startsWith("w") ? at(7 * n) : unit.startsWith("f") ? at(14 * n) : at(0, n);
+    }
+    // After the count, as in the worker: "Two weeks from today" is two weeks on (#2052).
+    if (/\b(?:asap|a\.s\.a\.p|as\s+soon\s+as\s+possible|immediate(?:ly)?|right\s+away|straight\s+away|at\s+once|today|(?:available|start|starting|from|right)\s+now)(?![a-z])|^\W*now\W*$/i.test(s)) return at(0);
+    if (/\btomorrow\b/i.test(s)) return at(1);
+    // A weekday is the next one to come, "This Monday" today; "end of the week" the coming Friday; "end of the month" and
+    // "end of the year" their last day; a month alone its 1st, the next time it comes. Same as the worker (#2031).
+    const wd = s.match(/\b(?:(this|next|coming|following)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+    if (wd) {
+      const ahead = (["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(wd[2].toLowerCase()) - now.getDay() + 7) % 7;
+      return at(ahead === 0 && (wd[1] || "").toLowerCase() !== "this" ? 7 : ahead);
+    }
+    const end = (s.match(/\bend\s+of\s+(?:the\s+|this\s+)?(week|month|year)\b/i) || [])[1];
+    if (end && end.toLowerCase() === "week") return at((5 - now.getDay() + 7) % 7);
+    if (end && end.toLowerCase() === "month") return iso(now.getFullYear(), now.getMonth() + 1, 31);
+    if (end && end.toLowerCase() === "year") return iso(now.getFullYear(), 12, 31);
+    const mo = s.match(new RegExp(String.raw`\b${noYearMonth}(?![a-z])`, "i"));
+    if (mo) return soonest(mon(mo[1]), 1);
+    // A year with no month, "2027", "Early 2027", "Next year": this year and the next five only (#2088).
+    const ym = s.match(new RegExp(String.raw`^\W*(?:(?:available|availability|starting|start|from|in|by|sometime|around|about)\s+)*${spanPart}(next\s+year|(?:19|20)\d{2})\W*$`, "i"));
+    if (!ym) return "";
+    const y = /^next/i.test(ym[2]) ? yr + 1 : +ym[2];
+    if (y < yr || y > yr + 5) return "";
+    const p = (ym[1] || "").toLowerCase();
+    const [ymo, yd, yend] = p.startsWith("mid") ? [7, 1, 8] : p === "late" ? [10, 1, 12] : p.startsWith("end") ? [12, 31, 12] : p ? [1, 1, 4] : [1, 1, 12];
+    return spanDay(ymo, yd, yend, y);
   }
 
   /** Set a value the way typing would, so React and friends notice. */
@@ -410,7 +586,8 @@
       let option = await waitFor(find, 1500);
       const multi = multiSelect(el);
       if (!option && el.tagName === "INPUT") {
-        setValue(el, line.slice(0, 40));
+        // A list that loads as you type finds "United States", not "USA" (#2032).
+        setValue(el, (placeName(line) || line).slice(0, 40));
         option = await waitFor(find, 1500);
       }
       if (!option) {
@@ -454,6 +631,8 @@
       const box = controlFor(step.prompt);
       if (box && (box.tagName === "TEXTAREA" || (box.tagName === "INPUT" && /^(text)?$/.test(box.getAttribute("type") || "")))) {
         setValue(box, step.content);
+        // A value set from script skips maxlength, like any typed answer (#1421): the person shortens the letter (#2104).
+        if (box.maxLength > 0 && box.value.length > box.maxLength) return { ok: false, how: `answer is ${box.value.length} characters, the field takes ${box.maxLength}` };
         return { ok: true, how: "typed the letter" };
       }
     }
@@ -474,7 +653,7 @@
   async function fillOne(step) {
     try {
       if (step.kind === "file") return await fillFile(step);
-      const found = controlFor(step.prompt);
+      const found = controlFor(step.prompt, step.nth);
       // A choice whose group is named by the question beats a box whose label only holds it: "How did you hear about us?"
       // is not "If other, how did you hear about us?" (#952). Same as the worker.
       const named = found && step.kind === "choice" && labelOf(found) !== norm(step.prompt) ? groupFor(step.prompt) : null;
