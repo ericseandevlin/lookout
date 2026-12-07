@@ -10,6 +10,10 @@ export type Usage = { input: number; output: number; searches: number; usd: numb
 export const emptyUsage = (): Usage => ({ input: 0, output: 0, searches: 0, usd: 0 });
 
 export class AiConfigError extends Error {}
+/** The model host is rate limited or overloaded: a wait, not a crash. Routes say so instead of "Something went wrong" (#1662). */
+export class AiBusyError extends Error {
+  override name = "AiBusyError";
+}
 
 function charge(u: Usage, cfg: AiConfig, input: number, output: number) {
   u.input += input;
@@ -150,6 +154,7 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
         mode = "object";
         continue;
       }
+      if (res.status === 429 || res.status === 503 || res.status === 529) throw new AiBusyError(`${req.name}: model API ${res.status}: ${body}`);
       throw new Error(`${req.name}: model API ${res.status}: ${body}`);
     }
     const data = (await res.json()) as {

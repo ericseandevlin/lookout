@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  cellQuiet, cellText, dueDays, isNewFind, postedDays, scoreStyle, shortDate, slugOf, stageChoices, stageStyle,
+  cellQuiet, cellText, dueDays, isNewFind, postedDays, scoreStyle, slugOf, stageChoices, stageStyle, updatedLabel,
 } from "@/lib/board";
 import { kindOf } from "@/lib/kinds";
 import type { Find } from "@/lib/types";
@@ -205,7 +205,7 @@ export function Finds() {
 
   const sub = state.running
     ? state.running === "url" ? "Reading the posting you added…" : `${BRAND.name} is searching for new ${cfg.noun.many}…`
-    : state.lastRunAt ? `Updated ${shortDate(state.lastRunAt)}` : finds.length ? `${tally.all} ${cfg.noun.many}` : "No searches yet";
+    : state.lastRunAt ? updatedLabel(state.lastRunAt, now) : finds.length ? `${tally.all} ${cfg.noun.many}` : "No searches yet";
 
   return (
     <>

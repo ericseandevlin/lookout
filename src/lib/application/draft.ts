@@ -351,11 +351,20 @@ export function answersPrompt(inp: DraftInputs, items: DraftItem[]) {
   return `${todayLine()}\n\nPerson: ${inp.name || "(no name on file)"}, ${inp.email}\nLinkedIn: ${inp.linkedinUrl ?? "(not in their materials)"}\n\n<profile>\n${inp.brief}\n</profile>\n\n<resume>\n${inp.resume}\n</resume>${stories}\n\n<links>\n${links}\n</links>\n\nPosting: ${inp.posting.title} at ${inp.posting.company}\n<posting>\n${inp.posting.text}\n</posting>\n\nDraft each of these, by index:\n${list}${strategy}`;
 }
 
+/** A note that says the answer is not known: "I can't tell...", "...so please confirm", "Your materials don't address sponsorship". */
+const UNSURE = /\b(can['’]?t|cannot|couldn['’]?t|unable to) (tell|say|answer|know|confirm)\b|\bplease confirm\b|\b(don['’]?t|doesn['’]?t|do not|does not) (address|say|mention|state)\b|\bnot sure\b|\bunsure\b/i;
+
 /** Keep a model answer only if it's usable: choice answers must be real options; otherwise it becomes a question. */
 export function checkAnswer(item: DraftItem, a: z.infer<typeof AnswersDraft>["items"][number] | undefined): Drafted {
   if (!a) return { content: "", note: `${BRAND.name} didn't draft this one.`, sources: [], question: `What should go in "${askedAs(item)}"?` };
   let content = a.content.trim();
   let question = a.question.trim() || null;
+  // A choice the model picked while asking, or while saying it can't tell, is a guess: often just the first option
+  // ("Employee Referral" for "How did you hear about us?"). It goes to the person as a question, never as a filled answer (#1662).
+  if (content && item.options?.length && (question || UNSURE.test(a.note))) {
+    question = question ?? `Which applies for "${askedAs(item)}": ${item.options.join(", ")}?`;
+    content = "";
+  }
   if (content && item.options?.length) {
     // Spelled like the filler compares it: "I don't" is the option "I don’t", "Full time" is "Full-time" (#1524).
     const exact = (t: string) => sameOption(t, item.options!);

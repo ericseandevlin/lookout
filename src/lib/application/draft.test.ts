@@ -265,6 +265,20 @@ describe("checkAnswer", () => {
     expect(d.content).toBe("");
   });
 
+  it("never fills a choice the model picked while asking or saying it can't tell (#1662)", () => {
+    const heard = { index: 5, kind: "answer" as const, prompt: "How did you hear about this opportunity?", required: true, options: ["Employee Referral", "Company website", "LinkedIn", "Other"] };
+    const guess = checkAnswer(heard, { index: 5, content: "Employee Referral", sources: [], question: "", note: "I can't tell how you heard of this role, so please confirm the right option." });
+    expect(guess.content).toBe("");
+    expect(guess.question).toMatch(/Employee Referral, Company website, LinkedIn, Other/);
+    const sponsor = checkAnswer(sel, { index: 3, content: "No", sources: [], question: "", note: "Your materials don't address sponsorship, so please confirm." });
+    expect(sponsor).toMatchObject({ content: "", question: expect.stringMatching(/sponsorship/) });
+    const asked = checkAnswer(sel, { index: 3, content: "No", sources: [], question: "Will you need sponsorship?", note: "" });
+    expect(asked).toMatchObject({ content: "", question: "Will you need sponsorship?" });
+    // A sure answer with a plain note still goes in.
+    expect(checkAnswer(sel, { index: 3, content: "No", sources: ["profile"], question: "", note: "Your profile says you are a US citizen." }).content).toBe("No");
+    expect(checkAnswer(sel, { index: 3, content: "No", sources: [], question: "", note: "Your materials show no prior work with this company." }).content).toBe("No");
+  });
+
   it("turns a made-up option into a question", () => {
     const d = checkAnswer(sel, { index: 3, content: "Not at this time", sources: [], question: "", note: "" });
     expect(d.content).toBe("");

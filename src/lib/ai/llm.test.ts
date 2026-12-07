@@ -136,6 +136,13 @@ describe("testModel (Admin > AI settings, Test)", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("bad key", { status: 401 })));
     await expect(testModel(cfg)).rejects.toThrow(/ping: model API 401: bad key/);
   });
+
+  it("names a rate limit or overload as AiBusyError, so routes say the AI is busy (#1662)", async () => {
+    for (const status of [429, 503, 529]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("rate-limited upstream", { status })));
+      await expect(testModel(cfg)).rejects.toMatchObject({ name: "AiBusyError" });
+    }
+  });
 });
 
 describe("the writing model (#1532)", () => {

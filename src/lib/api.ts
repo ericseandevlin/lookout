@@ -76,6 +76,11 @@ export function errorResponse(e: unknown, req?: Request) {
   // Known limits, not crashes: say what happened instead of "Something went wrong" (#201).
   if (e instanceof BudgetError) return json({ error: e.message }, { status: 429 });
   if (e instanceof AiConfigError || e instanceof SearchConfigError) return json({ error: e.message }, { status: 503 });
+  // By name, so a test that mocks the llm module without it still loads this file.
+  if (e instanceof Error && e.name === "AiBusyError") {
+    console.warn(e.message);
+    return json({ error: "The AI is busy right now. Try again in a minute." }, { status: 503 });
+  }
   if (e instanceof z.ZodError) return json({ error: plainIssue(e.issues), issues: e.issues }, { status: 400 });
   console.error(e);
   // Kept for Admin > Errors (#12). Imported late so modules that only need HttpError don't load the database.
