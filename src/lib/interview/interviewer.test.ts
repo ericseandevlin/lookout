@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, nameFinds, namesTopic, noDashes, plainQuestion, shortWhy, STORY_RULES, trueFindCount } from "./interviewer";
+import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, nameFinds, namesTopic, noDashes, plainQuestion, shortWhy, STORY_RULES, trueFindCount, dropApplyingClaim } from "./interviewer";
 import { asksToStop, isBareNo, isBareYes, isQuestionBack } from "./rules";
 
 describe("shortWhy (#1449)", () => {
@@ -217,5 +217,15 @@ describe("why for a keyword question (#1662)", () => {
   it("names the job, never our own word \"priority keyword\"", () => {
     expect(INTERVIEW_SYSTEM).toContain(`why is "The job you're applying to asks for <keyword>."`);
     expect(INTERVIEW_SYSTEM).toContain('Never write "priority keyword"');
+  });
+});
+
+describe("dropApplyingClaim (#1662)", () => {
+  it("drops the applying line when there is no application, and keeps the rest", () => {
+    expect(dropApplyingClaim("The job you're applying to asks for leading 8 or more engineers.")).toBe("");
+    expect(dropApplyingClaim("The job you’re applying to asks for owning project budgets. Senior Project Engineer at ms consultants lists water treatment design.")).toBe(
+      "Senior Project Engineer at ms consultants lists water treatment design.",
+    );
+    expect(dropApplyingClaim("Senior Engineer at Acme asks for Revit.")).toBe("Senior Engineer at Acme asks for Revit.");
   });
 });

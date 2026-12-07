@@ -151,6 +151,16 @@ export function trueFindCount(why: string, count: number): string {
   return wrong && count < 2 ? "" : out;
 }
 
+/**
+ * "The job you're applying to asks for..." is the reason line for keywords from an application. From the sidebar there is
+ * no application, and the model still wrote it about the person's own goals (#1662). No reason beats a wrong one.
+ */
+export function dropApplyingClaim(why: string): string {
+  return why
+    .replace(/(?:^|(?<=[.!?]\s))[^.!?]*\b(?:job|role|position)s? (?:you(?:'|’)re|you are) applying (?:to|for)\b[^.!?]*[.!?]?\s*/gi, "")
+    .trim();
+}
+
 export function nameFinds(why: string, finds: { title: string; company: string }[]): string {
   return why.replace(/\b(?:top\s+)?find\s*(?:#|no\.?\s*)?(\d+)\b/gi, (m, n: string) => {
     const f = finds[Number(n) - 1];
