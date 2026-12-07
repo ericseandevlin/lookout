@@ -10,7 +10,7 @@ import { kindOf } from "@/lib/kinds";
 import { getActiveSearch } from "@/lib/searches";
 import type { FactKind, TurnOutcome } from "@/lib/db/schema";
 import { closedTopics, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksWhatIsKnown, InterviewTurnOut, isYesNoQuestion, nameFinds, namesTopic, plainQuestion, trueFindCount, shortWhy, STORY_ASK, STORY_FOLLOW_UP, type InterviewInput } from "./interviewer";
-import { backKeywords, declineKeywords, keywordQuestion, keywordsBacked, missingKeywords, termsOf } from "./keywords";
+import { backKeywords, declineKeywords, keywordQuestion, keywordsBacked, missingKeywords, storyQuestion, termsOf } from "./keywords";
 import { STOP_NOTE, asksToStop, factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey, withPlace } from "./rules";
 import { isAnswered, readSetupAnswer, setupFact, setupQuestionText, SETUP_WHY } from "./setup";
 import { BRAND } from "@/lib/brand";
@@ -229,6 +229,12 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
       console.info("[interview] refused again", { type: retry.next.type, topic: retry.next.topic, why: w || "topic" });
       refused.push(retry.next.topic);
       why = w;
+    }
+    // A new topic refused only for asking a number the resume gives is still a gap: ask it as a story, so a new
+    // account doesn't open the interview to "That's every gap" (#1662).
+    if (next.type === "done" && n0.type === "new_topic" && n0.topic.trim() && asksWhatIsKnown(n0.question, n0.closest ?? "", known)) {
+      const story = { type: "new_topic" as const, topic: n0.topic, question: storyQuestion(n0.topic), why: n0.why, closest: "" };
+      if (refusal(story) === null) next = story;
     }
     out = { facts: out.facts, backs: out.backs, next };
   }
