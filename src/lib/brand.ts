@@ -1,7 +1,7 @@
 /**
- * The product's name, in one place (#9). The brand decision is parked, so the marketing pages,
- * the waitlist and the emails read the name from here: a rename is a change to this file.
- * Older in-app copy still says "Lookout" directly; move it here as it's touched.
+ * The product's name, in one place (#9, #30). All copy and AI prompts under src read the name from here, so a
+ * rename starts with this file. Use BRAND.name in new copy; don't type the name. Saved "closed" notes keep the old
+ * name, and linkState matches both. Static files (public/, extension/, docs) still say it directly.
  */
 export const BRAND = {
   name: "Lookout",

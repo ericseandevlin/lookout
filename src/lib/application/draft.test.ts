@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answersPrompt, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -80,6 +80,15 @@ describe("keywords", () => {
     expect(hasKeyword("Set the go-forward plan", "Go")).toBe(false);
     expect(hasKeyword("Ran the go/no-go review", "Go")).toBe(false);
     expect(hasKeyword("Built Go-based services", "Go")).toBe(true);
+    // A lowercase "go", or "Go live" with a space, is English too (#2134).
+    expect(hasKeyword("Took three products from concept to go live", "Go")).toBe(false);
+    expect(hasKeyword("Built an on-the-go ordering app", "Go")).toBe(false);
+    expect(hasKeyword("Let go of 3 vendors", "Go")).toBe(false);
+    expect(hasKeyword("Go live in six weeks", "Go")).toBe(false);
+    expect(hasKeyword("Owned the Go to market plan", "Go")).toBe(false);
+    expect(hasKeyword("Go, Python and SQL", "Go")).toBe(true);
+    expect(hasKeyword("Services in GO and Rust", "Go")).toBe(true);
+    expect(shortWordAt("built go services", 6, "go")).toBe(true);
     expect(hasKeyword("Presented to the C-suite", "C")).toBe(false);
     expect(hasKeyword("Owned the P&L", "P")).toBe(false);
     expect(hasKeyword("Built models in Python or R.", "R")).toBe(true);
@@ -102,7 +111,7 @@ describe("keywords", () => {
       { term: "GraphQL", before: false, after: false },
     ]);
     expect(resumeNote(r, { keywords: [], resume: "", changes: [], notes: ["Moved a11y work up."] }, ["17+"])).toBe(
-      "- Keyword match 1/3 → 2/3\n- Added:\n  - accessibility (Experience: Citi)\n- Moved a11y work up.\n- Check these numbers, they aren't in your master resume: 17+",
+      "- Approved keywords in the resume 1/3 → 2/3\n- Added:\n  - accessibility (Experience: Citi)\n- Moved a11y work up.\n- Check these numbers, they aren't in your master resume: 17+",
     );
   });
 });
@@ -228,6 +237,13 @@ describe("newNumbers", () => {
   });
 });
 
+describe("repeated follow-ups (#2084)", () => {
+  it("names the question a follow-up belongs to, in the draft and in the question back", () => {
+    const item = { index: 4, kind: "answer" as const, prompt: "If yes, please explain", required: true, follows: "Are you bound by a non-compete?" };
+    expect(checkAnswer(item, undefined).question).toBe('What should go in "If yes, please explain (after "Are you bound by a non-compete?")"?');
+  });
+});
+
 describe("checkAnswer", () => {
   const sel = { index: 3, kind: "answer" as const, prompt: "Will you require sponsorship?", required: true, options: ["Yes", "No"] };
 
@@ -319,5 +335,28 @@ describe("newNumbers: a digit inside a word is not a number (#1393)", () => {
 
   it("still flags a real new number next to one", () => {
     expect(newNumbers("Grew B2B revenue.", "Grew B2B revenue 40%.")).toEqual(["40%"]);
+  });
+});
+
+describe("todayLine (#1662)", () => {
+  it("gives the drafting prompts the month, so a role that runs to present is counted to today", () => {
+    expect(todayLine(new Date("2026-11-29T15:00:00Z"))).toContain("Today is November 2026.");
+    const inp = { name: "Dana", email: "d@example.com", brief: "", resume: "Senior Accountant, March 2021 to present", links: [], posting: { title: "Accounting Manager", company: "Acme", text: "Own the close." } } as unknown as DraftInputs;
+    expect(resumePrompt(inp).startsWith("Today is ")).toBe(true);
+    expect(answersPrompt(inp, [{ index: 0, kind: "cover_letter", prompt: "Cover letter", required: false }]).startsWith("Today is ")).toBe(true);
+  });
+});
+
+describe("the resume keeps the field the person worked in (#1662)", () => {
+  it("says so in the system prompt, for the headline and the summary too", () => {
+    expect(RESUME_SYSTEM).toContain("Keep the field and specialty each line states");
+    expect(RESUME_SYSTEM).toContain("This holds for the headline and the summary too.");
+  });
+});
+
+describe("the resume never swaps a fact for a keyword (#1662)", () => {
+  it("says so in the system prompt, with the tag-on-the-end case", () => {
+    expect(RESUME_SYSTEM).toContain("Never swap what a line says the person did for a posting keyword");
+    expect(RESUME_SYSTEM).toContain("A keyword never goes on the end of a line as a tag");
   });
 });

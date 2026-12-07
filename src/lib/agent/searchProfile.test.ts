@@ -32,7 +32,7 @@ const completeJSON = vi.fn<(req?: { user: string }) => Promise<typeof MODEL_OUT>
 vi.mock("@/lib/ai/llm", async (orig) => ({ ...(await orig<typeof import("@/lib/ai/llm")>()), completeJSON: (req: { user: string }) => completeJSON(req) }));
 
 const { AiConfigError, emptyUsage } = await import("@/lib/ai/llm");
-const { ensureSearchProfile, renderSearchProfile } = await import("./searchProfile");
+const { ensureSearchProfile, hashProfileInputs, renderSearchProfile } = await import("./searchProfile");
 
 let userId = "";
 let searchId = "";
@@ -262,5 +262,24 @@ describe("renderSearchProfile", () => {
 
   it("adds the corrections line when there are some", () => {
     expect(renderSearchProfile({ ...p, corrections: ["Banking is not new to them"] })).toMatch(/^Corrections from them .*: Banking is not new to them$/m);
+  });
+});
+
+describe("hashProfileInputs (#2151)", () => {
+  const raw = { brief: "Design leader", resume: "Led design at Acme.", linkedin: "", links: [{ url: "https://sam.design", text: "Portfolio" }], notes: ["Too junior"] };
+  it("is the same for the same inputs", () => {
+    expect(hashProfileInputs(raw)).toBe(hashProfileInputs({ ...raw, links: [...raw.links], notes: [...raw.notes] }));
+    expect(hashProfileInputs(raw)).toMatch(/^[0-9a-f]{40}$/);
+  });
+  it("changes when any input the profile is built from changes", () => {
+    const h = hashProfileInputs(raw);
+    expect(hashProfileInputs({ ...raw, brief: "Design leader in NYC" })).not.toBe(h);
+    expect(hashProfileInputs({ ...raw, resume: "Led design at Beta." })).not.toBe(h);
+    expect(hashProfileInputs({ ...raw, linkedin: "LinkedIn text" })).not.toBe(h);
+    expect(hashProfileInputs({ ...raw, links: [{ url: "https://sam.design", text: "Portfolio, updated" }] })).not.toBe(h);
+    expect(hashProfileInputs({ ...raw, notes: ["Too junior", "Wrong city"] })).not.toBe(h);
+  });
+  it("tells the same text in another field apart", () => {
+    expect(hashProfileInputs({ ...raw, resume: "", linkedin: "Led design at Acme." })).not.toBe(hashProfileInputs(raw));
   });
 });

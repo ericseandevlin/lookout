@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { boardEvents, defaultDir, EMPTY_FILTER, eventTally, type EventFilter, type EventSort, type EventView, type EventWhere } from "@/lib/eventsBoard";
+import { boardEvents, defaultDir, eventDay, EMPTY_FILTER, eventTally, type EventFilter, type EventSort, type EventView, type EventWhere } from "@/lib/eventsBoard";
 import { shortCost, type NetworkingEvent } from "@/lib/networking";
 import { ArchiveIcon, PinIcon, SearchIcon } from "../icons";
 import { IconBtn } from "../finds/Controls";
@@ -17,8 +17,7 @@ const pill = (on: boolean): React.CSSProperties => {
 };
 const dateField: React.CSSProperties = { height: 34, border: `1.5px solid ${color.border}`, borderRadius: 10, padding: "0 10px", fontSize: font.base, color: color.ink, background: "#fff" };
 
-const day = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-const when = (e: NetworkingEvent) => `${day(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${day(e.endsOn)}` : ""}`;
+const when = (e: NetworkingEvent) => `${eventDay(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${eventDay(e.endsOn)}` : ""}`;
 const distance = (e: NetworkingEvent) => (e.online ? "Online" : e.miles != null ? `${e.miles} mi` : "–");
 
 type Props = {
@@ -145,7 +144,8 @@ export function EventsBoard({ events, searching, canSearch, onSearch, onPatch, o
             </div>
           </div>
           <div role="rowgroup">
-            {rows.length === 0 && <div style={{ ...muted, padding: "18px" }}>{f.view === "archived" ? "Nothing archived." : "No events match. Try another filter, or Search now."}</div>}
+            {/* With no events at all, the page above already says so; "No events match" is for a filter (#1662). */}
+            {rows.length === 0 && (events.length > 0 || f.view === "archived") && <div style={{ ...muted, padding: "18px" }}>{f.view === "archived" ? "Nothing archived." : "No events match. Try another filter, or Search now."}</div>}
             {rows.map((e) => {
               const open = openId === e.id;
               return (

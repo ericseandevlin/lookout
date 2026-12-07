@@ -7,6 +7,7 @@ import { PageHead } from "./Profile";
 import { Section } from "./Settings";
 import { api } from "./store";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 type Data = {
   weeks: { week: string; active: number }[];
@@ -41,7 +42,7 @@ export function AdminActivity() {
 
   return (
     <div className="page-pad settings lk-page" style={{ display: "flex", flexDirection: "column", maxWidth: 1000, gap: 4 }}>
-      <PageHead eyebrow="Admin" title="Activity" intro="What people do in Lookout, recorded by Lookout itself: no third-party scripts. Events started on the day this shipped; the funnel uses data from before then too.">
+      <PageHead eyebrow="Admin" title="Activity" intro={`What people do in ${BRAND.name}, recorded by ${BRAND.name} itself: no third-party scripts. Events started on the day this shipped; the funnel uses data from before then too.`}>
         <Tabs />
       </PageHead>
       {err && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{err}</div>}
@@ -51,7 +52,7 @@ export function AdminActivity() {
           <Section>Weekly actives</Section>
           <div style={card}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <caption style={{ ...muted, textAlign: "left", padding: "12px 14px 0" }}>People who did anything in Lookout that week (a page, a click, an email link), last 8 weeks.</caption>
+              <caption style={{ ...muted, textAlign: "left", padding: "12px 14px 0" }}>People who did anything in {BRAND.name} that week (a page, a click, an email link), last 8 weeks.</caption>
               <thead>
                 <tr>
                   <th scope="col" style={th}>Week of</th>

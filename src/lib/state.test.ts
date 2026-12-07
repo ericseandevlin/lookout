@@ -1,4 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import path from "node:path";
@@ -52,6 +53,15 @@ beforeEach(async () => {
 });
 
 describe("getState", () => {
+  it("leaves off stored finds whose pay tops out under the floor, and keeps no-pay and straddling ones (#1963)", async () => {
+    await db.update(schema.searches).set({ answers: { floor: "220,000" } }).where(eq(schema.searches.id, jobs));
+    await addFind(jobs, "Fox", {}, { compMin: 102000, compMax: 115000 });
+    await addFind(jobs, "Straddle", {}, { compMin: 200000, compMax: 240000 });
+    await addFind(jobs, "NoPay");
+    await addFind(jobs, "Added", { addedVia: "manual" }, { compMin: 102000, compMax: 115000 });
+    const s = await getState(user);
+    expect(s.finds.map((f) => f.company).sort()).toEqual(["Added", "NoPay", "Straddle"]);
+  });
   it("returns defaults and the first search when nothing is set", async () => {
     const s = await getState(user);
     expect(s.settings).toEqual({ freq: "Weekly", day: "Mon", days: ["Mon", "Thu"], digest: true, density: "Comfortable", setup: "Until complete", newDays: 7, railClosed: false, interviewBannerClosed: false });

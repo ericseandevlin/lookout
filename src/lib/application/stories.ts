@@ -1,5 +1,6 @@
 import type { PersonalStory } from "@/lib/db/schema";
 import type { Drafted } from "./draft";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Personal connection stories (#155): moments from the person's life that tie them to what a company
@@ -47,7 +48,7 @@ export function checkStory(d: Drafted, a: { storyId?: string; storyAsk?: string 
     return { ...d, note: [d.note, `Opens with your story: "${short}"`].filter(Boolean).join(" "), sources: [...d.sources, `your story (${used.theme})`] };
   }
   if (id)
-    return { ...d, question: "The opening line points to a personal story you never gave Lookout. Rewrite it from one of your stories, or cut it." };
+    return { ...d, question: `The opening line points to a personal story you never gave ${BRAND.name}. Rewrite it from one of your stories, or cut it.` };
   const q = ask || `Has ${company}'s work, or what it stands for, touched your life?`;
   return {
     ...d,

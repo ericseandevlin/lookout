@@ -153,14 +153,16 @@ beforeEach(async () => {
 });
 
 describe("/api/ext/token (#469)", () => {
-  it("is 404 for everyone without auto-apply", async () => {
+  it("is 404 for everyone while auto-apply is off", async () => {
     process.env.FEATURE_AUTO_APPLY = "off";
     for (const m of ["GET", "POST", "DELETE"] as const)
       expect((await tokenCall(m)).status).toBe(404);
-    process.env.FEATURE_AUTO_APPLY = "on";
+  });
+
+  it("is open to someone who is not an admin (#1953)", async () => {
     me = await user("carol@example.com", false);
     for (const m of ["GET", "POST", "DELETE"] as const)
-      expect((await tokenCall(m)).status).toBe(404);
+      expect((await tokenCall(m)).status).toBe(200);
   });
 
   it("needs a session", async () => {

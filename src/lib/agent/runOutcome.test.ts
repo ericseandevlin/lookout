@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneStep, dropLine, noNewBody, whyNoneAdded } from "./runOutcome";
+import { doneStep, dropLine, noNewBody, whyNoneAdded, addedCopy } from "./runOutcome";
 
 const tally = (t: Partial<{ postings: number; known: number; dealbreaker: number; belowFloor: number; added: number; unscored: number }>) => ({ postings: 0, known: 0, dealbreaker: 0, belowFloor: 0, added: 0, ...t });
 
@@ -71,7 +71,9 @@ describe("postings that couldn't be scored (#1456)", () => {
       "Lookout read 2 matching postings and added none: 2 already on your board, 1 couldn't be scored this time. It'll look again on your schedule.",
     );
     expect(noNewBody(0, tally({ unscored: 5 }))).toBe("Lookout couldn't score 5 postings this time. It'll read them again on your schedule.");
-    expect(noNewBody(0, tally({ known: 1, unscored: 1 }))).toBe("Lookout couldn't score 1 posting this time, and 1 is already on your board. It'll read them again on your schedule.");
+    expect(noNewBody(0, tally({ known: 1, unscored: 1 }))).toBe("Lookout couldn't score 1 posting this time, and 1 is already on your board. It'll read it again on your schedule.");
+    // One posting is "it", not "them" (#1982).
+    expect(noNewBody(0, tally({ unscored: 1 }))).toBe("Lookout couldn't score 1 posting this time. It'll read it again on your schedule.");
   });
   it("a tally from before #1456 reads as before", () => {
     expect(doneStep(tally({ postings: 2, known: 2 }))).toBe("No new finds this time. Everything matching is already on your board");
@@ -93,5 +95,16 @@ describe("dropLine (#1662)", () => {
     expect(dropLine({ ...none, dealbreaker: 2, belowFloor: 2 }, tips)).toBe("");
     expect(dropLine({ ...none, known: 1, dealbreaker: 2, belowFloor: 2 }, [tips[1]])).toBe("Of the job posts: 1 already on your board · 2 hit a dealbreaker.");
     expect(dropLine({ ...none, offLocation: 3 }, [{ href: "/profile#q-where" }])).toBe("");
+  });
+});
+
+describe("the card after an add (#1662)", () => {
+  it("says Search complete only for a search", () => {
+    expect(addedCopy(5, false)).toMatchObject({ eyebrow: "Search complete", title: "5 new finds on your board" });
+    expect(addedCopy(1, false).title).toBe("1 new find on your board");
+    // One find is "It", not "They" (#1662).
+    expect(addedCopy(1, false).body).toBe("It's marked with a green dot. Open it to see why it matched.");
+    expect(addedCopy(5, false).body).toBe("They're marked with a green dot. Open one to see why it matched.");
+    expect(addedCopy(1, true)).toEqual({ eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." });
   });
 });

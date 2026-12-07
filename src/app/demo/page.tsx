@@ -6,8 +6,9 @@ import { Finds } from "@/components/Finds";
 import { StoreProvider } from "@/components/store";
 
 import { font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Demo · Lookout", robots: { index: false, follow: false } };
+export const metadata = { title: `Demo · ${BRAND.name}`, robots: { index: false, follow: false } };
 
 /**
  * Public demo (#1317): the made-up Maya Ortiz board, read only, no sign-in. 404 unless FEATURE_DEMO=on.

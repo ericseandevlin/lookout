@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/brand";
 // Versions of the documents people agree to at sign-up (#21). Bump a version when its page
 // changes in a way people should agree to again; everyone is asked again on their next visit.
 
@@ -27,7 +28,7 @@ export function versionDate(v: string) {
  * so each waitlist row records what that person was told.
  */
 export const WAITLIST_NOTICE_VERSION = "2026-11-07";
-export const WAITLIST_NOTICE = "We'll email you about your invite and, now and then, news about Lookout. Every email has an unsubscribe link.";
+export const WAITLIST_NOTICE = `We'll email you about your invite and, now and then, news about ${BRAND.name}. Every email has an unsubscribe link.`;
 
 /**
  * The notice when FEATURE_WAITLIST is on (#9): a confirm email first, then an update about every two weeks.

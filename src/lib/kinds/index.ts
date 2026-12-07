@@ -110,7 +110,7 @@ export const job: KindConfig = {
           { label: "Grew revenue", text: "Grew revenue {n:40}%[ in {n:2} years][ by {t:rebuilding the sales team}]" },
           { label: "Cut costs", text: "Cut costs by ${s:200k} a year[ by {t:renegotiating vendor contracts}]" },
           { label: "Launched something", text: "Launched {s:a new booking app}[, which reached {s:10,000 users}]" },
-          { label: "Built a team", text: "Built and led a team of {n:8}[ that {t:shipped the new design system}]" },
+          { label: "Built a team", text: "Built and led a team of {n:8}[ that {t:cut turnover in half}]" },
           { label: "Turned it around", text: "Took {s:the business} from {s:a loss} to {s:a profit}[ by {t:cutting what didn't sell}]" },
           { label: "Landed a big client", text: "Won {s:a national client}[, a ${s:2M} account,][ by {t:pitching a custom package}]" },
         ],
@@ -314,6 +314,9 @@ export function payProblem(floor: unknown, target: unknown): string | null {
 
 /** A plain dollar amount typed as digits ("115000") reads the way the welcome screen writes it ("$115,000") (#1662). */
 export function tidyPay(v: string): string {
+  // "95k" is an amount too, written the way people say it (#1662).
+  const k = v.match(/^\s*\$?\s*(\d+(?:\.\d+)?)\s*k\s*$/i);
+  if (k && Number(k[1]) >= 1) return `$${Math.round(Number(k[1]) * 1000).toLocaleString("en-US")}`;
   if (!/^\s*\$?\s*\d[\d,]*\s*$/.test(v)) return v;
   const n = parseMoney(v);
   // Only when the digits are the amount: "500", which parseMoney reads as $500k, stays as typed.

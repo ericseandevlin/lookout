@@ -6,6 +6,30 @@ Every production release of Lookout, newest first. The format follows [Keep a Ch
 
 Work merged to `main` (staging) and waiting for the weekly release.
 
+## [0.7.1] - 2026-12-06
+
+Refine: about 270 changes since 0.7.0, almost all fixes. No database changes.
+
+### Added
+- Application review: the posting opens in a side panel and the section bar stays in place (#512).
+- Interview: answers a question back, names the topic and keeps the thread; "can we stop for today?" stops (#1662).
+
+### Changed
+- Auto-apply (beta) is open to every account, not only admins. It stays off until each person turns it on, and the person still presses Submit (#1953).
+- Auto-apply review: the page drives to Submit with far less text, one keyword card, no Recruiter Analysis, and a chat to revise (#1664, #1665).
+- Homepage: plain, direct copy (#1345).
+- RFP search reads NYC City Record, LA RAMP and Delaware Bids for matching geo answers, and drops solicitations outside the named states (#272).
+
+### Fixed
+- Link check: many more closed, filled and expired postings read as closed, and fewer live jobs are closed by mistake.
+- Finds email: finds the person passed on, applied to or marked Nope are not new; pinned finds due soon still go out when a search fails.
+- Pay: ranges, currencies, periods and thousands separators from many countries are read correctly; pay in an unreadable currency is never saved as dollars.
+- Fill and the extension: more dates, phone country codes, consent boxes, job boards and apply pages are handled.
+- Search: retries on Brave when SearXNG fails (#987); list pages are not taken for jobs; dedupe keys handle more title, city and company spellings.
+- Drafting: Cancel stops before the next paid call; applications that start together share one master resume build.
+- Posting text: hidden-text traps are caught in more ways.
+- Walkthrough fixes from the daily new-person runs (#1662).
+
 ## [0.7.0] - 2026-11-22
 
 The interview, a simpler Auto-apply, and about 170 changes since 0.6.2. Database changes: migrations 0033 to 0038. Set `FEATURE_INTERVIEW=on` to turn the interview on.

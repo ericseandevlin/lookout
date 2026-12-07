@@ -9,7 +9,6 @@ vi.mock("@/lib/db", () => ({ db: {}, schema }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ origin: "https://lookout.test" }) }));
 let me: Partial<typeof schema.users.$inferSelect> | null = null;
 vi.mock("@/lib/auth/session", () => ({ getSessionUser: async () => me, refreshSession: async () => {} }));
-// As it will be once auto-apply opens to everyone, not only admins.
 vi.mock("@/lib/apply", () => ({ canUseAutoApply: () => true, setAutoApplying: async () => {} }));
 vi.mock("@/lib/application/review", () => ({ getApplicationDetail: async () => ({ id: "a1", report: { usd: 0.004, traps: [] } }) }));
 

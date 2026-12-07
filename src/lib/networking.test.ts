@@ -60,6 +60,17 @@ describe("cleanEvents", () => {
     expect(cleanEvents([{ ...base, startsOn: "2026-11-04", endsOn: "2026-11-08" }], opts)).toHaveLength(1);
     expect(cleanEvents([{ ...base, endsOn: "2026-11-01" }], opts)[0].endsOn).toBeNull();
   });
+  it("leaves off an in-person event well past the How far limit (#1662)", () => {
+    const far = { ...base, title: "Workshop in Kernersville", miles: 95 };
+    const near = { ...base, title: "Workshop in Wake Forest", miles: 30 };
+    const unknown = { ...base, title: "Workshop somewhere", miles: null };
+    const online = { ...base, title: "Webinar", online: true, miles: 95, url: "https://conf.example/2" };
+    // 25 miles: 95 is out; 30 is inside the rough-distance margin; no distance and online stay.
+    expect(cleanEvents([far, near, unknown, online], { ...opts, miles: 25 }).map((e) => e.title)).toEqual(["Workshop in Wake Forest", "Workshop somewhere", "Webinar"]);
+    expect(cleanEvents([far], { ...opts, miles: 100 })).toHaveLength(1);
+    // No limit given: nothing is cut by distance.
+    expect(cleanEvents([far], opts)).toHaveLength(1);
+  });
   it("follows reach and skips what's already known", () => {
     expect(cleanEvents([base], { ...opts, reach: "online" })).toEqual([]);
     expect(cleanEvents([{ ...base, online: true, url: "https://conf.example/2" }], { ...opts, reach: "nearby" })).toEqual([]);

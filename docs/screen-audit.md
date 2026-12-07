@@ -39,9 +39,9 @@ Checked against `main` (staging) on 2026-11-18. The full list of pages, with who
 | `/profile` | The five questions that steer searches. | Keep |
 | `/profile/materials` | Resume, LinkedIn and links. | Keep |
 | `/profile/sees` | Shows the summary searches use, so people can trust and correct it. Small, but it answers "why did it find this". | Keep (could merge into `/profile` later; not worth a change now) |
-| `/profile/application` | Auto-apply's saved answers. | Gated (admins with `FEATURE_AUTO_APPLY`) |
+| `/profile/application` | Auto-apply's saved answers. | Gated (`FEATURE_AUTO_APPLY`) |
 | `/materials` | Redirect from the old address, so old links and emails still work. | Keep as a redirect |
-| `/apply`, `/apply/[id]` | Auto-apply list and review. | Gated (admins with `FEATURE_AUTO_APPLY`; Submit for me also needs `FEATURE_AUTO_SUBMIT`, off) |
+| `/apply`, `/apply/[id]` | Auto-apply list and review. | Gated (`FEATURE_AUTO_APPLY`; Submit for me also needs `FEATURE_AUTO_SUBMIT`, off) |
 | `/settings` | Account, schedule, data. | Keep |
 
 The search switcher and kind picker (`FEATURE_SEARCHES`) are parts of pages, not pages, and are off on production.
@@ -63,7 +63,7 @@ All admin pages answer 404 to anyone not in `ADMIN_EMAILS`, so they never show t
 
 ## Auto-apply on production
 
-The #45 checklist says auto-apply stays staging-only for the public. On production it is on only for admins: `canUseAutoApply` in `src/lib/apply.ts` needs both `FEATURE_AUTO_APPLY=on` and an admin email, and Submit for me is off. No one outside `ADMIN_EMAILS` can reach it, so this meets the rule without a change.
+Auto-apply is a beta, open to every signed-in account since #1953: `canUseAutoApply` in `src/lib/apply.ts` needs only `FEATURE_AUTO_APPLY=on`. It is off for each person until they turn it on, and Submit for me is off, so the person presses Submit. This replaces the #45 rule that kept it staging-only for the public.
 
 ## What would change this
 

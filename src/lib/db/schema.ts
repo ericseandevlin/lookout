@@ -284,7 +284,7 @@ export type RunTally = { postings: number; notPostings: number; known: number; d
 export type RunTip = { text: string; href?: string; label?: string };
 /** The after-search report: the funnel, the queries used, and what to change. */
 /** `fallbacks`: queries that went to Brave because SearXNG failed or came back empty (#987). Older reports have none. */
-export type RunReport = { queries: string[]; results: number; picked: number; read: number; tally: RunTally; tips: RunTip[]; fallbacks?: number };
+export type RunReport = { queries: string[]; results: number; picked: number; read: number; tally: RunTally; tips: RunTip[]; fallbacks?: number; /** Picked pages that would not open (#1662). */ unopened?: number };
 
 export const runs = pgTable(
   "runs",
@@ -410,6 +410,8 @@ export type ApplicationReport = {
   scannedAt?: string;
   draftedAt?: string;
   error?: string;
+  /** The day the link check canceled it while still queued (#827). A repost of the job starts it again (#2098). */
+  canceledGone?: string;
   /** AI spend for this application, in USD. */
   usd?: number;
   /** Last browser fill: a test run or a real submit, what it filled and why it stopped. */

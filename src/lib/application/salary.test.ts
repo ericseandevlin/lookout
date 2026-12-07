@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askCurrency, askPer, asksBase, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
+import { askCurrency, askPer, asksBase, asksOnlyPay, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
 
 describe("suggestSalary", () => {
   it("leaves a non-USD range blank and asks, showing it in its own currency (#914)", () => {
@@ -87,6 +87,32 @@ describe("suggestSalary", () => {
     const r = suggestSalary({ floor: "220000", min: 235000, max: 250000, asksMinimum: true })!;
     expect(r.amount).toBe("$245,000");
     expect(r.note).toMatch(/Minimum question/);
+  });
+
+  it("asks the target, not the starting pay, when the posting gives only a starting pay (#2026)", () => {
+    const r = suggestSalary({ floor: "140000", target: "180000", min: 150000, max: null, currency: "USD" })!;
+    expect(r.amount).toBe("$180,000");
+    expect(r.note).toContain("their pay starts at $150,000+, with no top posted");
+    expect(r.note).not.toMatch(/max|\$150,000 – \$150,000/);
+    // A floor above the starting pay is no reason to leave it blank: there is no max to be above.
+    const f = suggestSalary({ floor: "160000", min: 150000, max: null })!;
+    expect(f.amount).toBe("$160,000");
+    expect(f.question).toBeUndefined();
+    // Never below where their pay starts, and their number when the person gave none.
+    expect(suggestSalary({ floor: "120000", target: "130000", min: 150000, max: null })!.amount).toBe("$150,000");
+    expect(suggestSalary({ min: 150000, max: null })!.amount).toBe("$150,000");
+    // Per-period asks divide the same yearly number.
+    expect(suggestSalary({ target: "180000", min: 150000, max: null, per: "month" })!.amount).toBe("$15,000");
+    // Base or total cash still gets checked.
+    expect(suggestSalary({ target: "180000", min: 150000, max: null, asksBase: true })!.question).toMatch(/base or total cash/);
+    expect(suggestSalary({ target: "180000", min: 150000, max: null, basis: "total", asksBase: true })!.amount).toBeNull();
+  });
+
+  it("caps the ask at a lone top and words it 'up to' (#2026)", () => {
+    const r = suggestSalary({ floor: "140000", target: "200000", min: null, max: 180000 })!;
+    expect(r.amount).toBe("$180,000");
+    expect(r.note).toContain("their range: up to $180,000");
+    expect(suggestSalary({ floor: "190000", min: null, max: 180000 })!.note).toContain("above their posted max (up to $180,000)");
   });
 
   it("states one number without a range, and never invents one", () => {
@@ -269,6 +295,23 @@ describe("asksBase", () => {
     expect(asksBase("Desired base salary, excluding bonus")).toBe(true);
     expect(asksBase("Expected base salary before incentive")).toBe(true);
     expect(asksBase("Expected base salary (variable pay is separate)")).toBe(true);
+  });
+  it.each([
+    "Desired base pay, bonus not included",
+    "Expected base salary, commission separate",
+    "Expected base salary, bonus excluded",
+    "Base salary expectations, bonus excluded",
+    "Desired base salary, bonus is paid separately",
+    "Expected base pay (bonus aside)",
+  ])("a bonus the next words leave out is still a base ask: %s (#2060)", (q) => expect(asksBase(q)).toBe(true));
+  it("still reads total pay when the left-out word belongs to something else (#2060)", () => {
+    expect(asksBase("Expected base and bonus, excluding equity")).toBe(false);
+    expect(asksBase("Expected base salary, bonus and equity")).toBe(false);
+  });
+  it("keeps the #650 guard for a 'bonus not included' question against a total-cash range (#2060)", () => {
+    const q = "Desired base pay, bonus not included";
+    const r = suggestSalary({ min: 200000, max: 250000, basis: "total", asksBase: asksBase(q) })!;
+    expect(r.amount).toBeNull();
   });
   it("leaves the field filled for a base + variable question against a total-cash range (#1713)", () => {
     const q = "What are your OTE expectations (base + variable)?";
@@ -505,6 +548,19 @@ describe("hourly and monthly salary questions (#949)", () => {
     expect(suggestSalary({ target: "156k", per: "week" })?.amount).toBe("$3,000");
   });
 
+  it("never rounds a rate under the floor or over their max (#2077)", () => {
+    const atFloor = suggestSalary({ floor: "150000", min: 120000, max: 150000, per: "hour" });
+    expect(atFloor?.amount).toBe("$73");
+    expect(atFloor?.note).toContain("rounded up to stay at or above your floor ($150,000)");
+    const atMax = suggestSalary({ target: "185000", min: 100000, max: 185000, per: "hour" });
+    expect(atMax?.amount).toBe("$88");
+    expect(atMax?.note).toContain("rounded down to stay within their max ($185,000)");
+    // Weekly, and the floor with no posted range.
+    expect(suggestSalary({ floor: "150010", per: "week" })?.amount).toBe("$2,885");
+    // Nothing to fix: plain rounding stays.
+    expect(suggestSalary({ floor: "150k", min: 160000, max: 200000, per: "hour" })?.note).not.toContain("rounded");
+  });
+
   it("keeps a blank answer blank and a yearly question yearly", () => {
     expect(suggestSalary({ floor: "250k", min: 160000, max: 200000, per: "hour" })?.amount).toBeNull();
     expect(suggestSalary({ floor: "150k", min: 160000, max: 200000 })?.amount).toBe("$190,000");
@@ -536,6 +592,20 @@ describe("a negated period is not the ask's period (#974)", () => {
   });
   it("still reads a real period", () => {
     expect(askPer("Desired hourly rate (not salaried)")).toBe("hour");
+  });
+});
+
+describe("a period negated with a word between is not the ask's period (#2058)", () => {
+  it.each([
+    "What are your salary expectations? This is a salaried role, not paid hourly.",
+    "Desired salary (this position is not paid hourly)",
+    "Expected salary (this is not an hourly role)",
+    "Desired annual salary, rather than hourly",
+  ])("%s is a year", (q) => {
+    expect(askPer(q)).toBeNull();
+  });
+  it("still reads an hourly ask that rules out a salary", () => {
+    expect(askPer("Desired hourly rate (not a monthly salary)")).toBe("hour");
   });
 });
 
@@ -910,6 +980,17 @@ describe("askCurrency (#1796)", () => {
     ["Expected salary (kronor)", "KRONOR"],
     ["Salary expectation in kr", "KR"],
     ["Salary expectations in pesos", "PESOS"],
+    // A "$" beside another dollar code is that currency (#2044).
+    ["Salary expectations ($CAD)", "CAD"],
+    ["Expected salary in CAD $", "CAD"],
+    ["Desired salary (AUD $)", "AUD"],
+    ["Expected base salary ($ AUD)", "AUD"],
+    ["Salary expectations (MXN $)", "MXN"],
+    ["Expected salary in $NZD", "NZD"],
+    ["Expected salary ($SGD)", "SGD"],
+    ["Desired pay (USD $)", "USD"],
+    ["Expected rate ($ per hour)", "USD"],
+    ["Expected salary ($CAD or USD)", "USD"],
     // Words, not currencies.
     ["Please try to give your expected salary", null],
     ["Expected salary for a PHP developer role", null],
@@ -946,5 +1027,28 @@ describe("suggestSalary: a question in another currency (#1796)", () => {
 
   it("with no floor, target or range there is still nothing to suggest", () => {
     expect(suggestSalary({ min: null, max: null, currency: null, asksIn: "GBP" })).toBeNull();
+  });
+});
+
+describe("asksOnlyPay (#2112)", () => {
+  it.each(["What are your salary expectations?", "Desired salary", "Salary expectations (base). We do not ask about salary history.", "How much do you expect to earn?"])("%s asks only for pay", (q) => {
+    expect(asksOnlyPay(q)).toBe(true);
+  });
+  it.each(["Why do you want to work here, and what are your salary expectations?", "What are your salary expectations? Also, why are you leaving your current role?", "Tell us about yourself and what you expect to be paid."])("%s asks something else too", (q) => {
+    expect(asksOnlyPay(q)).toBe(false);
+  });
+});
+
+describe("askCurrency: lakhs, LPA, crores and Rs. are rupees (#2159)", () => {
+  it.each(["Expected CTC (in LPA)", "Expected CTC in lakhs per annum", "Expected salary (Rs.)", "Current CTC in lacs", "Expected CTC (Rs. in lakhs)", "Expected package in crores"])(
+    "%s asks in INR and leaves the dollar target out",
+    (q) => {
+      expect(askCurrency(q)).toBe("INR");
+      expect(suggestSalary({ target: "$165,000", asksIn: askCurrency(q) })?.amount).toBeNull();
+    },
+  );
+
+  it.each(["Desired salary (USD)", "Years of experience with HR systems", "Expected salary"])("%s is not INR", (q) => {
+    expect(askCurrency(q)).not.toBe("INR");
   });
 });

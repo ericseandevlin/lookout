@@ -5,7 +5,7 @@ import { db, schema } from "@/lib/db";
 /** Server errors are kept this long, then dropped by the daily cleanup (#12). */
 export const ERROR_DAYS = 30;
 
-export type ErrorSource = "route" | "render" | "scheduler";
+export type ErrorSource = "route" | "render" | "scheduler" | "loadtest";
 type Where = { path?: string | null; method?: string | null; digest?: string | null };
 
 /** The path without its query string or fragment: those can carry sign-in tokens. */

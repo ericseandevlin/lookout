@@ -107,6 +107,17 @@ describe("drafting from the confirmed master", () => {
     expect(roleSwaps(master, master)).toEqual([]);
   });
 
+  // #1984: a bullet the master has under two jobs is in place under either one.
+  it("does not flag a bullet the master has under two jobs", () => {
+    const master =
+      "## Experience\n### Senior Designer, Acme\n- Mentored junior designers on the team\n- Shipped checkout redesign\n### Designer, Globex\n- Mentored junior designers on the team\n- Built the icon library";
+    expect(roleSwaps(master, master)).toEqual([]);
+    expect(roleSwaps(master, master.replace(/Mentored junior/g, "Mentored 4 junior"))).toEqual([]);
+    // Moved under a third job, it is still flagged.
+    const moved = master + "\n### Intern, Initech\n- Mentored junior designers on the team";
+    expect(roleSwaps(master, moved)).toHaveLength(1);
+  });
+
   // #1638: two headings that share a word ("product", the employer) are still two jobs.
   const twoJobs =
     "## Experience\n### Senior Product Designer, Acme | 2022 – Present\n- Led the checkout redesign that lifted conversion by twelve percent\n- Ran weekly design critiques for the payments squad\n### Product Designer, Globex | 2018 – 2022\n- Built the mobile onboarding flow used by two million members\n- Set up usability testing with field researchers";

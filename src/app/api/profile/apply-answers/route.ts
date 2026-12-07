@@ -23,7 +23,7 @@ export const PUT = authed(async (req, { user }) => {
   if (!canUseAutoApply(user)) throw new HttpError(404, "Not found");
   const { question, answer } = await body(req, Edit);
   const list = await load(user.id);
-  const next = answer.trim() ? upsert(list, question, answer) : list.filter((s) => s.key !== answerKey(question));
+  const next = answer.trim() ? upsert(list, question, answer) : list.filter((s) => s.key !== answerKey(question) && answerKey(s.question) !== answerKey(question));
   await db.update(schema.profiles).set({ applyAnswers: next }).where(eq(schema.profiles.userId, user.id));
   return json({ answers: next });
 });

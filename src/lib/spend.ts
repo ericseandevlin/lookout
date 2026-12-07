@@ -1,7 +1,8 @@
+import { BRAND } from "@/lib/brand";
 /** Pure rules for spend alerts and month-to-date spend (#990). */
 
 /** What the person sees when their own daily cap stopped a search. */
-export const USER_CAP_MESSAGE = "You reached your daily AI spend limit, so Lookout paused your searches and drafts. They start again on their own within 24 hours.";
+export const USER_CAP_MESSAGE = `You reached your daily AI spend limit, so ${BRAND.name} paused your searches and drafts. They start again on their own within 24 hours.`;
 
 /** The AI key's spend this month against its limit, in USD. `reset` is OpenRouter's limit_reset ("monthly", or null). */
 export type KeyUsage = { usd: number; limit: number; reset: string | null };

@@ -103,6 +103,21 @@ describe("ensureMaster", () => {
     expect(completeJSON).toHaveBeenCalledTimes(1);
   });
 
+  it("builds once when several applications start drafting at the same time (#2107)", async () => {
+    await setResume(RESUME);
+    completeJSON.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      return { resume: REBUILT, uncertain: [] };
+    });
+    const all = await Promise.all([ensureMaster(userId, usage()), ensureMaster(userId, usage()), ensureMaster(userId, usage())]);
+    expect(completeJSON).toHaveBeenCalledTimes(1);
+    expect(all.map((m) => m?.built)).toEqual([true, false, false]);
+    expect(all.every((m) => m?.md.includes("Senior Designer, Acme"))).toBe(true);
+    // Done and stored: the next one reads it, and a later first build (say after a reset) is not held by this one.
+    expect((await ensureMaster(userId, usage()))?.built).toBe(false);
+    expect(completeJSON).toHaveBeenCalledTimes(1);
+  });
+
   it("gives drafts the confirmed version, not a newer unconfirmed rebuild", async () => {
     await setResume(RESUME);
     await confirmMaster(userId, REBUILT);

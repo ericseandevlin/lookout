@@ -46,6 +46,25 @@ describe("parseDraft", () => {
     expect(splitRole("Designer, Coach")).toEqual({ text: "Designer, Coach" });
   });
 
+  it("splits short years and other open ends off role lines (#1997)", () => {
+    for (const right of ["Jan '19 – Mar '21", "Mar’19 – Present", "2019 – Today", "2019 – Ongoing", "March 2019 – to date", "2019 – Till date", "2019 to date", "2019 till date", "2019 - until now"])
+      expect(splitRole(`Designer, Acme | ${right}`)).toEqual({ text: "Designer, Acme", right });
+    expect(splitRole("Designer, Acme, Jan '19 – Present")).toEqual({ text: "Designer, Acme", right: "Jan '19 – Present" });
+    // A word that only starts like an open end is not one.
+    expect(splitRole("Designer, Acme | 2019 – Nowhere Labs")).toEqual({ text: "Designer, Acme | 2019 – Nowhere Labs" });
+  });
+
+  it("keeps a month or season with a lone year (#2048)", () => {
+    expect(splitRole("B.A., New York University, May 2020")).toEqual({ text: "B.A., New York University", right: "May 2020" });
+    expect(splitRole("Design Intern, Acme, Summer 2019")).toEqual({ text: "Design Intern, Acme", right: "Summer 2019" });
+    expect(splitRole("Designer, Acme, June 2021")).toEqual({ text: "Designer, Acme", right: "June 2021" });
+    expect(splitRole("Designer, Acme Sept. 2019")).toEqual({ text: "Designer, Acme", right: "Sept. 2019" });
+    expect(splitRole("M.S., Stanford University, 2018")).toEqual({ text: "M.S., Stanford University", right: "2018" });
+    // Only whole month names: "Marketing" is not March.
+    expect(splitRole("Head of Marketing 2019")).toEqual({ text: "Head of Marketing", right: "2019" });
+    expect(splitRole("B.A. | NYU | May 2020")).toEqual({ text: "B.A. | NYU", right: "May 2020" });
+  });
+
   it("gives plain text with no markup", () => {
     const t = toPlain(md);
     expect(t).not.toMatch(/[#*]/);
@@ -238,5 +257,33 @@ describe("headline or contact line (#1651)", () => {
     // A link or a label, or a line of link words alone, is still contact.
     for (const line of ["linkedin.com/in/jane", "github.com/jane", "GitHub: jane", "LinkedIn: /in/jane", "LinkedIn | GitHub | Portfolio", "LinkedIn"])
       expect(head(line)[1].t).toBe("contact");
+  });
+});
+
+describe("titles at one employer in different cities (#2080)", () => {
+  it("keeps each title's city on its line, and the employer names none", () => {
+    const { md } = shapeResume("# Ann\n\n## Experience\n### Senior Designer, Acme | London | 2019 – 2021\n- Led A\n### Designer, Acme | New York | 2016 – 2019\n- Did B\n");
+    expect(md).toContain("#### Senior Designer | London | 2019 – 2021");
+    expect(md).toContain("#### Designer | New York | 2016 – 2019");
+    expect(md).toMatch(/^### Acme \| 2016 – 2021$/m);
+  });
+  it("keeps one shared city on the employer", () => {
+    const { md } = shapeResume("# Ann\n\n## Experience\n### Senior Designer, Acme | London | 2019 – 2021\n- Led A\n### Designer, Acme | London | 2016 – 2019\n- Did B\n");
+    expect(md).toMatch(/^### Acme \| London \| 2016 – 2021$/m);
+    expect(md).toContain("#### Senior Designer | 2019 – 2021");
+  });
+});
+
+describe("shapeResume: 'Today', 'Ongoing' and 'to date' are open ends like 'Present' (#2160)", () => {
+  it.each(["Today", "Ongoing", "to date", "Present"])("a role ending %j goes above an older one", (end) => {
+    const md = `# Jane\n\n## Experience\n\n### Designer, Acme | NYC | 2015 – 2018\n- a\n\n### Senior Designer, Beta | NYC | 2018 – ${end}\n- b\n`;
+    const out = shapeResume(md).md;
+    expect(out.indexOf("Beta")).toBeLessThan(out.indexOf("Acme"));
+  });
+
+  it("a role written '2018 to date' goes above an older one", () => {
+    const md = `# Jane\n\n## Experience\n\n### Designer, Acme | NYC | 2015 – 2018\n- a\n\n### Senior Designer, Beta | NYC | 2018 to date\n- b\n`;
+    const out = shapeResume(md).md;
+    expect(out.indexOf("Beta")).toBeLessThan(out.indexOf("Acme"));
   });
 });
