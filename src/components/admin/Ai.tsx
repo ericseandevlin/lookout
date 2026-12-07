@@ -7,6 +7,7 @@ import { api } from "../store";
 import { when, input, Tabs, Msg } from "./shared";
 import type { Config } from "./shared";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 // --- AI settings --------------------------------------------------------------------
 
@@ -293,7 +294,7 @@ export function AdminAi() {
       {ai.provider === "agent" && aiMsg && <Row title="" help=""><Msg text={aiMsg.text} ok={aiMsg.ok} /></Row>}
 
       <Section>Web search</Section>
-      <Row title="Search engine" help="SearXNG runs on your server next to Lookout and costs nothing. Brave is a paid API that is more consistent.">
+      <Row title="Search engine" help={`SearXNG runs on your server next to ${BRAND.name} and costs nothing. Brave is a paid API that is more consistent.`}>
         <Seg opts={[["SearXNG (self-hosted)", "searxng"], ["Brave", "brave"], ["Off", "none"]]} cur={search.provider} pick={(v) => setSearch({ provider: v as Config["search"]["provider"] })} />
       </Row>
       {search.provider === "searxng" && (
@@ -323,7 +324,7 @@ export function AdminAi() {
       {search.provider === "none" && searchMsg && <Row title="" help=""><Msg text={searchMsg.text} ok={searchMsg.ok} /></Row>}
 
       <Section>Page reading</Section>
-      <Row title="Test a link" help="Checks that Lookout can open and read a posting. Private and internal addresses are always refused.">
+      <Row title="Test a link" help={`Checks that ${BRAND.name} can open and read a posting. Private and internal addresses are always refused.`}>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", gap: 6, maxWidth: 460 }}>
             <input value={fetchUrl} onChange={(e) => setFetchUrl(e.target.value)} placeholder="https://..." aria-label="Link to test" className="f-brick" style={{ ...input, flex: 1, minWidth: 0 }} />

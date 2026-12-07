@@ -10,6 +10,7 @@ import { answeredCount, kinds } from "@/lib/kinds";
 import { searchBlocker } from "@/lib/ready";
 import { searchOn } from "@/lib/sources";
 import { getActiveSearch } from "@/lib/searches";
+import { BRAND } from "@/lib/brand";
 
 /** The same readiness rule the board shows, checked here too so a stale tab can't start an empty search (#255). */
 async function blocker(userId: string) {
@@ -34,7 +35,7 @@ export const POST = authed(async (_req, { user }) => {
   if (!missing.search) throw new HttpError(409, "Create a search first.");
   if (missing.blocker) throw new HttpError(409, `${missing.blocker.text}.`);
   // A kind without a source can't be searched (rfp needs a SAM.gov key, #272).
-  if (!searchOn(missing.kind)) throw new HttpError(400, "Searching for this isn't on yet. Lookout will tell you when it is.");
+  if (!searchOn(missing.kind)) throw new HttpError(400, `Searching for this isn't on yet. ${BRAND.name} will tell you when it is.`);
   try {
     await assertBudget(user.id);
   } catch (e) {

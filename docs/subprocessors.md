@@ -12,6 +12,9 @@ Every outside service that touches Lookout user data (#25). The public version i
 | Cloudflare Turnstile | IP address and browser signals, on the request-access form only | Bot check | `src/lib/turnstile.ts` | Not yet accepted |
 | Search engines, via the SearXNG relay | Queries only: titles, companies, places, keywords. No name, email or resume | Find postings and events | `deploy/searxng/`, `src/lib/ai/search.ts` | None (no personal data sent) |
 | SAM.gov | Keywords, RFP searches only | Public contract search | `src/lib/samGov.ts` | None (public government API, no personal data sent) |
+| NYC Open Data (City Record Online) | Nothing about the user: one fixed query for open city solicitations, RFP searches whose geo answer names New York only | Public contract search (#272) | `src/lib/cityRecord.ts` | None (public government API, no personal data sent) |
+| LA open data (RAMP open bids) | Nothing about the user: one fixed query for open bids, RFP searches whose geo answer names Los Angeles or California only | Public contract search (#272) | `src/lib/laRamp.ts` | None (public government API, no personal data sent) |
+| Delaware Open Data (Delaware Bids) | Nothing about the user: one fixed query for open state bids, RFP searches whose geo answer names Delaware only | Public contract search (#272) | `src/lib/delawareBids.ts` | None (public government API, no personal data sent) |
 
 Not subprocessors, listed for completeness:
 

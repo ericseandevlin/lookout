@@ -114,6 +114,23 @@ Design Systems Lead
     }
   });
 
+  it("doesn't read 0-to-1, 24/7 or 360-degree as a number, but keeps real scale (#1999)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of [
+      "Led 0-to-1 design of the payments app.",
+      "Led 0→1 work on onboarding.",
+      "Took the product from 0 to 1.",
+      "Led zero-to-one product discovery.",
+      "Ran 24/7 on-call support for the design system.",
+      "Kept a 24x7 status page.",
+      "Designed the 360-degree customer view.",
+      "Ran 360 feedback for the team.",
+    ])
+      expect(bareOf(line), line).toBe(true);
+    for (const line of ["Grew the app from 0 to 1M users.", "Took 0-to-1 work to 40% adoption.", "Managed 360 accounts.", "Ran 24/7 support for 3 regions."]) expect(bareOf(line), line).toBe(false);
+  });
+
   it("doesn't read a year or a version as a number, but keeps real scale (#1653)", () => {
     const bareOf = (line: string) =>
       recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
@@ -382,4 +399,38 @@ describe("recruiterChecks: length counts words, not markdown marks (#1447)", () 
     // 10 roles of 6 bullets: 975 words.
     expect(length(draft(10, 6))?.what).toBe("About 975 words, likely more than two pages.");
   });
+});
+
+describe("recruiterChecks: the summary is judged whole (#2082)", () => {
+  const top = "# Ann Lee\nProduct Designer\nann@x.com\n\n## Summary\n";
+  const rest = "\n\n## Experience\n### Designer, Acme | 2019 – Present\n- Grew signups 20% with a new onboarding flow\n";
+  it("checks a summary written as a bullet for 'moving into' framing", () => {
+    const f = recruiterChecks("resume", top + "- Visual designer with eight years at agencies, now looking to move into product design at a startup." + rest);
+    expect(f.some((x) => x.dim === "relevance")).toBe(true);
+  });
+  it("counts a summary wrapped over two lines as one", () => {
+    const f = recruiterChecks(
+      "resume",
+      top +
+        "Product designer with eight years building consumer apps at agencies and fast-growing startups, leading user research, rapid prototyping\nand design systems work for teams of up to twelve people across web, iOS and Android, with a focus on onboarding." +
+        rest,
+    );
+    expect(f.filter((x) => /summary runs \d+ words/.test(x.what))).toHaveLength(1);
+  });
+  it("does not word-count a Summary made only of bullets", () => {
+    const bullets = Array.from({ length: 4 }, (_, i) => `- Led a team of ${i + 5} designers shipping a new checkout flow used by millions of customers each month`).join("\n");
+    expect(recruiterChecks("resume", top + bullets + rest).some((x) => /summary runs/.test(x.what))).toBe(false);
+  });
+});
+
+describe("recruiterChecks: 'Kindest regards', 'Warmest regards' and 'With best regards' are sign-offs (#2165)", () => {
+  const body = Array.from({ length: 215 }, (_, i) => (i % 2 ? "design" : "shipped")).join(" ") + ".";
+  const letter = (so: string) => `Dear Hiring Manager,\n\n${body}\n\n${so}\nJane Doe\njane.doe@example.com | (555) 123-4567 | linkedin.com/in/janedoe`;
+
+  it.each(["Kindest regards,", "Warmest regards,", "With best regards,", "With kind regards,", "Kind regards,", "Best regards,"])(
+    "leaves the contact block after %j out of the word count",
+    (so) => {
+      expect(recruiterChecks("cover_letter", letter(so)).map((f) => f.what)).toEqual([]);
+    },
+  );
 });

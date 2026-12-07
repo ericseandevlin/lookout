@@ -134,6 +134,23 @@ describe("which searches a pass runs (#377)", () => {
     expect(ran()).toEqual([s.searchId]);
   });
 
+  it("does not back off for a failed add-a-link run (#2069)", async () => {
+    const s = await seed({ runDay: "Mon" });
+    await addRun(s, { status: "done", hoursAgo: 24 * 7 });
+    // An hour ago they pasted a link that wasn't a job posting, and that run failed.
+    await addRun(s, { trigger: "url", status: "failed", hoursAgo: 1 });
+    await tick();
+    expect(ran()).toEqual([s.searchId]);
+  });
+
+  it("backs off after a failed manual run of the search (#2069)", async () => {
+    const s = await seed({ runDay: "Mon" });
+    await addRun(s, { status: "done", hoursAgo: 24 * 7 });
+    await addRun(s, { trigger: "manual", status: "failed", hoursAgo: 1 });
+    await tick();
+    expect(ran()).toEqual([]);
+  });
+
   it("tries the run day again after a scheduled run that failed or was interrupted (#790)", async () => {
     const s = await seed({ runDay: "Mon" });
     await addRun(s, { status: "done", hoursAgo: 7 * 24 });

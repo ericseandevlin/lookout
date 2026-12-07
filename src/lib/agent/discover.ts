@@ -5,7 +5,7 @@ import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/kinds";
 import { fetchPage, FetchError, pageToText } from "@/lib/ai/fetchPage";
 import { findPay, foreignPayOnly, type Pay } from "@/lib/ai/pay";
-import type { RunReport, RunTally, SearchProfile } from "@/lib/db/schema";
+import { APPLICATION_STATUSES, type RunReport, type RunTally, type SearchProfile } from "@/lib/db/schema";
 import { ensureSearchProfile, loadRawInputs, renderSearchProfile } from "./searchProfile";
 import { buildTips, emptyTally } from "./report";
 import { doneStep } from "./runOutcome";
@@ -15,7 +15,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, fingerprint, fullTitle, jobPageUrl, legacyFingerprint, listPage, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, fingerprint, fullTitle, jobPageUrl, legacyFingerprint, listPage, looseModeFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -24,6 +24,7 @@ import { jobKey } from "@/lib/extension/match";
 import { CLOSED_NOTE_SQL, repostedNote } from "./linkState";
 import { dayKey } from "@/lib/spend";
 import { env } from "@/lib/env";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Discovery pipeline, built to work with small, cheap models:
@@ -64,7 +65,15 @@ export async function loadContext(searchId: string): Promise<Context> {
   const raw = await loadRawInputs(searchId);
   const userId = raw.stored!.userId;
   const rows = await db
-    .select({ url: schema.opportunities.sourceUrl, title: schema.opportunities.title, company: schema.opportunities.company, feedback: schema.userOpportunities.feedback })
+    .select({
+      url: schema.opportunities.sourceUrl,
+      title: schema.opportunities.title,
+      company: schema.opportunities.company,
+      feedback: schema.userOpportunities.feedback,
+      stage: schema.userOpportunities.stage,
+      closedFrom: schema.userOpportunities.closedFrom,
+      attributes: schema.opportunities.attributes,
+    })
     .from(schema.userOpportunities)
     .innerJoin(schema.opportunities, eq(schema.opportunities.id, schema.userOpportunities.opportunityId))
     .where(eq(schema.userOpportunities.searchId, searchId));
@@ -84,7 +93,12 @@ export async function loadContext(searchId: string): Promise<Context> {
     searchProfile: raw.stored?.searchProfile ?? null,
     rejected,
     floor: parseMoney(raw.answers.floor),
-    knownUrls: rows.map((k) => k.url).filter((u): u is string => !!u),
+    // A find Lookout closed whose posting is live again (another board saved the repost) isn't "already on the board":
+    // the run has to reach save() to bring it back here too (#2070).
+    knownUrls: rows
+      .filter((k) => !repostedHere(k))
+      .map((k) => k.url)
+      .filter((u): u is string => !!u),
     answers: raw.answers,
     hasResume: raw.sources.resume || raw.sources.linkedin,
   };
@@ -133,7 +147,7 @@ async function makeQueries(ctx: Context, usage: Usage) {
 
 Write 4 to 6 search queries for open roles that fit. Mix:
 - plain queries a person would type, e.g. "Director of Events jobs New York"
-- queries aimed at employer job pages, e.g. "Director of Events" New York site:greenhouse.io OR site:lever.co OR site:myworkdayjobs.com OR site:ashbyhq.com
+- queries aimed at employer job pages, on the sites this field's employers really post on. Companies: "Director of Events" New York site:greenhouse.io OR site:lever.co OR site:myworkdayjobs.com OR site:ashbyhq.com. Schools and districts: site:schoolspring.com OR site:applitrack.com OR site:k12jobspot.com. Government: site:governmentjobs.com OR site:usajobs.gov. Hospitals and health systems: their own careers pages, e.g. "ICU nurse" careers Denver hospital. Hotels and restaurants: site:harri.com OR site:culinaryagents.com OR site:poachedjobs.com OR site:hcareers.com, or a hotel brand's careers page.
 Use the candidate's target titles, close variants, and their city. Keep each under 120 characters.`,
   });
   const queries = distinct(out.queries).slice(0, MAX_QUERIES);
@@ -211,7 +225,23 @@ async function pickHits(ctx: Context, hits: SearchHit[], usage: Usage) {
     return { picks: [] as number[] };
   });
   const chosen = [...new Set(out.picks)].filter((i) => i >= 0 && i < hits.length).map((i) => hits[i]);
-  return chosen.length ? chosen.slice(0, MAX_PICKS) : hits.slice(0, MAX_PICKS);
+  return chosen.length ? topUpPicks(hits, chosen.slice(0, MAX_PICKS)) : hits.slice(0, MAX_PICKS);
+}
+
+const MIN_PICKS = 8;
+
+/**
+ * A short pick list is filled from the results nobody picked, in search order (2026-12-01 walkthrough, #1662): the model
+ * picked 4 of 60, all on one site that answered "gone", and a first search added nothing. Sites not picked yet go first.
+ */
+export function topUpPicks<T extends { url: string }>(hits: T[], chosen: T[]): T[] {
+  if (chosen.length >= MIN_PICKS) return chosen;
+  const taken = new Set(chosen.map((h) => h.url));
+  const used = new Set(chosen.map((h) => host(h.url)));
+  const rest = hits.filter((h) => !taken.has(h.url));
+  const fresh = rest.filter((h) => !used.has(host(h.url)));
+  const again = rest.filter((h) => used.has(host(h.url)));
+  return [...chosen, ...fresh, ...again].slice(0, MIN_PICKS);
 }
 
 // --- 4. fetch ------------------------------------------------------------------
@@ -226,7 +256,21 @@ const host = (u: string) => {
   }
 };
 
-async function fetchAll(urls: string[], report?: Report): Promise<Page[]> {
+/**
+ * Results to read in place of picks that would not open (#1662). One site answered "gone" for 6 of 7 picks, and a
+ * first search ended with 1 find while 53 results went unread. As many as failed, in search order, from results that
+ * were not picked, and none from a site where every pick failed: it will not open the next one either.
+ */
+export function replacements(hits: { url: string }[], picked: string[], failed: string[]): string[] {
+  if (!failed.length) return [];
+  const bad = new Set(failed);
+  const dead = new Set(failed.map(host).filter((h) => picked.every((u) => host(u) !== h || bad.has(u))));
+  const taken = new Set(picked);
+  return hits.map((h) => h.url).filter((u) => !taken.has(u) && !dead.has(host(u))).slice(0, failed.length);
+}
+
+/** failed: collects the URLs that gave no readable page, so the run can read others in their place (#1662). */
+async function fetchAll(urls: string[], report?: Report, failed?: string[]): Promise<Page[]> {
   const out: Page[] = [];
   const queue = [...urls];
   let done = 0;
@@ -239,8 +283,12 @@ async function fetchAll(urls: string[], report?: Report): Promise<Page[]> {
         const text = pageToText(html, 7000);
         if (text.length > 300) out.push({ url, text, pay: findPay(html) });
         // Usually a page that needs JavaScript. Logged so a host the reader can't read shows up (#724).
-        else console.warn(`[fetch] ${host(u)}: too little text (${text.length} chars), skipped`);
+        else {
+          failed?.push(u);
+          console.warn(`[fetch] ${host(u)}: too little text (${text.length} chars), skipped`);
+        }
       } catch (e) {
+        failed?.push(u);
         // Dead, blocked or non-HTML pages are skipped, but logged so a broken reader shows up.
         console.warn(`[fetch] ${host(u)}: ${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : e}`);
       }
@@ -328,11 +376,11 @@ export async function scorePages(ctx: Context, pages: Page[], usage: Usage, repo
       }
     } catch (e) {
       console.error("[discover] scoring batch failed", e);
-      if (strict) throw new Error("Lookout couldn't score that posting just now. Try adding it again.");
+      if (strict) throw new Error(`${BRAND.name} couldn't score that posting just now. Try adding it again.`);
       failed++;
     }
   }
-  if (batches && failed === batches) throw new Error(`Lookout read ${pages.length} postings but couldn't score any of them. It will try again later.`);
+  if (batches && failed === batches) throw new Error(`${BRAND.name} read ${pages.length} postings but couldn't score any of them. It will try again later.`);
   return out;
 }
 
@@ -374,14 +422,25 @@ function unconverted(comp: { comp_min: number | null; comp_max: number | null },
 
 const annualPay = (n: number | null) => (n != null && Number.isFinite(n) && n >= 10_000 && n < 2 ** 31 ? Math.round(n) : null);
 
-/** In an insert's conflict update: the shared row's link check says gone and the new find is at another URL (#830). */
-const reposted = sql`(${schema.opportunities.attributes} -> 'linkCheck' ->> 'state' = 'gone' and excluded.source_url is distinct from ${schema.opportunities.sourceUrl})`;
+/**
+ * The link check still counts the posting gone: it read gone, or read unknown since (a maintenance page or a timeout
+ * keeps goneSince, and the next gone result closes it at once). Read unknown as open and a repost was missed (#2094).
+ */
+function stillGone(attributes: unknown) {
+  const lc = (attributes as { linkCheck?: { state?: string; goneSince?: string } } | null)?.linkCheck;
+  return lc?.state === "gone" || !!lc?.goneSince;
+}
+
+/** In an insert's conflict update: the shared row's link check still counts it gone and the new find is at another URL (#830, #2094). */
+const goneSql = sql`(${schema.opportunities.attributes} -> 'linkCheck' ->> 'state' = 'gone' or ${schema.opportunities.attributes} -> 'linkCheck' ->> 'goneSince' is not null)`;
+const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${schema.opportunities.sourceUrl})`;
 
 /** In an insert's conflict update: the shared row has no pay stored (#846). */
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #1915
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2056
+ * ("Designer, Growth - Remote" keyed as "Designer"), then the one from before #1915
  * ("Designer - New York" keyed with its place), then the one from before #1914
  * ("The Home Depot" keyed with its "The"), then the one from before #1913
  * ("VP of Design" keyed as written), then the one from before #1830
@@ -394,6 +453,7 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   const keys = [
     ...new Set([
       fp,
+      looseModeFingerprint(f.company, f.title, f.location),
       placedTitleFingerprint(f.company, f.title, f.location),
       withTheFingerprint(f.company, f.title, f.location),
       rankOnlyFingerprint(f.company, f.title, f.location),
@@ -419,14 +479,17 @@ async function baseKey(f: { company: string; title: string; location: string }) 
  * board next to one from an ATS says nothing about whether they are two jobs: "Designer (Remote)" on Greenhouse and
  * "Designer" on LinkedIn are one, so the fingerprint stands, or the split row whose full title it shares (#1679).
  */
-async function postingKey(f: { company: string; title: string; location: string; url: string }) {
-  const stored = async (k: string) =>
+type KeyRow = { title: string; sourceUrl: string | null; location: string };
+
+async function postingKey(f: { company: string; title: string; location: string; url: string }, cut: Map<string, KeyRow> = new Map()) {
+  // A posting this run cut is never stored, so a lookalike is judged against what was cut, as against a stored row (#2114).
+  const stored = async (k: string): Promise<KeyRow | undefined> =>
     (
       await db
         .select({ title: schema.opportunities.title, sourceUrl: schema.opportunities.sourceUrl, location: schema.opportunities.location })
         .from(schema.opportunities)
         .where(eq(schema.opportunities.fingerprint, k))
-    )[0];
+    )[0] ?? cut.get(k);
   const base = await baseKey(f);
   const first = await stored(base);
   // The fingerprint keeps only the city, so "Remote, US" and "Remote, Canada" share it. A posting in another state or
@@ -453,6 +516,15 @@ const site = (key: string) => key.slice(0, key.indexOf(":"));
 const REOPENABLE = ["Not applied", "Auto-applying"];
 
 /**
+ * This board's find was closed by the link check before they applied, but the shared posting is no longer marked gone:
+ * another board saved the repost first, which moved the shared row to the new link and dropped the check (#2070).
+ */
+function repostedHere(r: { stage: string; closedFrom: string | null; attributes: unknown }) {
+  if (r.stage !== "Closed" || !r.closedFrom || !REOPENABLE.includes(r.closedFrom)) return false;
+  return !stillGone(r.attributes);
+}
+
+/**
  * A job the link check closed came back at a new link (#922). On this board, a find closed before they applied is back as
  * "Not applied", unarchived and without Lookout's closed line; returns its score, or null. One closed after they applied
  * (Ghosted, Not selected) stays closed with a note of the new link.
@@ -471,8 +543,11 @@ async function reopenReposted(searchId: string, opportunityId: string, url: stri
       addedAt: new Date(),
     })
     .where(and(mine, inArray(uo.closedFrom, REOPENABLE)))
-    .returning({ score: uo.score });
-  if (back) return back.score;
+    .returning({ score: uo.score, userId: uo.userId });
+  if (back) {
+    await resumeAutoApply(searchId, back.userId, opportunityId);
+    return back.score;
+  }
   // Closed before #922 recorded the stage: Lookout's closed line says it was Lookout's, so it gets the note, not a guess.
   const line = repostedNote(dayKey(new Date(), env.timezone), url);
   await db
@@ -480,6 +555,33 @@ async function reopenReposted(searchId: string, opportunityId: string, url: stri
     .set({ notes: sql`case when ${uo.notes} ~ '\\S' then regexp_replace(${uo.notes}, '\\s+$', '') || ${`\n\n${line}`} else ${line} end` })
     .where(and(mine, sql`(${uo.closedFrom} is not null or ${uo.notes} ~ ${`(?n)${CLOSED_NOTE_SQL}`})`));
   return null;
+}
+
+/** Application statuses still in progress: the board shows these as Auto-applying (#182). */
+const IN_PROGRESS = APPLICATION_STATUSES.filter((s) => !["canceled", "failed", "submitted"].includes(s));
+
+/**
+ * A reopened repost had an application (#2098). One the link check canceled while queued starts again; the scheduler's
+ * sweep, or opening Applications, picks it up. One still in progress stays. Either way the find is Auto-applying again,
+ * as before it closed. One the person canceled, or one that failed, stays as it is (#822).
+ */
+async function resumeAutoApply(searchId: string, userId: string, opportunityId: string) {
+  const a = schema.applications;
+  const [app] = await db.select().from(a).where(and(eq(a.userId, userId), eq(a.opportunityId, opportunityId)));
+  if (!app) return;
+  if (app.status === "canceled" && app.report.canceledGone) {
+    const restarted = await db
+      .update(a)
+      .set({ status: "queued", updatedAt: new Date(), report: sql`${a.report} - 'canceledGone'` })
+      .where(and(eq(a.id, app.id), eq(a.status, "canceled")))
+      .returning({ id: a.id });
+    if (!restarted.length) return;
+  } else if (!IN_PROGRESS.includes(app.status)) return;
+  const uo = schema.userOpportunities;
+  await db
+    .update(uo)
+    .set({ stage: "Auto-applying" })
+    .where(and(eq(uo.searchId, searchId), eq(uo.opportunityId, opportunityId), eq(uo.stage, "Not applied")));
 }
 
 /** A link's URL text and, on a known ATS, its job key: both say "already on the board" (#670, #1146). */
@@ -513,7 +615,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
   const fresh = new Set<string>();
   const freshIds = new Set<string>();
   // Posting keys cut in this run, by the rules or the floor: one job at two links is cut once, not twice (#1637).
-  const cut = new Set<string>();
+  const cut = new Map<string, KeyRow>();
   const t = emptyTally();
   const newFinds: { id: string; score: number }[] = [];
   for (const raw of finds) {
@@ -532,7 +634,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
       t.known++;
       continue;
     }
-    const key = await postingKey(f);
+    const key = await postingKey(f, cut);
     // A copy of a find this run already cut by the rules or the floor isn't a second posting (#1637).
     if (cut.has(key)) {
       t.postings--;
@@ -597,13 +699,13 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     }
     if (stored) {
       const [mine] = await db
-        .select({ id: schema.userOpportunities.opportunityId })
+        .select({ id: schema.userOpportunities.opportunityId, stage: schema.userOpportunities.stage, closedFrom: schema.userOpportunities.closedFrom })
         .from(schema.userOpportunities)
         .where(and(eq(schema.userOpportunities.searchId, ctx.searchId), eq(schema.userOpportunities.opportunityId, stored.id)));
       if (mine) {
         // Same test as `reposted` in the upsert, read before the upsert drops the old check (#922).
-        const lc = (stored.attributes as { linkCheck?: { state?: string } } | null)?.linkCheck;
-        const isRepost = lc?.state === "gone" && stored.sourceUrl !== f.url.slice(0, 1000);
+        // Or another board already saved the repost, so only this board's own closed row still says so (#2070).
+        const isRepost = (stillGone(stored.attributes) && stored.sourceUrl !== f.url.slice(0, 1000)) || repostedHere({ ...mine, attributes: stored.attributes });
         await upsert();
         const score = isRepost ? await reopenReposted(ctx.searchId, stored.id, f.url.slice(0, 1000)) : null;
         if (score != null) {
@@ -631,7 +733,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     );
     if (!ruled) {
       t.dealbreaker++;
-      cut.add(key);
+      cut.set(key, { title: f.title, sourceUrl: f.url, location: f.location });
       continue;
     }
     // A range that tops out under the floor does not make the board (#740). A link the person adds still goes on, marked down.
@@ -640,7 +742,7 @@ export async function save(ctx: Context, finds: ScoredT[], via: "agent" | "manua
     if (floor && top && top < floor) {
       t.belowFloor++;
       if (via !== "manual") {
-        cut.add(key);
+        cut.set(key, { title: f.title, sourceUrl: f.url, location: f.location });
         continue;
       }
     }
@@ -711,9 +813,14 @@ export async function discover(searchId: string, trigger: "scheduled" | "manual"
     const { hits, onBoard, fallbacks } = await gatherHits(ctx, queries, usage, report);
     await report(37, `Found ${hits.length} new results. Picking the most promising`);
     const picks = await pickHits(ctx, hits, usage);
-    const landed = uniquePages(await fetchAll(picks.map((h) => h.url), report), ctx.knownUrls);
+    const failed: string[] = [];
+    const opened = await fetchAll(picks.map((h) => h.url), report, failed);
+    // Picks that would not open are replaced once from the results nobody picked (#1662).
+    const more = replacements(hits, picks.map((h) => h.url), failed);
+    if (more.length) opened.push(...(await fetchAll(more, report)));
+    const landed = uniquePages(opened, ctx.knownUrls);
     const pages = landed.pages;
-    await report(75, `Read ${pages.length} postings`);
+    await report(75, `Read ${pages.length} ${pages.length === 1 ? "posting" : "postings"}`);
     const scored = await scorePages(ctx, pages, usage, report);
     await report(97, "Saving new finds");
     const { newFinds, ...tally } = await save(ctx, scored, "agent");
@@ -731,7 +838,7 @@ export async function discover(searchId: string, trigger: "scheduled" | "manual"
     await progress(run.id, 100, doneStep(tally) + eventsNote);
     // A page that opened onto a find already on the board was still read: without it, a run whose every pick redirects
     // to the board reported read 0, told the person no page could be opened, and counted as failed in Metrics (#1649).
-    const summary = makeReport(ctx, { queries, results: hits.length + onBoard, picked: picks.length, read: pages.length + landed.onBoard, tally, ...(fallbacks ? { fallbacks } : {}) });
+    const summary = makeReport(ctx, { queries, results: hits.length + onBoard, picked: picks.length, read: pages.length + landed.onBoard, tally, ...(fallbacks ? { fallbacks } : {}), ...(failed.length ? { unopened: failed.length } : {}) });
     await finishRun(run.id, usage, { found, added, report: summary });
     return { found, added, runId: run.id };
   } catch (e) {

@@ -76,9 +76,19 @@ export async function ensureMaster(userId: string, usage: Usage): Promise<{ md: 
   const { text, master } = await current(userId);
   if (master?.md) return { md: masterForDrafts(master)!, built: false };
   if (!text) return null;
-  const b = await buildMaster(userId, usage);
-  return b ? { md: masterForDrafts(b)!, built: true } : null;
+  // Auto-apply starts every queued application at once: they share one build, paid for by the first (#2107).
+  let build = building.get(userId);
+  const mine = !build;
+  if (!build) {
+    build = buildMaster(userId, usage).finally(() => building.delete(userId));
+    building.set(userId, build);
+  }
+  const b = await build;
+  return b ? { md: masterForDrafts(b)!, built: mine } : null;
 }
+
+/** The first-time build under way for each person, in this process. Drafting runs in the app process only. */
+const building = new Map<string, Promise<MasterResume | null>>();
 
 export async function getMaster(userId: string) {
   const { text, master } = await current(userId);

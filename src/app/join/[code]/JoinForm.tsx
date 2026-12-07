@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AuthCard, Eyebrow, h1, p, primary } from "@/components/Login";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 const field: React.CSSProperties = { height: 46, border: `1.5px solid ${color.border}`, background: "#fff", borderRadius: 10, padding: "0 14px", fontSize: font.md, outline: "none", color: color.ink };
 const label: React.CSSProperties = { fontSize: font.base, fontWeight: 600, letterSpacing: ".06em", textTransform: "uppercase", color: color.t2 };
@@ -48,9 +49,9 @@ export function JoinForm({ code, label: group, closed, emailEnabled }: { code: s
   return (
     <AuthCard>
       <Eyebrow>You&apos;re invited{group ? ` · ${group}` : ""}</Eyebrow>
-      <h1 style={h1}>Make your Lookout account</h1>
+      <h1 style={h1}>Make your {BRAND.name} account</h1>
       <p style={p}>
-        Lookout is invite only while it&apos;s in testing, and this link gets you in. Answer five questions and it starts looking for roles that fit, twice a week. No
+        {BRAND.name} is invite only while it&apos;s in testing, and this link gets you in. Answer five questions and it starts looking for roles that fit, twice a week. No
         password: we email you a link.
       </p>
       {emailEnabled ? (

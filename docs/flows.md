@@ -115,7 +115,7 @@ flowchart TD
   classDef code fill:#f1f5f9,stroke:#64748b,color:#0f172a
 ```
 
-## 5. Auto-apply (beta, admins only on production)
+## 5. Auto-apply (beta)
 
 The rule that holds this flow together: nothing is sent until the person approves the exact version of every required item.
 
@@ -151,7 +151,7 @@ flowchart TD
   classDef code fill:#f1f5f9,stroke:#64748b,color:#0f172a
 ```
 
-On production today: auto-apply is on for admins only, and Submit for me is off. So every application ends with the person pressing Submit.
+On production today: auto-apply is open to every account, and Submit for me is off. So every application ends with the person pressing Submit.
 
 ## Every AI step
 

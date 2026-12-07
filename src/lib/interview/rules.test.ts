@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { factKey, factsBlock, LOCK, lockReason, showsStopNote, topicKey } from "./rules";
+import { factKey, factsBlock, isNothing, LOCK, lockReason, showsStopNote, topicKey, withPlace } from "./rules";
+import { readSetupAnswer, setupFact } from "./setup";
 
 describe("lockReason", () => {
   it("leaves a plain fact shareable", () => {
@@ -128,5 +129,49 @@ describe("showsStopNote (2026-11-27 walkthrough)", () => {
   it("ignores other answers and skips", () => {
     expect(showsStopNote({ outcome: "answered", answer: "I rewrote our paging rules." }, true)).toBe(false);
     expect(showsStopNote({ outcome: "skipped", answer: null }, true)).toBe(false);
+  });
+});
+
+describe("withPlace (#1662)", () => {
+  const f = (text: string, kind: "result" | "skill" | "project" | "background" | "next_role" = "project") => ({ text, kind });
+
+  it("gives every work fact from one answer the one place the answer named", () => {
+    const out = withPlace([
+      f("At Lakeline Software, took over commissions accounting in 2019"),
+      f("Capitalized sales commissions on new contracts under ASC 340-40, amortized over 4 years", "skill"),
+      f("Built the commission amortization schedule in Excel from Salesforce closed-won data"),
+      f("ASC 340-40 schedule covered about 600 contracts", "result"),
+    ]);
+    expect(out.map((x) => x.text)).toEqual([
+      "At Lakeline Software, took over commissions accounting in 2019",
+      "At Lakeline Software, capitalized sales commissions on new contracts under ASC 340-40, amortized over 4 years",
+      "At Lakeline Software, built the commission amortization schedule in Excel from Salesforce closed-won data",
+      "At Lakeline Software, ASC 340-40 schedule covered about 600 contracts",
+    ]);
+  });
+
+  it("never guesses: two places, no place, a fact that names the place, or a fact that is not work", () => {
+    const two = [f("At Lakeline Software, ran AP"), f("At Northfield Controls, ran the close"), f("Trained a staff accountant")];
+    expect(withPlace(two)).toEqual(two);
+    const none = [f("Ran the close"), f("Trained a staff accountant")];
+    expect(withPlace(none)).toEqual(none);
+    const out = withPlace([f("At Lakeline Software, ran AP"), f("Moved Lakeline Software from QuickBooks to NetSuite"), f("Wants a team of 4 or more", "next_role"), f("My manager was skeptical", "background")]);
+    expect(out.map((x) => x.text)).toEqual(["At Lakeline Software, ran AP", "Moved Lakeline Software from QuickBooks to NetSuite", "Wants a team of 4 or more", "My manager was skeptical"]);
+  });
+});
+
+describe("isNothing", () => {
+  it("reads an answer that says there is nothing", () => {
+    for (const a of ["nothing for now", "None.", "n/a", "No", "nothing right now", "no dealbreakers"]) expect(isNothing(a)).toBe(true);
+  });
+  it("leaves a real answer alone", () => {
+    for (const a of ["No relocation", "Nothing below director", "None of the big banks"]) expect(isNothing(a)).toBe(false);
+  });
+  it("keeps the setup answer but makes no fact of it", () => {
+    const q = { key: "q5", label: "Off the table" } as unknown as Parameters<typeof setupFact>[0];
+    expect(setupFact(q, { q5: "nothing for now" })).toBeNull();
+    const r = readSetupAnswer(q, "nothing for now");
+    expect(r.answers).toEqual({ q5: "nothing for now" });
+    expect(r.fact).toBeNull();
   });
 });

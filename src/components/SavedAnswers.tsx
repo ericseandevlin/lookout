@@ -9,6 +9,7 @@ import { EEO_CATEGORIES, EEO_CHOICES, type EeoCategory } from "@/lib/application
 import { useConfirm } from "./Confirm";
 import { color, font } from "@/lib/tokens";
 import { STORY_PROMPTS, STORY_THEMES, type StoryTheme } from "@/lib/application/stories";
+import { BRAND } from "@/lib/brand";
 
 /** /profile/application: the answers auto-apply reuses on every form (#108). */
 export function SavedAnswers() {
@@ -18,7 +19,7 @@ export function SavedAnswers() {
       <PageHead
         eyebrow="Search profile"
         title="Application answers"
-        intro="What Lookout reuses on every application."
+        intro={`What ${BRAND.name} reuses on every application.`}
       />
       <FormAnswers />
       <ExperienceNotes />
@@ -96,13 +97,13 @@ function ExperienceNotes() {
     <section aria-labelledby="xp-notes" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
       <h2 id="xp-notes" style={{ margin: 0, fontSize: font["2xl"], fontWeight: 700 }}>Experience notes</h2>
       <p style={{ margin: 0, fontSize: font.base, lineHeight: 1.55, color: color.t2 }}>
-        Skills you told Lookout you have, and where they come from. Your resume can&apos;t hold everything; these count as facts in every resume, cover letter and answer Lookout drafts.
+        Skills you told {BRAND.name} you have, and where they come from. Your resume can&apos;t hold everything; these count as facts in every resume, cover letter and answer {BRAND.name} drafts.
       </p>
       <div aria-live="polite" style={{ fontSize: font.base, color: color.t2, minHeight: 20 }}>{said}</div>
       {err && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{err}</div>}
       {notes && notes.length === 0 && (
         <div style={{ padding: 20, borderRadius: 14, background: "#fff", border: `1.5px solid ${color.border}`, fontSize: font.base, lineHeight: 1.55, color: "#3B362C" }}>
-          None yet. On an application&apos;s keyword list, click a struck-through keyword you do have and tell Lookout where it comes from.
+          None yet. On an application&apos;s keyword list, click a struck-through keyword you do have and tell {BRAND.name} where it comes from.
         </div>
       )}
       {notes && notes.length > 0 && (
@@ -157,7 +158,7 @@ function PersonalStories() {
     <section aria-labelledby="stories" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
       <h2 id="stories" style={{ margin: 0, fontSize: font["2xl"], fontWeight: 700 }}>Personal stories</h2>
       <p style={{ margin: 0, fontSize: font.base, lineHeight: 1.55, color: color.t2 }}>
-        One true, personal line makes a cover letter stand out. When a company&apos;s work matches one of these, the letter opens with it. If none fits, Lookout asks you instead of making one up. Only add what really happened; interviewers ask about it.
+        One true, personal line makes a cover letter stand out. When a company&apos;s work matches one of these, the letter opens with it. If none fits, {BRAND.name} asks you instead of making one up. Only add what really happened; interviewers ask about it.
       </p>
       <div style={{ fontSize: font.base, lineHeight: 1.55, color: "#3B362C" }}>
         Some places to start:
@@ -243,7 +244,7 @@ function EeoAnswers() {
     }
   };
   const wipe = async () => {
-    const ok = await ask({ eyebrow: "EEO answers", title: "Delete all your EEO answers?", body: "Lookout forgets every answer and stops filling these questions. You can set them again any time.", confirmLabel: "Delete them", danger: true });
+    const ok = await ask({ eyebrow: "EEO answers", title: "Delete all your EEO answers?", body: `${BRAND.name} forgets every answer and stops filling these questions. You can set them again any time.`, confirmLabel: "Delete them", danger: true });
     if (!ok) return;
     try {
       setSt(await api<EeoState>("/api/profile/eeo", { method: "DELETE" }));
@@ -256,17 +257,17 @@ function EeoAnswers() {
     <section aria-labelledby="eeo-h" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
       <h2 id="eeo-h" style={{ margin: 0, fontSize: font["2xl"], fontWeight: 700 }}>Voluntary self-identification (EEO)</h2>
       <p style={{ margin: 0, fontSize: font.base, lineHeight: 1.55, color: color.t2 }}>
-        Many applications ask optional questions about gender, race, veteran and disability status. If you want, Lookout can answer them the same way every time. Your answers are encrypted, matched to each form in code, and never shared with an AI. Leave any blank, or pick &ldquo;Decline to self-identify&rdquo;.
+        Many applications ask optional questions about gender, race, veteran and disability status. If you want, {BRAND.name} can answer them the same way every time. Your answers are encrypted, matched to each form in code, and never shared with an AI. Leave any blank, or pick &ldquo;Decline to self-identify&rdquo;.
       </p>
       <div aria-live="polite" style={{ fontSize: font.base, color: color.t2, minHeight: 20 }}>{said}</div>
       {err && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{err}</div>}
       {st && (
         <div style={{ padding: 18, borderRadius: 14, background: "#fff", border: `1.5px solid ${color.border}`, display: "flex", flexDirection: "column", gap: 14 }}>
           <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: font.md, fontWeight: 600, cursor: "pointer" }}>
-            <input type="checkbox" checked={st.consent} onChange={(e) => put({ consent: e.target.checked }, e.target.checked ? "Lookout will fill EEO questions with these answers." : "Lookout will leave EEO questions blank.")} style={{ width: 20, height: 20, marginTop: 1 }} />
+            <input type="checkbox" checked={st.consent} onChange={(e) => put({ consent: e.target.checked }, e.target.checked ? `${BRAND.name} will fill EEO questions with these answers.` : `${BRAND.name} will leave EEO questions blank.`)} style={{ width: 20, height: 20, marginTop: 1 }} />
             <span>
-              Let Lookout fill EEO questions with these answers
-              <span style={{ display: "block", fontSize: font.base, fontWeight: 400, color: color.t2 }}>Off: Lookout leaves every EEO question blank for you to answer, or skip, yourself.</span>
+              Let {BRAND.name} fill EEO questions with these answers
+              <span style={{ display: "block", fontSize: font.base, fontWeight: 400, color: color.t2 }}>Off: {BRAND.name} leaves every EEO question blank for you to answer, or skip, yourself.</span>
             </span>
           </label>
           {EEO_CATEGORIES.map((c) => (

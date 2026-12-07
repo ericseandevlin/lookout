@@ -4,9 +4,10 @@ import { blocked, getGroupInvite } from "@/lib/groupInvite";
 import { env } from "@/lib/env";
 import { JoinForm } from "./JoinForm";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "You're invited · Lookout", robots: { index: false, follow: false } };
+export const metadata = { title: `You're invited · ${BRAND.name}`, robots: { index: false, follow: false } };
 
 /** /join/<code> (#601): a group invite link. Anyone with the link makes an account until it expires or fills up. */
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {

@@ -66,9 +66,9 @@ Production switches today: `FEATURE_PREVIEW` on, `FEATURE_AUTO_APPLY` on (admins
 | Finds email | After each search, a short email of new finds, with a due-soon section. Clicks go through `/go` so they are counted. One-click unsubscribe. | `src/lib/digest.ts`, `src/app/go/`, `src/lib/emailRules.ts` | #28, #34, #304 |
 | Settings and your data | Schedule, email on or off, devices, change email, Export, Reset board, Delete everything. | `src/components/Settings.tsx`, `src/app/api/account/`, `src/app/api/export/` | #197 |
 
-### Auto-apply (admins only on production)
+### Auto-apply (beta, every account)
 
-`FEATURE_AUTO_APPLY` is on in production, and the code also requires an admin (`canUseAutoApply` in `src/lib/apply.ts`). So today only Eric uses it. Spec: [auto-apply.md](auto-apply.md).
+`FEATURE_AUTO_APPLY` is on in production, and every signed-in account can use it (`canUseAutoApply` in `src/lib/apply.ts`). Each person turns it on for themselves. Spec: [auto-apply.md](auto-apply.md).
 
 | Feature | What it does for a person | Code | Issues |
 |---|---|---|---|

@@ -6,9 +6,10 @@ import { featureOn } from "@/lib/features";
 import { getAccessConfig } from "@/lib/config";
 import { channelOf } from "@/lib/metrics";
 import { turnstileSiteKey } from "@/lib/turnstile";
+import { BRAND } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Request access · Lookout" };
+export const metadata = { title: `Request access · ${BRAND.name}` };
 
 /** /request-access (#600): the landing page's button lands here. Opens on the request form when sign-up is invite only. ?ref= tags a channel test (#527). */
 export default async function RequestAccessPage({ searchParams }: { searchParams: Promise<{ ref?: string; utm_source?: string }> }) {

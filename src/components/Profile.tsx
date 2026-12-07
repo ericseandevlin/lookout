@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { fillTemplate, parseTemplate, type Chunk } from "@/lib/blanks";
+import { BLANK_MAX, fillTemplate, parseTemplate, type Chunk } from "@/lib/blanks";
 import { BONUS_KEY, kindOf, payProblem, tidyPay } from "@/lib/kinds";
 import { WORK_MODE_LABEL } from "@/lib/onboarding";
 import { searchBlocker } from "@/lib/ready";
@@ -12,6 +12,8 @@ import { CurrentCompField } from "./CurrentComp";
 import { useCounts } from "./Shell";
 import { useStore } from "./store";
 import { color, font } from "@/lib/tokens";
+import { nextStep } from "@/lib/nextStep";
+import { BRAND } from "@/lib/brand";
 
 const inputBase: React.CSSProperties = {
   border: `1.5px solid ${color.border}`, background: "#fff", borderRadius: 10, fontSize: font.base, outline: "none", color: color.ink,
@@ -23,8 +25,8 @@ export function ProfileTabs() {
   const { state } = useStore();
   // With the interview on (#1449): Interview, Materials, What Lookout knows, as in the design.
   const tabs: [string, string][] = state.user.interview
-    ? [["/interview", "Interview"], ["/profile/materials", "Materials"], ["/profile/knows", "What Lookout knows"]]
-    : [["/profile", "Your answers"], ["/profile/materials", "Materials"], ["/profile/sees", "What Lookout sees"]];
+    ? [["/interview", "Interview"], ["/profile/materials", "Materials"], ["/profile/knows", `What ${BRAND.name} knows`]]
+    : [["/profile", "Your answers"], ["/profile/materials", "Materials"], ["/profile/sees", `What ${BRAND.name} sees`]];
   // Auto-apply beta: the answers it reuses on every application form (#108).
   if (state.user.autoApply) tabs.push(["/profile/application", "Application answers"]);
   // Each tab is its own page, so arrows move focus between tabs and Enter opens one (manual activation).
@@ -76,24 +78,14 @@ export function NextStep({ here }: { here: "materials" | "finds" }) {
       setBusy(false);
     }
   };
-  let text = "";
-  let action: { label: string; run: () => Promise<unknown> } | null = null;
-  if (answered < total) {
-    const left = total - answered;
-    text = `Answer ${left === 1 ? "the last question" : `the ${left} questions left`} so Lookout knows what to look for.`;
-    action = { label: "Go to your answers", run: async () => router.push("/profile") };
-  } else if (rs !== "done") {
-    text = rs === "scanning" ? "Reading your resume. This takes about a minute." : rs === "failed" ? "Lookout couldn't read your resume. Try a PDF or Word file." : "Next, add your resume. Lookout reads it to know what you've done.";
-    if (here !== "materials" && rs !== "scanning")
-      action = { label: "Next: add your resume", run: async () => router.push("/profile/materials") };
-  } else if (state.finds.length === 0) {
-    if (state.running) text = "Your first search is running. Finds show up on your board as they come in.";
-    else {
-      text = "You're set. Run your first search now; after that Lookout searches on your schedule.";
-      action = { label: "Run my first search", run: async () => { await searchNow(); if (here !== "finds") router.push("/finds"); } };
-    }
-  }
-  if (!text) return null;
+  const step = nextStep({ answered, total, resume: rs, finds: state.finds.length, running: !!state.running, searched: !!state.lastRunAt, here });
+  if (!step) return null;
+  const { text } = step;
+  const action: { label: string; run: () => Promise<unknown> } | null =
+    step.kind === "answers" ? { label: "Go to your answers", run: async () => router.push("/profile") }
+    : step.kind === "resume" ? { label: "Next: add your resume", run: async () => router.push("/profile/materials") }
+    : step.kind === "search" ? { label: state.lastRunAt ? "Search again" : "Run my first search", run: async () => { await searchNow(); if (here !== "finds") router.push("/finds"); } }
+    : null;
   return (
     <div role="status" style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "14px 16px", borderRadius: 12, background: "#FFF4F1", border: "1.5px solid #F0C9BF" }}>
       <div style={{ flex: "1 1 240px", fontSize: font.base, lineHeight: 1.45, color: "#3B362C" }}>{text}</div>
@@ -159,7 +151,7 @@ function BlankSentence({ chunks, fills, onFill, onDone }: { chunks: Chunk[]; fil
                 inputMode={p.kind === "n" ? "decimal" : undefined}
                 placeholder={p.placeholder}
                 aria-label={`Blank ${p.blank + 1}${ch.optional ? " (optional)" : ""}, for example ${p.placeholder}`}
-                maxLength={p.kind === "t" ? 200 : 60}
+                maxLength={BLANK_MAX[p.kind]}
                 style={{ ...inputBase, width: blankWidth[p.kind], maxWidth: "100%", height: 30, padding: "0 8px", margin: "0 4px" }}
               />
             ) : (
@@ -290,7 +282,7 @@ export function Profile() {
         )}
         <PageHead
           eyebrow="Search profile"
-          title={cfg.id === "rfp" ? "Tell Lookout about your business" : "Five questions from your recruiter"}
+          title={cfg.id === "rfp" ? `Tell ${BRAND.name} about your business` : "Five questions from your recruiter"}
           intro={cfg.id === "rfp"
             ? "These shape every score on your board."
             : "What you want next. These shape every score on your board."}
@@ -373,7 +365,7 @@ export function Profile() {
           <div />
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <label htmlFor={`q-${BONUS_KEY}`} style={{ fontSize: font.lg, fontWeight: 600 }}>Bonus context (optional)</label>
-            <div id={`q-${BONUS_KEY}-help`} style={{ fontSize: font.base, color: color.t2 }}>Anything else Lookout should know.</div>
+            <div id={`q-${BONUS_KEY}-help`} style={{ fontSize: font.base, color: color.t2 }}>Anything else {BRAND.name} should know.</div>
             <textarea id={`q-${BONUS_KEY}`} aria-describedby={`q-${BONUS_KEY}-help`} className="f-brick" value={str(BONUS_KEY)} onChange={set(BONUS_KEY)} rows={3} maxLength={4000} style={{ ...inputBase, resize: "vertical", padding: "11px 13px", lineHeight: 1.5 }} />
           </div>
         </div>

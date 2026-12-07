@@ -5,7 +5,7 @@ vi.mock("@/lib/db", async () => ({ db: {}, schema: await import("@/lib/db/schema
 const completeJSON = vi.fn();
 vi.mock("@/lib/ai/llm", () => ({ completeJSON, emptyUsage: () => ({}) }));
 
-const { scorePages, unscoredCount } = await import("./discover");
+const { profileBlock, scorePages, unscoredCount } = await import("./discover");
 type Ctx = Parameters<typeof scorePages>[0];
 
 const ctx = { brief: "Design leader", searchProfile: null, resume: "", linkedin: "", links: [], rejected: [] } as unknown as Ctx;
@@ -103,5 +103,46 @@ describe("scorePages: pay the model copied per month (#1636)", () => {
     completeJSON.mockResolvedValueOnce({ finds: [{ ...find(0), comp_min: 120000, comp_max: 150000 }] });
     const [out] = await scorePages(ctx, [monthly] as never, {} as never);
     expect([out.comp_min, out.comp_max]).toEqual([120000, 150000]);
+  });
+});
+
+describe("profileBlock (#1531, #2151)", () => {
+  type Pctx = Parameters<typeof profileBlock>[0];
+  const raw = { brief: "Design leader in NYC", searchProfile: null, resume: "Led design at Acme.", linkedin: "LinkedIn text", links: [{ url: "https://sam.design", text: "Portfolio" }], rejected: [] } as unknown as Pctx;
+  const sp = { summary: "You lead design teams.", targetTitles: ["Design Director"], seniority: "Director", industries: [], strengths: ["Systems"], proof: ["Shipped X"], where: "NYC", pay: "$200k", avoid: [], searchTerms: ["design director"], corrections: [] };
+
+  it("sends the raw materials when there is no search profile", () => {
+    const out = profileBlock(raw);
+    expect(out).toContain("<profile>\nDesign leader in NYC\n</profile>");
+    expect(out).toContain("<resume>\nLed design at Acme.\n</resume>");
+    expect(out).toContain("<linkedin_profile>\nLinkedIn text\n</linkedin_profile>");
+    expect(out).toContain("<their_links>\nhttps://sam.design\nPortfolio\n</their_links>");
+    expect(out).not.toContain("<search_profile>");
+  });
+
+  it("says no resume was uploaded, and leaves out empty LinkedIn and links", () => {
+    const out = profileBlock({ ...raw, resume: "", linkedin: "", links: [] });
+    expect(out).toContain("<resume>\n(no resume uploaded)\n</resume>");
+    expect(out).not.toContain("<linkedin_profile>");
+    expect(out).not.toContain("<their_links>");
+  });
+
+  it("sends the search profile and the resume, capped, in place of LinkedIn and links", () => {
+    const out = profileBlock({ ...raw, searchProfile: sp, resume: "r".repeat(7000) } as unknown as Pctx);
+    expect(out).toContain("<search_profile>\nYou lead design teams.");
+    expect(out).toContain(`<resume>\n${"r".repeat(6000)}\n</resume>`);
+    expect(out).not.toContain("r".repeat(6001));
+    expect(out).not.toContain("<linkedin_profile>");
+    expect(out).not.toContain("<their_links>");
+  });
+
+  it("sends no resume block beside a search profile when there is no resume", () => {
+    expect(profileBlock({ ...raw, searchProfile: sp, resume: "" } as unknown as Pctx)).not.toContain("<resume>");
+  });
+
+  it("lists roles marked not a fit", () => {
+    const out = profileBlock({ ...raw, rejected: ["Designer at Foo", "PM at Bar"] });
+    expect(out).toContain("<marked_not_a_fit>\nThey said these roles were not a fit. Avoid similar ones.\nDesigner at Foo\nPM at Bar\n</marked_not_a_fit>");
+    expect(profileBlock(raw)).not.toContain("<marked_not_a_fit>");
   });
 });

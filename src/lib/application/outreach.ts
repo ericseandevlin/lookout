@@ -5,6 +5,7 @@ import { fetchPage, pageToText } from "@/lib/ai/fetchPage";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import type { Drafted, DraftInputs } from "./draft";
 import { humanize } from "./resumeLayout";
+import { BRAND } from "@/lib/brand";
 
 /** One public page or search excerpt a suggested person came from. */
 export type PublicSource = { url: string; title: string; text: string };
@@ -76,7 +77,7 @@ export function finishOutreach(d: z.infer<typeof OutreachDraft>, sources: Public
       prompt: `${name} · ${role}`,
       draft: {
         content: message,
-        note: `- Why this person: ${why}\n- Draft only. Lookout never sends this message.`,
+        note: `- Why this person: ${why}\n- Draft only. ${BRAND.name} never sends this message.`,
         sources: [source.url, "posting", "master resume"],
         question: null,
       },

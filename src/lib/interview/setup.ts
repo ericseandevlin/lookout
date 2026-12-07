@@ -1,5 +1,6 @@
 import type { FactKind, ProfileAnswers } from "@/lib/db/schema";
 import { answeredCount, type KindConfig, type Question } from "@/lib/kinds";
+import { isNothing } from "./rules";
 
 /**
  * The five setup questions (the Questions page) as the interview's first turns (#1449). Typed answers are written
@@ -40,7 +41,7 @@ const MODES: [RegExp, string][] = [
   [/\bremote\b|\bfrom home\b/i, "Remote"],
 ];
 
-export type SetupResult = { answers: ProfileAnswers; fact: { text: string; kind: FactKind } };
+export type SetupResult = { answers: ProfileAnswers; fact: { text: string; kind: FactKind } | null };
 
 /** A typed answer to one setup question: what goes onto the search's answers, and the fact it saves. */
 export function readSetupAnswer(q: Question, text: string): SetupResult {
@@ -57,11 +58,12 @@ export function readSetupAnswer(q: Question, text: string): SetupResult {
     const modes = MODES.filter(([re]) => re.test(t)).map(([, m]) => m).filter((m) => q.options.includes(m));
     const area = MODES.reduce((s, [re]) => s.replace(new RegExp(re.source, "gi"), ""), t)
       .replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, "")
-      .replace(/^(or|and|in|around)\s+/i, "")
+      .replace(/^((or|and|in|around)\s+)+/i, "")
       .trim();
     return { answers: { [q.modesKey]: modes, [q.areaKey]: area }, fact: { text: t, kind: "next_role" } };
   }
-  return { answers: { [q.key]: t }, fact: { text: t, kind: factKind(q) } };
+  // "Nothing for now" is still saved as the answer, so the question isn't asked again, but it is not a fact.
+  return { answers: { [q.key]: t }, fact: isNothing(t) ? null : { text: t, kind: factKind(q) } };
 }
 
 /** What a setup answer is: the lead win is a result, what's off the table a dealbreaker (#1531), the rest the next role. */
@@ -82,6 +84,6 @@ export function setupFact(q: Question, a: ProfileAnswers): { text: string; kind:
     return { text: [modes.length && `Works ${modes.join(" or ").toLowerCase()}`, area && `in ${area}`].filter(Boolean).join(" "), kind: "next_role" };
   }
   const v = str(a[q.key]);
-  if (!v) return null;
+  if (!v || isNothing(v)) return null;
   return { text: v, kind: factKind(q) };
 }

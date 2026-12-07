@@ -34,10 +34,14 @@ function annual(min: number, max: number, unit: string, currency: string, source
 /**
  * A structured-data currency as a 3-letter code (#1130). Pages write "usd", "US$" or "$"; a lowercase "usd" read as a
  * foreign currency skipped the pay floor. Anything that isn't a code reads as USD, so page text never reaches the find.
+ * The country-prefixed dollars the text reader knows, "CA$", "C$", "A$", "NZ$", are their own currency (#2046).
  */
 export function currencyCode(x: unknown): string {
   const s = typeof x === "string" ? x.trim().toUpperCase() : "";
-  const sym: Record<string, string> = { $: "USD", US$: "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", R$: "BRL" };
+  const sym: Record<string, string> = {
+    $: "USD", US$: "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", R$: "BRL",
+    CA$: "CAD", C$: "CAD", A$: "AUD", AU$: "AUD", NZ$: "NZD", S$: "SGD", SG$: "SGD", HK$: "HKD", MX$: "MXN", NT$: "TWD",
+  };
   return sym[s] ?? (/^[A-Z]{3}$/.test(s) ? s : "USD");
 }
 
@@ -215,6 +219,11 @@ function label(text: string, at: number) {
   return (own.trim() ? own : (lines.pop() ?? "")).slice(-60);
 }
 
+// Equity as fairness, not stock: "We are committed to pay equity: the range for this role is $150,000 - $180,000" is the
+// salary (#2054). "Diversity, equity and inclusion" too. Stock equity ("plus equity", "equity of") still names an extra.
+const FAIRNESS = /\b(?:pay|salary|wage|compensation|gender|racial|internal|diversity,?)\s+equity\b|\bequity,?\s+(?:and\s+)?(?:inclusion|transparency|fairness|belonging)\b|\bequitable\b/gi;
+const fair = (words: string) => words.replace(FAIRNESS, " ");
+
 // A range named as something other than base pay: "Annual bonus target $30,000 - $45,000", "Relocation of $20,000 -
 // $30,000", or "$25,000 - $50,000 signing bonus". Above $20k these pass as a year's pay and came first on the page (#1238).
 const EXTRA = /\b(?:bonus(?:es)?|sign(?:ing|-on)|relocation|equity|stock|rsus?|stipends?|allowances?)\b/i;
@@ -227,9 +236,19 @@ const EXTRA_AFTER = /^\s*(?:(?:usd|eur|gbp|cad)\b\s*)?(?:(?:annual|yearly|target
  * Salary " names the salary, and "In addition to equity, the annual range is " names the range, not the equity (#1247).
  */
 const namesExtra = (before: string, tail: string) => {
-  const words = before.split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "";
+  const words = fair(before.split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "");
   if (BASE.test(words)) return false;
   return EXTRA.test(words) || EXTRA_AFTER.test(tail);
+};
+
+// A range named as total pay: "Total compensation $300k-$400k (base $200k-$250k)", "Total rewards: ...", "OTE: ...", or
+// "$300k - $400k total compensation". It gives way to a base range on the same page; with none, it still counts (#2030).
+const TOTAL = /\b(?:total\s+(?:annual\s+|target\s+|cash\s+)?(?:compensation|comp|rewards?|cash|pay|package|earnings|remuneration)|on[- ]target\s+earnings|OTE)\b/i;
+const TOTAL_AFTER = /^\s*(?:(?:usd|eur|gbp|cad)\b\s*)?(?:in\s+)?(?:total\s+(?:annual\s+|target\s+|cash\s+)?(?:compensation|comp|rewards?|cash|pay|package|earnings|remuneration)|on[- ]target\s+earnings|OTE)\b/i;
+const namesTotal = (before: string, tail: string) => {
+  const words = before.split(/\d|[.!?;](?:\s|$)|,\s/).pop() ?? "";
+  if (BASE.test(words)) return false;
+  return TOTAL.test(words) || TOTAL_AFTER.test(tail);
 };
 
 // A job site's own guess is not the employer's pay: "Estimated salary: $95k - $140k", or "$95k - $140k" with
@@ -239,7 +258,9 @@ const ESTIMATE_NOTE = /\bnot\s+(?:employer|company)[- ]provided\b|\bestimate\b[^
 const estimated = (text: string, at: number, end: number) =>
   ESTIMATE_LABEL.test(label(text, at)) || ESTIMATE_NOTE.test(text.slice(end, end + 160).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 1).join(" "));
 
-function fromText(text: string): Pay | null {
+function fromText(text: string): { pay: Pay; total: boolean } | null {
+  // Total pay gives way to a base range later on the page (#2030).
+  let total: Pay | null = null;
   // In page order, so the first range on the page still wins.
   for (const m of [...RANGES, ...EU_RANGES, ...FOREIGN_RANGES, ...DOLLAR_GROUPED_RANGES].flatMap((re) => [...text.matchAll(re)]).sort((x, y) => x.index - y.index)) {
     const [, pre1, first, firstUnit, code, pre2, second, rest = ""] = m;
@@ -269,9 +290,11 @@ function fromText(text: string): Pay | null {
       annual(a, b, payUnit(said.replace(SCHEDULE, " "), yearly), currency, "text") ??
       annual(a, b, payUnit(said, yearly), currency, "text") ??
       (yearly ? null : annual(a, b, payUnit(label(text, m.index).replace(SCHEDULE, " ")), currency, "text"));
-    if (p) return p;
+    if (!p) continue;
+    if (!namesTotal(label(text, m.index), rest)) return { pay: p, total: false };
+    total ??= p;
   }
-  return null;
+  return total && { pay: total, total: true };
 }
 
 // One amount, for a page that gives no range: "Salary: $150,000", "Base pay up to $180,000", "$45/hour" (#1725). A "$" or
@@ -300,7 +323,7 @@ function single(text: string): Pay | null {
     // What the amount is for, right after it, before any extras added on: "$10,000 signing bonus", "$5,000 of tuition".
     const own = tail.split(ADD_ON)[0];
     // Pay may be named before the amount or right after it: "Starting at $130,000 per year (base salary)".
-    if (!(PAY_NAME.test(words) || PAY_NAME.test(tail)) || NOT_SALARY.test(words) || NOT_SALARY.test(own)) continue;
+    if (!(PAY_NAME.test(words) || PAY_NAME.test(tail)) || NOT_SALARY.test(fair(words)) || NOT_SALARY.test(own)) continue;
     const n = amountOf(first);
     if (!n) continue;
     const named = PREFIX[(pre ?? sign ?? "").trim().toLowerCase()];
@@ -324,7 +347,9 @@ const htmlText = (html: string) =>
 /** Pay from a fetched page's HTML; `text` is the page's readable text if you already have it. */
 export function findPay(html: string, text?: string): Pay | null {
   const t = text ?? htmlText(html);
-  return fromJsonLd(html) ?? fromGreenhouse(html) ?? fromText(t) ?? single(t);
+  const ranged = fromText(t);
+  // A range of total pay only: one base amount ("Base salary: $200,000") is still the better read (#2030).
+  return fromJsonLd(html) ?? fromGreenhouse(html) ?? (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null));
 }
 
 // Pay written in a currency the reader above doesn't parse: "70-90k € brutto", "¥8,000,000", "₹25,00,000", "SEK 50 000"

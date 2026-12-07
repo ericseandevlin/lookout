@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobKey, sameJob } from "./match";
+import { hashRoute, jobKey, sameJob } from "./match";
 import { normUrl } from "@/lib/agent/rules";
 
 describe("jobKey (#169)", () => {
@@ -391,5 +391,24 @@ describe("a query inside a hash route (#1375)", () => {
 
   it("still drops the apply step before the query", () => {
     expect(jobKey("https://acme.com/#/jobs/101/apply?utm_source=x")).toBe(jobKey("https://acme.com/#/jobs/101"));
+  });
+});
+
+describe("hashRoute (#2136)", () => {
+  const h = (u: string) => hashRoute(new URL(u));
+  it("keeps a hash route, lowercased, without the apply step or a trailing slash", () => {
+    expect(h("https://x.com/careers#/Jobs/101/apply")).toBe("#/jobs/101");
+    expect(h("https://x.com/careers#!/jobs/101/application/")).toBe("#!/jobs/101");
+    expect(h("https://x.com/careers#/jobs/101/")).toBe("#/jobs/101");
+  });
+  it("keeps only job ID params from a query inside the hash", () => {
+    expect(h("https://x.com/careers#/jobs/101?utm_source=linkedin")).toBe("#/jobs/101");
+    expect(h("https://x.com/careers#/search?jobId=55&utm_source=li")).toBe("#/search?jobid=55");
+    expect(h("https://x.com/careers#/search?company=Acme&req=7")).toBe("#/search?company=acme&req=7");
+    expect(h("https://x.com/careers#/search?company=Acme")).toBe("#/search");
+  });
+  it("names no job for a plain anchor or no hash", () => {
+    expect(h("https://x.com/careers#apply")).toBe("");
+    expect(h("https://x.com/careers")).toBe("");
   });
 });

@@ -45,13 +45,22 @@ const REFERRAL = /\breferr|\bemployee\b|\bfriend|\bcolleague|\bco-?worker|\brecr
 export const onlyThisOne = (question: string, answer: string) =>
   (ONE_EMPLOYER.test(question) && !/^no\b/i.test(answer.trim())) || ((START.test(question) || NOTICE.test(question)) && DATE.test(answer)) || (HEARD.test(question) && REFERRAL.test(answer));
 
-export const answerKey = (q: string) =>
+// "How did you hear about us? Select all that apply." is the bare question with a hint after it (#2085). Only after a
+// sentence ends, so a question that is nothing but "Select all that apply" keeps its words.
+const PICK_TAIL = /(?<=[.?!:])\s*(?:please\s+)?(?:select|check|choose|pick|mark|tick)\s+(?:all|any|one or more|as many as)(?:\s+(?:that|which)\s+(?:apply|applies))?\s*[.!]?\s*$/i;
+
+const keyOf = (q: string) =>
   q
     .toLowerCase()
     .replace(/\(.*?\)/g, " ")
     .replace(/[^a-z0-9 ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+export const answerKey = (q: string) => keyOf(q.replace(PICK_TAIL, " "));
+
+/** This question's key, then the key it was saved under before #2085 when that differs. */
+export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q)])];
 
 /**
  * What the parentheses add to a question: "(United States)" or "(US roles)", but not a field marker like "(required)".
@@ -60,8 +69,31 @@ export const answerKey = (q: string) =>
 const qualifier = (q: string) =>
   [...q.toLowerCase().matchAll(/\((.*?)\)/g)]
     .map((m) => m[1].replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())
-    .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t))
+    .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t) && !HINT.test(t) && !PICK_HINT.test(t))
     .join("|");
+
+// How to type the answer, not a different question: "(include country code)", "(e.g. 555-555-5555)", "(with area code)",
+// "(digits only)", "(MM/DD/YYYY)", "(approximate)", "(mobile preferred)" (#2036). Matched on the cleaned text, so
+// "MM/DD/YYYY" is "mm dd yyyy". A place, "(United States)" or "(US roles)", is none of these and stays a qualifier.
+const DATE_PART = "(?:mm|dd|yy|yyyy|month|day|year)";
+const CODE = "(?:country|area|dialing|dial|city|region|zip|postal)";
+const FORMAT = String.raw`(?:(?:${CODE}(?: (?:and|or) ${CODE})? )?codes?|dash(?:es)?|hyphens?|spaces?|ext|extensions?|prefix|plus(?: sign)?|leading zeros?|punctuation|symbols?|special characters?|commas?|decimals?|cents|dollar signs?|currency(?: symbols?)?|parenthes[ie]s|dots?|periods?|slashes?|units?)`;
+const HINT = new RegExp(
+  [
+    String.raw`^(?:e g|eg|i e|ex|example|examples|for example|such as)\b`,
+    // Only typing words after include/with/without/no: "(without sponsorship)" or "(with a visa)" is a different
+    // question, and "(with React)" a different skill (#2042).
+    String.raw`^(?:include|includes|including|with|without|no)(?: (?:the|a|an|any|your))? ${FORMAT}(?: (?:and|or) ${FORMAT})*$`,
+    String.raw`^(?:\d+ )?(?:digits?|numbers?|numerals?|characters?|letters?)(?: only)?$`,
+    String.raw`\b(?:digits?|numbers?|numerals?|characters?|letters?) only$`,
+    `^${DATE_PART}(?: ${DATE_PART})+$`,
+    String.raw`^(?:approx|approximate|approximately|estimate|estimated|if any|if known|if so|if yes|please specify|specify|format)$`,
+    String.raw`\bpreferred$`,
+  ].join("|"),
+);
+
+// "(select all that apply)", "(check all that apply)", "(select any)", "(choose one or more)" ask the same question (#2085).
+const PICK_HINT = /^(?:please )?(?:select|check|choose|pick|mark|tick) (?:all|any|one or more|as many as)(?: (?:that|which) (?:apply|applies))?$/;
 
 /** Is this question one we should remember the answer to? */
 // Work authorization and sponsorship don't change with the role: "authorized to work in the United States for this
@@ -111,25 +143,36 @@ export function isCommon(question: string, answer: string) {
 
 export function upsert(list: SavedAnswer[], question: string, answer: string): SavedAnswer[] {
   const key = answerKey(question);
-  // Two places in parentheses are two questions, as `match` reads them: "(Canada)" never replaces "(United States)" (#1941).
-  // Without one on either side it is the same question reworded: "Phone (mobile)" fixes "Phone" (#575).
+  // Replace only the entry `match` would hand back for this question: same key and same qualifier. "(Canada)" never
+  // replaces "(United States)" (#1941), and "Phone (mobile)" never replaces plain "Phone", or the next plain "Phone"
+  // question gets nothing (#2167). A hint or "(Required)" is no qualifier, so "Phone (Required)" still fixes "Phone" (#575).
   const q = qualifier(question);
-  const rest = list.filter((s) => {
-    if (s.key !== key) return true;
-    const sq = qualifier(s.question);
-    return !!q && !!sq && sq !== q;
-  });
+  const rest = list.filter((s) => (s.key !== key && answerKey(s.question) !== key) || qualifier(s.question) !== q);
   return [...rest, { key, question: question.trim(), answer: answer.trim(), updatedAt: new Date().toISOString() }].sort((a, b) => a.question.localeCompare(b.question));
 }
 
 /** A saved answer for the same question, if it fits the form's choices. */
-export function match(list: SavedAnswer[], question: string, options?: string[] | null): string | null {
+export function match(list: SavedAnswer[], question: string, options?: string[] | null, multi = false): string | null {
   // Answers saved before #1032 may still hold one employer's Yes, and before #1227 one job's country: never reuse those.
-  const hit = list.find((s) => s.key === answerKey(question) && qualifier(s.question) === qualifier(question) && !onlyThisOne(s.question, s.answer) && !EEO.test(s.question) && !JOB_PLACE.test(s.question));
+  // Keyed by today's reading of the saved wording, so one saved with "Select all that apply." before #2085 matches too.
+  const key = answerKey(question);
+  const hit = list.find((s) => (s.key === key || answerKey(s.question) === key) && qualifier(s.question) === qualifier(question) && !onlyThisOne(s.question, s.answer) && !EEO.test(s.question) && !JOB_PLACE.test(s.question));
   if (!hit) return null;
   if (!options?.length) return hit.answer;
   // The form's own spelling of the saved answer: "Full time" lands on "Full-time" (#1524).
-  return sameOption(hit.answer, options) ?? null;
+  const one = sameOption(hit.answer, options);
+  if (one || !multi) return one ?? null;
+  // A select-any answer is one option per line, and each line has to be on this form's list (#2076).
+  return sameOptions(hit.answer, options);
+}
+
+/** Each line of a select-any answer in the form's own spelling and order, or null when a line has no option. */
+export function sameOptions(answer: string, options: string[]): string | null {
+  const lines = answer.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+  const picked = lines.map((l) => sameOption(l, options));
+  if (picked.some((o) => !o)) return null;
+  return options.filter((o) => picked.includes(o)).join("\n");
 }
 
 /** For the drafting prompt: the model may reuse these when a question means the same thing. */

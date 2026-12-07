@@ -50,7 +50,7 @@ const { emptyUsage } = await import("@/lib/ai/llm");
 const { lettersWritten, fillLetters } = await import("./run");
 
 const GH_URL = "https://job-boards.greenhouse.io/engines/jobs/123";
-const GH_API = "https://boards-api.greenhouse.io/v1/boards/engines/jobs/123?questions=true";
+const GH_API = "https://boards-api.greenhouse.io/v1/boards/engines/jobs/123?questions=true&pay_transparency=true";
 const ghJob = (questions: { label: string; required?: boolean; type: string }[]) =>
   JSON.stringify({
     title: "Design Systems Lead",
@@ -125,6 +125,14 @@ describe("scanPosting (#378)", () => {
     expect(scan.items.map((i) => i.prompt)).toContain("Why do you want to work here?");
     expect(scan.postingHtml).toContain("<p>Lead our design system.</p>");
     expect(completeJSON).not.toHaveBeenCalled();
+  });
+
+  it("asks the board API for pay, so the pay range reaches the posting text (#2014)", async () => {
+    const pay = [{ min_cents: 11520000, max_cents: 16200000, currency_type: "USD", title: "United States Salary Range" }];
+    pages.set(GH_API, JSON.stringify({ ...JSON.parse(ghJob(FORM)), pay_input_ranges: pay }));
+    const scan = await scanPosting(GH_URL, emptyUsage());
+    expect(new URL(fetchPage.mock.calls[0][0] as string).searchParams.get("pay_transparency")).toBe("true");
+    expect(scan.postingHtml).toContain("<p>United States Salary Range: $115,200 – $162,000 USD</p>");
   });
 
   it("calls a posting closed when the board API answers 404", async () => {
@@ -337,6 +345,42 @@ describe("processApplication (#378)", () => {
     expect(failed.report.usd).toBeCloseTo(0.04);
   });
 
+  it("stops paying for drafts once the person cancels during the keyword call (#2106)", async () => {
+    const { app } = await seedApp();
+    const keywords = replies["apply-keywords"];
+    replies["apply-keywords"] = async (c) => {
+      await db.delete(schema.applications).where(eq(schema.applications.id, app.id));
+      return keywords(c);
+    };
+    await processApplication(app.id);
+    expect(await getApp(app.id)).toBeUndefined();
+    expect(completeJSON.mock.calls.map((c) => c[0].name)).toEqual(["apply-keywords"]);
+    expect(findOutreach).not.toHaveBeenCalled();
+  });
+
+  it("skips people research once the person cancels during the answers (#2106)", async () => {
+    const { app } = await seedApp();
+    const answers = replies["apply-answers"];
+    replies["apply-answers"] = async (c) => {
+      await db.delete(schema.applications).where(eq(schema.applications.id, app.id));
+      return answers(c);
+    };
+    await processApplication(app.id);
+    expect(await getApp(app.id)).toBeUndefined();
+    expect(findOutreach).not.toHaveBeenCalled();
+  });
+
+  it("does not draft at all once the person cancels during the scan (#2106)", async () => {
+    const { app } = await seedApp();
+    fetchPage.mockImplementationOnce(async (url: string) => {
+      await db.delete(schema.applications).where(eq(schema.applications.id, app.id));
+      return servePage(url);
+    });
+    await processApplication(app.id);
+    expect(await getApp(app.id)).toBeUndefined();
+    expect(completeJSON).not.toHaveBeenCalled();
+  });
+
   it("still drafts when people research is down", async () => {
     const { app } = await seedApp();
     findOutreach.mockRejectedValue(new Error("Search is down"));
@@ -383,6 +427,22 @@ describe("sweepApplications (#378)", () => {
 });
 
 describe("redrafts (#378)", () => {
+  it("a redraft off Greenhouse pays for no form scan it would throw away (#2067)", async () => {
+    const LEVER = "https://jobs.lever.co/engines/abc-123";
+    pages.set(LEVER, "<h1>Design Systems Lead</h1><p>Lead our design system.</p>");
+    pages.set(`${LEVER}/apply`, "<label>Full name</label><label>Resume/CV</label><label>Why us?</label>");
+    replies["apply-scan"] = () => ({ hasForm: true, hasEeo: false, howToApply: "", items: [{ prompt: "Full name", required: true, fieldType: "text", options: [] }, { prompt: "Resume/CV", required: true, fieldType: "file", options: [] }, { prompt: "Why us?", required: false, fieldType: "textarea", options: [] }] });
+    const { user, app } = await seedApp({ sourceUrl: LEVER });
+    await db.insert(schema.materials).values({ userId: user.id, kind: "resume", extracted: { text: RESUME } });
+    await processApplication(app.id);
+    replies["apply-letter"] = () => ({ items: [{ index: 0, content: "Dear team, I build design systems.", sources: ["resume"], question: "", note: "Short." }] });
+    completeJSON.mockClear();
+    await redraftLetter(app.id);
+    const names = completeJSON.mock.calls.map((c) => c[0].name);
+    expect(names).toContain("apply-letter");
+    expect(names).not.toContain("apply-scan");
+  });
+
   it("writes a new cover letter version, clears its approval and sends an approved application back to review", async () => {
     const { app } = await seedApp();
     await processApplication(app.id);
@@ -497,6 +557,34 @@ describe("cover letter strategies written once (#1484)", () => {
     expect(letterCalls()).toBe(2);
   });
 
+  it("keeps the other strategies and counts their spend when the first letter comes back empty (#2024)", async () => {
+    replies["apply-letter"] = byStrategy;
+    // The answers call fills the "Why" question but sends no entry for the cover letter.
+    replies["apply-answers"] = (c) => {
+      const lines = [...c.user.matchAll(/^(\d+)\. \[([a-z_]+)\]/gm)];
+      return { items: lines.filter((m) => m[2] !== "cover_letter").map((m) => ({ index: Number(m[1]), content: "I have built design systems for 40 teams.", sources: ["resume"], question: "", note: "" })) };
+    };
+    const { app } = await seedApp();
+    await processApplication(app.id);
+    const drafted = await getApp(app.id);
+    expect(drafted.status).toBe("needs_review");
+    const letter = await letterOf(app.id);
+    expect(letter.versions[0].content).toBe("");
+    const set = drafted.report.letters![letter.id];
+    expect(set.current).toBe("proof");
+    expect(set.drafts.proof).toBeUndefined();
+    expect(set.drafts.match?.content).toBe("Dear team, match the asks.");
+    expect(set.drafts.why?.content).toBe("Dear team, why this team.");
+    // Every call is paid for in the report: the two letters are not lost after it is written.
+    expect(drafted.report.usd).toBeCloseTo(0.01 * completeJSON.mock.calls.length);
+
+    // A pick shows a stored letter, with no model call.
+    completeJSON.mockClear();
+    await redraftLetter(app.id, "match", letter.id);
+    expect(completeJSON).not.toHaveBeenCalled();
+    expect((await letterOf(app.id)).versions.map((v) => v.content)).toEqual(["", "Dear team, match the asks."]);
+  });
+
   it("switches to a stored strategy with no model call and clears the approval", async () => {
     replies["apply-letter"] = byStrategy;
     const { app } = await seedApp();
@@ -590,6 +678,35 @@ describe("cover letter strategies written once (#1484)", () => {
     expect((await getApp(app.id)).report.letters![letter.id].drafts.why?.content).toBe("Dear team, why this team.");
   });
 
+  it("keeps the two new letters when the one on screen fails to redraft (#2028)", async () => {
+    replies["apply-letter"] = byStrategy;
+    const { app } = await seedApp();
+    await processApplication(app.id);
+    const letter = await letterOf(app.id);
+    const before = await getApp(app.id);
+    expect(before.report.letters![letter.id].current).toBe("proof");
+    replies["apply-letter"] = (c) => {
+      if (/Cover letter strategy: lead with proof/.test(c.user)) throw new Error("model timed out");
+      const d = byStrategy(c);
+      d.items[0].content += " (new)";
+      return d;
+    };
+    completeJSON.mockClear();
+
+    await expect(redraftLetter(app.id, undefined, letter.id)).rejects.toThrow("model timed out");
+
+    const a = await getApp(app.id);
+    const set = a.report.letters![letter.id];
+    expect(set.current).toBe("proof");
+    expect(set.drafts.proof?.content).toBe("I have built design systems for 40 teams.");
+    expect(set.drafts.match?.content).toBe("Dear team, match the asks. (new)");
+    expect(set.drafts.why?.content).toBe("Dear team, why this team. (new)");
+    // The letter on screen and its status stay as they were; the three calls are paid for.
+    expect((await letterOf(app.id)).versions).toHaveLength(1);
+    expect(a.status).toBe(before.status);
+    expect(a.report.usd).toBeCloseTo((before.report.usd ?? 0) + 0.01 * completeJSON.mock.calls.length);
+  });
+
   it("refreshes all three on a plain redraft, and an older round never writes over it", async () => {
     const { app, letter } = await oldDraft();
     let round = "first";
@@ -623,7 +740,7 @@ describe("cover letter strategies written once (#1484)", () => {
 
 describe("embedded Greenhouse boards and Ashby outages (#438)", () => {
   const PAGE = "https://careers.analytical-engines.com/jobs?gh_jid=123";
-  const api = (board: string) => `https://boards-api.greenhouse.io/v1/boards/${board}/jobs/123?questions=true`;
+  const api = (board: string) => `https://boards-api.greenhouse.io/v1/boards/${board}/jobs/123?questions=true&pay_transparency=true`;
 
   it("uses the board the company page embeds, and the Greenhouse embed form", async () => {
     pages.set(PAGE, `<script src="https://boards.greenhouse.io/embed/job_board/js?for=engines"></script>`);
@@ -741,8 +858,11 @@ describe("resume redraft with approved keywords (#438)", () => {
       pages.set(GH_API, JSON.stringify({ ...JSON.parse(ghJob(FORM)), content: "&lt;p&gt;Sign in to see this job.&lt;/p&gt;" }));
       replies["apply-resume"] = () => ({ keywords: ["design system"], resume: RESUME, changes: [], notes: [] });
       await expect(redraftResume(app.id)).resolves.toBeUndefined();
+      // A second redraft with no keyword change keeps the go too (#2066).
+      expect((await getApp(app.id)).report.postingText).toBe(drafted.report.postingText);
+      await expect(redraftResume(app.id)).resolves.toBeUndefined();
       const resume = (await itemsOf(app.id)).find((i) => i.kind === "resume")!;
-      expect(resume.versions.map((v) => v.version)).toEqual([1, 2]);
+      expect(resume.versions.map((v) => v.version)).toEqual([1, 2, 3]);
     } finally {
       delete process.env.FEATURE_INTERVIEW;
     }
@@ -900,6 +1020,23 @@ describe("planted words, salary asks and saved answers in drafts (#569)", () => 
     expect(item.versions[0].content).toBe("");
     expect(item.question).toContain("This role may not meet your minimum.");
     expect(item.approvedVersionId).toBeNull();
+  });
+
+  it("keeps the drafted essay or letter when the question also asks for pay, with the ask in the note (#2112)", async () => {
+    const essay = "Why do you want to work here, and what are your salary expectations?";
+    const letter = "Cover Letter (please include your salary expectations)";
+    pages.set(GH_API, ghJob([...FORM.slice(0, 3), { label: essay, type: "textarea" }, { label: letter, type: "input_file" }]));
+    const s = await seedApp();
+    await db.update(schema.opportunities).set({ compMin: 180000, compMax: 220000 }).where(eq(schema.opportunities.id, s.opp.id));
+    await db.insert(schema.searches).values({ userId: s.user.id, name: "Job search", answers: { floor: "170000", target: "200000" } });
+    await processApplication(s.app.id);
+    const items = await itemsOf(s.app.id);
+    const e = items.find((i) => i.prompt === essay)!;
+    expect(e.versions[0].content).toContain("design systems");
+    expect(e.versions[0].note).toContain("For the pay part: $200,000.");
+    const l = items.find((i) => i.prompt === letter)!;
+    expect(l.kind).toBe("cover_letter");
+    expect(l.versions[0].content).not.toMatch(/^\$[\d,]+$/);
   });
 
   it("fills a saved preferred name, not the account first name (#1048)", async () => {

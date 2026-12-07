@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { color, font } from "@/lib/tokens";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Chat pieces shared by the interview page and the keyword interview on the review page (#1449, #1485): bubbles,
@@ -15,12 +16,12 @@ export const bubble = (you: boolean): React.CSSProperties => ({
   ...(you ? { padding: "11px 15px", borderRadius: 14, background: color.surface } : { padding: "2px 0" }),
 });
 
-export function Said({ who, children, id, rise }: { who: "Lookout" | "You"; children: React.ReactNode; id?: string; rise?: boolean }) {
+export function Said({ who, children, id, rise }: { who: typeof BRAND.name | "You"; children: React.ReactNode; id?: string; rise?: boolean }) {
   const you = who === "You";
   return (
     <div id={id} className={rise ? "lk-rise" : undefined} style={{ display: "flex", flexDirection: "column", alignItems: you ? "flex-end" : "flex-start", scrollMarginTop: 80 }}>
       <div style={bubble(you)}>
-        <span className="sr-only">{you ? "You said: " : "Lookout: "}</span>
+        <span className="sr-only">{you ? "You said: " : `${BRAND.name}: `}</span>
         {children}
       </div>
     </div>
@@ -31,7 +32,7 @@ export function Said({ who, children, id, rise }: { who: "Lookout" | "You"; chil
 export function Thinking() {
   return (
     <div role="status" style={{ display: "flex", alignItems: "flex-start" }}>
-      <span className="sr-only">Lookout is thinking</span>
+      <span className="sr-only">{BRAND.name} is thinking</span>
       <span className="lk-dots" aria-hidden="true">
         <span />
         <span />
@@ -151,7 +152,7 @@ export function QuestionBubble({ question, why }: { question: string; why: strin
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
       <div style={bubble(false)}>
-        <span className="sr-only">Lookout: </span>
+        <span className="sr-only">{BRAND.name}: </span>
         {question}
         {why && (
           <>

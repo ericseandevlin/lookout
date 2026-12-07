@@ -206,7 +206,11 @@ export function parseGreenhouse(json: unknown): Omit<ScanResult, "ats" | "route"
     .filter((r) => r.min_cents || r.max_cents)
     .map((r) => {
       const sign = !r.currency_type || /^usd$/i.test(r.currency_type) ? "$" : "";
-      return `${r.title ?? "Pay"}: ${[r.min_cents, r.max_cents].filter(Boolean).map((c) => `${sign}${Math.round(c! / 100).toLocaleString("en-US")}`).join(" – ")} ${r.currency_type ?? ""}`.trim();
+      const n = (c: number) => `${sign}${Math.round(c / 100).toLocaleString("en-US")}`;
+      // One end is not the exact pay: a top alone is "Up to", a bottom alone has "+", as in the finds email (#2005).
+      const [lo, hi] = [r.min_cents, r.max_cents];
+      const range = lo && hi ? (lo === hi ? n(lo) : `${n(lo)} – ${n(hi)}`) : lo ? `${n(lo)}+` : `Up to ${n(hi!)}`;
+      return `${r.title ?? "Pay"}: ${range} ${r.currency_type ?? ""}`.trim();
     });
   const facts = [job.title && `<p>Title: ${job.title}</p>`, job.location?.name && `<p>Location: ${job.location.name}</p>`, ...pay.map((p) => `<p>${p}</p>`)].filter(Boolean).join("");
   const body = job.content?.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
@@ -329,13 +333,46 @@ export function withBasics(items: ScannedItem[]): ScannedItem[] {
   if (!out.some((i) => i.kind === "resume")) out.unshift({ kind: "resume", prompt: "Resume", required: true, fieldType: "file" });
   // Right after the resume, so a resume asked for late in the form still fills before the letter that could share its upload (#1633).
   if (!out.some((i) => i.kind === "cover_letter")) out.splice(out.findIndex((i) => i.kind === "resume") + 1, 0, { kind: "cover_letter", prompt: "Cover letter", required: false, fieldType: "file" });
-  // Duplicate labels happen on long forms (repeated "Website" fields); keep the first.
+  // Duplicate labels happen on long forms (repeated "Website" fields); keep the first. A follow-up ("If yes, please
+  // explain") is its own box each time it follows another question, so every copy stays (#2084).
   const seen = new Set<string>();
   return out.filter((i) => {
     const k = `${i.kind}:${i.prompt.toLowerCase()}`;
-    if (seen.has(k)) return false;
+    if (seen.has(k) && !(i.kind === "answer" && isFollowUp(i.prompt))) return false;
     seen.add(k);
     return true;
+  });
+}
+
+// A question that only makes sense after the one before it: "If yes, please explain", "If other, please specify" (#2084).
+const IF_ANSWER = /^if\s+(?:yes|no|so|other|applicable|not|you\s+(?:answered|selected|checked))\b/i;
+// A short ask with no subject of its own: "Please explain", "Please provide details", "Explanation". "Describe a project
+// you are proud of" names its subject, so it is a question.
+const BARE_ASK = /^(?:please\s+)?(?:explain|specify|elaborate|provide\s+(?:more\s+)?details?|give\s+details?|(?:more\s+|additional\s+)?details?|explanation)\b[\s\p{P}]*(?:(?:here|below|briefly|further)[\s\p{P}]*)?$/iu;
+
+export const isFollowUp = (prompt: string) => IF_ANSWER.test(prompt.trim()) || BARE_ASK.test(prompt.trim());
+
+/**
+ * For each item, the prompt of the question a repeated follow-up belongs to: the item just before it. Null for anything
+ * else, and for a follow-up that appears once, whose label already says enough. Items are in form order (#2084).
+ */
+export function followsOf(items: { kind: string; prompt: string }[]): (string | null)[] {
+  const count = new Map<string, number>();
+  for (const i of items) count.set(i.prompt.trim().toLowerCase(), (count.get(i.prompt.trim().toLowerCase()) ?? 0) + 1);
+  return items.map((i, n) => (n > 0 && i.kind === "answer" && isFollowUp(i.prompt) && (count.get(i.prompt.trim().toLowerCase()) ?? 0) > 1 ? items[n - 1].prompt : null));
+}
+
+/**
+ * Which copy of its label each item is, counting from 0 in form order, so a filler puts a repeat into its own box (#2084).
+ * Same kind and label only, as withBasics dedupes: a "Location" field and a "Location" answer are not copies.
+ */
+export function copyIndex(items: { kind: string; prompt: string }[]): number[] {
+  const seen = new Map<string, number>();
+  return items.map((i) => {
+    const k = `${i.kind}:${i.prompt.trim().toLowerCase()}`;
+    const n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    return n;
   });
 }
 

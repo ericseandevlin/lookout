@@ -9,6 +9,7 @@ import { usd, when, day, input, card, th, td, Tabs, Msg, TableBox } from "./shar
 import type { Overview, Config } from "./shared";
 import { color, font } from "@/lib/tokens";
 import { MAX_BULK, parseEmails } from "@/lib/emailList";
+import { BRAND } from "@/lib/brand";
 
 // --- People ---------------------------------------------------------------------
 
@@ -68,7 +69,7 @@ export function AdminPeople() {
 
   return (
     <div className="page-pad settings lk-page" style={{ display: "flex", flexDirection: "column", maxWidth: 1100, gap: 4 }}>
-      <PageHead eyebrow="Admin" title="People and activity" intro="Who's using Lookout, what it costs, and who gets in.">
+      <PageHead eyebrow="Admin" title="People and activity" intro={`Who's using ${BRAND.name}, what it costs, and who gets in.`}>
         <Tabs />
       </PageHead>
       <Msg text={err} />

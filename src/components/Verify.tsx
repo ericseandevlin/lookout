@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ConsentCheck } from "./ConsentCheck";
 import { AuthCard, Eyebrow, h1, p, primary } from "./Login";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Sign-in happens on a click, not on page load, so mail scanners that open links can't use up the token.
@@ -25,7 +26,7 @@ export function Verify({ token, consent }: { token: string; consent: { updated: 
     ? "Continue to open your board."
     : consent.updated
       ? "The terms have changed. Have a look, tick the box, then continue to open your board."
-      : "Lookout now asks everyone to agree before using it. Read the pages, tick the box, then continue to open your board.";
+      : `${BRAND.name} now asks everyone to agree before using it. Read the pages, tick the box, then continue to open your board.`;
   const ready = !!token && state !== "busy" && (!consent || agree);
   return (
     <AuthCard>

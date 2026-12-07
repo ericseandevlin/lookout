@@ -23,7 +23,7 @@ import { findTraps, removeTraps, stripBoilerplate, stripHidden, trapWordsIn } fr
 import { ensureMaster } from "./master";
 import { findOutreach, type OutreachItem } from "./outreach";
 import { roleSwaps } from "./masterCheck";
-import { askCurrency, askPer, asksBase, asksMinimum, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
+import { askCurrency, askPer, asksBase, asksMinimum, asksOnlyPay, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
 import { getActiveSearch } from "@/lib/searches";
 import {
   ANSWERS_SYSTEM,
@@ -43,18 +43,20 @@ import {
   type DraftItem,
   type Drafted,
 } from "./draft";
-import { ASHBY_QUERY, PAGE_SYSTEM, PageItems, applyUrlFor, ashbyOrgFromHtml, boardFromHtml, boardGuesses, detectAts, fromPage, parseAshby, parseGreenhouse, routeFor, withBasics, type ScanResult } from "./scan";
+import { ASHBY_QUERY, PAGE_SYSTEM, PageItems, applyUrlFor, ashbyOrgFromHtml, boardFromHtml, boardGuesses, detectAts, followsOf, fromPage, parseAshby, parseGreenhouse, routeFor, withBasics, type ScanResult } from "./scan";
 import { addUsd, patchReport } from "./reportStore";
 import { autoApproveField } from "./flowRules";
 import { compLabel } from "@/lib/digestComp";
+import { BRAND } from "@/lib/brand";
 
 /**
  * The auto-apply pipeline for one application: queued -> scanning -> (drafting) -> needs_review.
  * Runs in the app process, started right after queuing and swept by the scheduler for anything left behind.
  */
 
+// Greenhouse sends pay_input_ranges only with pay_transparency=true, so without it no pay line reaches the drafts (#2014).
 async function ghJob(board: string, id: string) {
-  const { html } = await fetchPage(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs/${id}?questions=true`);
+  const { html } = await fetchPage(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs/${id}?questions=true&pay_transparency=true`);
   return JSON.parse(html) as unknown;
 }
 
@@ -92,7 +94,7 @@ async function ashbyForm(org: string, id: string) {
   // Fixed public host, so the plain client is fine (fetchPage only does GET).
   const res = await fetch("https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting", {
     method: "POST",
-    headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (compatible; LookoutBot/1.0)" },
+    headers: { "content-type": "application/json", "user-agent": `Mozilla/5.0 (compatible; ${BRAND.name}Bot/1.0)` },
     body: JSON.stringify({ operationName: "ApiJobPosting", variables: { organizationHostedJobsPageName: org, jobPostingId: id }, query: ASHBY_QUERY }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -188,11 +190,35 @@ export async function scanPosting(postingUrl: string, usage: Usage): Promise<Sca
   return { ats: ref.ats, route, applyUrl, source: "page", ...fromPage(r), ...(r.hasForm ? {} : { howToApply: r.howToApply }) } as ScanResult;
 }
 
+/**
+ * The ATS's full posting description for a redraft, or undefined so the drafter reads the page itself. Only Greenhouse
+ * gives one; scanPosting would also read the form, and off Greenhouse that is a paid model call a redraft throws away (#2067).
+ */
+async function postingHtmlFor(postingUrl: string): Promise<string | undefined> {
+  const ref = detectAts(postingUrl);
+  if (ref.ats !== "greenhouse") return undefined;
+  try {
+    const { job } = await ghEmbedOrJob(ref.board, ref.id, postingUrl);
+    return parseGreenhouse(job).postingHtml;
+  } catch {
+    // The posting page still works without the ATS's full description.
+    return undefined;
+  }
+}
+
 async function setStatus(id: string, status: ApplicationStatus, report?: ApplicationReport) {
   await db
     .update(schema.applications)
     .set({ status, updatedAt: new Date(), ...(report ? { report } : {}) })
     .where(eq(schema.applications.id, id));
+}
+
+/** The person canceled while Lookout worked on it: the row is gone, so stop before the next paid call (#2106). */
+class Canceled extends Error {}
+
+async function stillThere(id: string) {
+  const [a] = await db.select({ id: schema.applications.id }).from(schema.applications).where(eq(schema.applications.id, id));
+  if (!a) throw new Canceled();
 }
 
 /** Claim a queued application so two workers never run the same one. */
@@ -217,6 +243,7 @@ export async function processApplication(id: string) {
     if (!opp?.sourceUrl) throw new Error("This find has no posting link to read.");
 
     const scan = await scanPosting(opp.sourceUrl, usage);
+    await stillThere(id);
     const items = withBasics(scan.items);
     await db.transaction(async (tx) => {
       await tx.delete(schema.applicationItems).where(eq(schema.applicationItems.applicationId, id));
@@ -235,6 +262,7 @@ export async function processApplication(id: string) {
     report.usd = (report.usd ?? 0) + usage.usd;
     await setStatus(id, "needs_review", report);
   } catch (e) {
+    if (e instanceof Canceled) return void console.info(`[apply] ${id} canceled while it ran; stopped`);
     report.error = e instanceof Error ? e.message : String(e);
     report.usd = (report.usd ?? 0) + usage.usd;
     console.error(`[apply] ${id} failed`, e);
@@ -253,7 +281,7 @@ async function loadInputs(userId: string, opp: typeof schema.opportunities.$infe
   const master = await ensureMaster(userId, usage);
   const li = mats.find((m) => m.kind === "linkedin");
   const resume = withLinkedin(master?.md ?? mats.find((m) => m.kind === "resume")?.extracted?.text?.trim() ?? "", li?.url ? linkedinUrl(li.url) : null);
-  if (!resume) throw new Error("Add your resume on your profile first. Lookout drafts from it.");
+  if (!resume) throw new Error(`Add your resume on your profile first. ${BRAND.name} drafts from it.`);
   let text = opp.description;
   let hidden: string[] = [];
   let html = postingHtml;
@@ -281,7 +309,13 @@ async function loadInputs(userId: string, opp: typeof schema.opportunities.$infe
   text = `${facts}\n\n${text}`;
   // What the interview learned (#1449): shareable facts only; private ones are never read here.
   const interviewFacts = await draftFactsBlock(userId);
+  // What the match scoring called a gap on this find (#1662): the keyword step must not call that work backed.
+  const [mine] = await db
+    .select({ gaps: schema.userOpportunities.reasonsGap })
+    .from(schema.userOpportunities)
+    .where(and(eq(schema.userOpportunities.userId, userId), eq(schema.userOpportunities.opportunityId, opp.id)));
   return {
+    gaps: mine?.gaps ?? [],
     name: user?.name ?? "",
     email: user?.email ?? "",
     linkedinUrl: li?.url ? linkedinUrl(li.url) : null,
@@ -299,7 +333,7 @@ async function loadInputs(userId: string, opp: typeof schema.opportunities.$infe
 
 /** Keywords for the person to check before any draft uses them (#121): posting terms, each with the line of theirs the model says backs it. */
 async function proposeKeywords(inp: DraftInputs, usage: Usage) {
-  const d = await completeJSON({ name: "apply-keywords", schema: KeywordPlanDraft, system: KEYWORD_PLAN_SYSTEM, user: keywordPlanPrompt(inp.posting.text, inp.resume, inp.notes ?? ""), maxTokens: 3000, usage });
+  const d = await completeJSON({ name: "apply-keywords", schema: KeywordPlanDraft, system: KEYWORD_PLAN_SYSTEM, user: keywordPlanPrompt(inp.posting.text, inp.resume, inp.notes ?? "", inp.gaps), maxTokens: 3000, usage });
   return planFrom(d, inp.posting.text);
 }
 
@@ -529,18 +563,13 @@ export async function redraftLetter(appId: string, strategy?: LetterStrategy, it
     if (set?.current === strategy) return;
     if (set?.drafts[strategy]) return switchLetter(appId, item.id, strategy);
     await fillLetters(appId);
-    throw new HttpError(409, "Lookout is still writing that letter. Try again in a moment.");
+    throw new HttpError(409, `${BRAND.name} is still writing that letter. Try again in a moment.`);
   }
   await assertBudget(a.userId);
   const [opp] = await db.select().from(schema.opportunities).where(eq(schema.opportunities.id, a.opportunityId));
   traceAs("redraft", a.userId, a.id);
   const usage = emptyUsage();
-  let postingHtml: string | undefined;
-  try {
-    postingHtml = (await scanPosting(opp.sourceUrl!, usage)).postingHtml;
-  } catch {
-    // The posting page still works without the ATS's full description.
-  }
+  const postingHtml = await postingHtmlFor(opp.sourceUrl!);
   const inp = await loadInputs(a.userId, opp, usage, postingHtml);
   // The strategy the letter already uses, else Lookout's suggestion.
   const using = set?.current ?? a.report.letterStrategy ?? suggestStrategy(inp.posting, inp.stories ?? []).strategy;
@@ -551,8 +580,26 @@ export async function redraftLetter(appId: string, strategy?: LetterStrategy, it
   });
   const d = drafts[using];
   if (!d) {
-    await patchReport(appId, addUsd(usage.usd));
-    throw (got[LETTER_STRATEGIES.indexOf(using)] as PromiseRejectedResult).reason;
+    const reason = (got[LETTER_STRATEGIES.indexOf(using)] as PromiseRejectedResult).reason;
+    if (!Object.keys(drafts).length) {
+      await patchReport(appId, addUsd(usage.usd));
+      throw reason;
+    }
+    // The letters that came back are kept for a pick, over the older ones; the letter on screen stays as it is (#2028).
+    await writeRedraft(appId, usage.usd, async (tx) => {
+      const latest = await latestVersion(tx, item.id);
+      await patchReport(
+        appId,
+        (r) => {
+          const had = r.letters?.[item.id];
+          const kept = { ...(had ? keepShown(had, latest, item.question) : {}), ...drafts };
+          return { ...addUsd(usage.usd)(r), letters: { ...r.letters, [item.id]: { current: had?.current ?? using, gen: randomUUID(), drafts: kept } } };
+        },
+        {},
+        tx,
+      );
+    });
+    throw reason;
   }
   await writeRedraft(appId, usage.usd, async (tx, now) => {
     const latest = await latestVersion(tx, item.id);
@@ -575,12 +622,7 @@ export async function redraftResume(appId: string, itemId?: string) {
   const [opp] = await db.select().from(schema.opportunities).where(eq(schema.opportunities.id, a.opportunityId));
   traceAs("redraft", a.userId, a.id);
   const usage = emptyUsage();
-  let postingHtml: string | undefined;
-  try {
-    postingHtml = (await scanPosting(opp.sourceUrl!, usage)).postingHtml;
-  } catch {
-    // The posting page still works without the ATS's full description.
-  }
+  const postingHtml = await postingHtmlFor(opp.sourceUrl!);
   const inp = await loadInputs(a.userId, opp, usage, postingHtml);
   // Only the list the person said go to, worked out again from today's resume and notes (#121).
   // From the posting text they approved it against, not a fresh read of the page: a job page that
@@ -592,7 +634,9 @@ export async function redraftResume(appId: string, itemId?: string) {
     const [{ n }] = await tx.select({ n: max(schema.itemVersions.version) }).from(schema.itemVersions).where(eq(schema.itemVersions.itemId, item.id));
     await tx.insert(schema.itemVersions).values({ itemId: item.id, version: (n ?? 0) + 1, content: draft.content, note: `- Redrafted from the posting\n${draft.note}`, author: "ai", sources: draft.sources });
     await tx.update(schema.applicationItems).set({ approvedVersionId: null, question: draft.question }).where(eq(schema.applicationItems.id, item.id));
-    await patchReport(appId, (r) => ({ ...addUsd(usage.usd)(r), keywords, postingText: inp.posting.text, traps: inp.traps ?? [] }), { status: reviewAgain(now), updatedAt: new Date() }, tx);
+    // Keep the posting text the keywords were approved against: a fresh read here would refuse the next redraft and
+    // show the keywords as unapproved (#2066).
+    await patchReport(appId, (r) => ({ ...addUsd(usage.usd)(r), keywords, postingText: r.postingText || inp.posting.text, traps: inp.traps ?? [] }), { status: reviewAgain(now), updatedAt: new Date() }, tx);
   });
 }
 
@@ -609,22 +653,25 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
     keywordPlan = await proposeKeywords(inp, usage);
     out.set(resumeItem.id, untailored(inp));
   }
+  await stillThere(id);
 
   const rest: (DraftItem & { id: string })[] = [];
+  const follows = followsOf(items);
   for (const [index, it] of items.entries()) {
     // EEO answers come only from the person's consented profile, filled in code; never drafted (#122).
     if (it.kind === "resume" || it.kind === "eeo") continue;
     // A form question aimed at automated tools goes to the person, never the model (#116).
     if (findTraps(it.prompt).length) {
-      out.set(it.id, { content: "", note: "This question looks planted to catch automated applications, so Lookout left it to you.", sources: [], question: `Answer this one yourself: "${it.prompt.slice(0, 200)}"` });
+      out.set(it.id, { content: "", note: `This question looks planted to catch automated applications, so ${BRAND.name} left it to you.`, sources: [], question: `Answer this one yourself: "${it.prompt.slice(0, 200)}"` });
       continue;
     }
-    const savedHit = match(inp.saved ?? [], it.prompt, it.options);
+    // A saved answer to "If yes, please explain" belongs to one question, not every copy of the label (#2084).
+    const savedHit = follows[index] ? null : match(inp.saved ?? [], it.prompt, it.options, it.fieldType === "multiselect");
     const saved = savedHit ? { content: savedHit, note: "From your saved answers. Edit them on your profile.", sources: ["saved answer"], question: null } : null;
     // A preferred name they typed once ("Bob") beats the account's first name ("Robert") (#1048).
     const fact = saved && PREFERRED_NAME.test(it.prompt) ? saved : ((it.kind === "field" ? fillField(it.prompt, inp) : null) ?? saved);
     if (fact) out.set(it.id, fact);
-    else rest.push({ id: it.id, index, kind: it.kind, prompt: it.prompt, required: it.required, options: it.options, multi: it.fieldType === "multiselect" });
+    else rest.push({ id: it.id, index, kind: it.kind, prompt: it.prompt, required: it.required, options: it.options, multi: it.fieldType === "multiselect", follows: follows[index] });
   }
   // All three letter strategies are written in the draft, so a pick on the review page only swaps stored text (#1484).
   // The other two run beside the answers call, so the draft takes about as long as before.
@@ -644,8 +691,10 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
       // The personal line must come from a saved story, or Lookout asks for one (#155).
       const a = it.kind === "cover_letter" ? checkStory(checked, raw, inp.stories ?? [], opp.company) : checked;
       // Salary asks are math, not model judgment: the top quarter of their range, never below the floor (#139).
-      const ask = !it.options?.length && isSalaryQuestion(it.prompt) ? suggestSalary({ ...inp.pay, min: opp.compMin, max: opp.compMax, currency: opp.currency, basis: rangeBasis(inp.posting.text), asksBase: asksBase(it.prompt), asksMinimum: asksMinimum(it.prompt), per: askPer(it.prompt), thousands: asksThousands(it.prompt), asksIn: askCurrency(it.prompt) }) : null;
-      if (ask) out.set(it.id, { content: ask.amount ?? "", note: ask.note, sources: ["posting range", "your profile: comp floor and target"], question: ask.question ?? null });
+      // Only a field or answer: a cover letter or essay that also asks for pay keeps its draft, with the ask in the note (#2112).
+      const ask = !it.options?.length && (it.kind === "field" || it.kind === "answer") && isSalaryQuestion(it.prompt) ? suggestSalary({ ...inp.pay, min: opp.compMin, max: opp.compMax, currency: opp.currency, basis: rangeBasis(inp.posting.text), asksBase: asksBase(it.prompt), asksMinimum: asksMinimum(it.prompt), per: askPer(it.prompt), thousands: asksThousands(it.prompt), asksIn: askCurrency(it.prompt) }) : null;
+      if (ask && asksOnlyPay(it.prompt)) out.set(it.id, { content: ask.amount ?? "", note: ask.note, sources: ["posting range", "your profile: comp floor and target"], question: ask.question ?? null });
+      else if (ask) out.set(it.id, { ...a, content: humanize(a.content), note: [a.note, ask.amount ? `For the pay part: ${ask.amount}.` : "", ask.note].filter(Boolean).join("\n\n") });
       // Choice answers must stay exactly as the form words them.
       else out.set(it.id, it.options?.length ? a : { ...a, content: humanize(a.content) });
     }
@@ -653,6 +702,7 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
 
   // Public people research is useful but optional: an outage must not cost the whole application.
   let outreach: OutreachItem[] = [];
+  await stillThere(id);
   try {
     outreach = await findOutreach(inp, usage);
   } catch (e) {
@@ -690,19 +740,20 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
   const letters: Record<string, LetterSet> = {};
   for (const [itemId, job] of extra) {
     const main = out.get(itemId);
-    if (!main?.content) continue;
-    const drafts: LetterSet["drafts"] = { [strategy]: { ...main, author: "ai" } };
+    // Every job is awaited, so its spend is in the report. A first letter that came back empty still keeps the other
+    // strategies: dropped, their buttons waited for good and only a redraft got the person out (#2024).
+    const drafts: LetterSet["drafts"] = main?.content ? { [strategy]: { ...main, author: "ai" } } : {};
     (await job).forEach((g, i) => {
       if (g.status === "fulfilled") drafts[others[i]] = g.value;
       else console.error("[apply] letter strategy", others[i], g.reason);
     });
-    letters[itemId] = { current: strategy, gen: randomUUID(), drafts };
+    if (Object.keys(drafts).length) letters[itemId] = { current: strategy, gen: randomUUID(), drafts };
   }
   return { keywordPlan, keywords: undefined, keywordsApproved: undefined, postingText: inp.posting.text, traps: inp.traps ?? [], letterStrategy: items.some((i) => i.kind === "cover_letter") ? inp.letterStrategy : undefined, letters: Object.keys(letters).length ? letters : undefined };
 }
 
 /** What a submit the server lost track of records (#864). It may have gone through, so it counts as clicked (#865). */
-export const LOST_SUBMIT = "Lookout lost track of this submit, most likely because the server restarted. Check the job site and your email to see whether it went through before you send it again.";
+export const LOST_SUBMIT = `${BRAND.name} lost track of this submit, most likely because the server restarted. Check the job site and your email to see whether it went through before you send it again.`;
 
 /**
  * Re-queue work a restart interrupted, then return what's waiting. One user, or everyone.

@@ -16,11 +16,12 @@ import { draftableFacts, draftFactsBlock } from "@/lib/interview/facts";
 import { getAutoApplySettings } from "@/lib/apply";
 import { bullets } from "./notes";
 import { resolve } from "./eeo";
+import { followsOf } from "./scan";
 import { askCurrency, askPer, asksBase, asksMinimum, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
 import { getActiveSearch } from "@/lib/searches";
 import { loadEeo, saveEeo } from "./eeoStore";
 import { masterForDrafts, roleSwaps } from "./masterCheck";
-import { answerKey } from "./saved";
+import { answerKey, answerKeys } from "./saved";
 import { canAutoSubmit } from "./submit";
 import { submitMode } from "./submitMode";
 import { approvedFor, keywordPicks, keywordRows, trimRows } from "./evidence";
@@ -30,6 +31,7 @@ import { finishAnalysis, honestyFindings, RECRUITER_SYSTEM, RecruiterDraft, recr
 import { addUsd, patchReport } from "./reportStore";
 import { letterButtons } from "./letterStrategy";
 import { autoApproveField, optionAnswerAllowed, settledStatus, submitClicked } from "./flowRules";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Auto-apply step 4 (#41): review, edit, revise with AI, approve; then the manual submit record (#42 part 1).
@@ -125,6 +127,8 @@ export async function getApplicationDetail(userId: string, id: string) {
     answers ? suggestSalary({ floor: answers.floor, target: answers.target, min: o?.compMin, max: o?.compMax, currency: o?.currency, basis: rangeBasis(postingText), asksBase: asksBase(prompt), asksMinimum: asksMinimum(prompt), per: askPer(prompt), thousands: asksThousands(prompt), asksIn: askCurrency(prompt) }) : null;
   // EEO answers are matched here from the encrypted profile, only with consent; they're never stored on the application (#122).
   const eeo = items.some((i) => i.kind === "eeo") ? await loadEeo(userId) : null;
+  // A repeated "If yes, please explain" shows the question it follows, or the copies read the same (#2084).
+  const follows = followsOf(items);
   return {
     ...(await getAutoApplySettings(userId).then((s) => ({ template: s.template ?? "modern", accent: s.accent ?? null }))),
     eeoConsent: !!eeo?.consent,
@@ -146,16 +150,17 @@ export async function getApplicationDetail(userId: string, id: string) {
     role: o?.title ?? "",
     url: o?.sourceUrl ?? null,
     posting: stripHtml(a.report.postingText || o?.description || ""),
-    items: items.map((i) => ({
+    items: items.map((i, n) => ({
       id: i.id,
       kind: i.kind,
       prompt: i.prompt,
+      follows: follows[n],
       required: i.required,
       fieldType: i.fieldType,
       options: i.options,
       question: i.question,
       approvedVersionId: i.approvedVersionId,
-      eeoAnswer: i.kind === "eeo" && eeo?.consent ? resolve(eeo.profile, i.prompt, i.options) : null,
+      eeoAnswer: i.kind === "eeo" && eeo?.consent ? resolve(eeo.profile, i.prompt, i.options, i.fieldType === "multiselect") : null,
       salary: i.kind !== "eeo" && !i.options?.length && isSalaryQuestion(i.prompt) ? salaryHint(i.prompt) : null,
       versions: versions
         .filter((v) => v.itemId === i.id)
@@ -170,8 +175,16 @@ async function settleStatus(appId: string) {
   if (!a || LOCKED.includes(a.status)) return a?.status;
   const items = await db.select().from(schema.applicationItems).where(eq(schema.applicationItems.applicationId, appId));
   const status = settledStatus(a.route, items, canAutoSubmit(), submitClicked(a.report.fill));
-  if (status !== a.status) await db.update(schema.applications).set({ status, updatedAt: new Date() }).where(eq(schema.applications.id, appId));
-  return status;
+  if (status === a.status) return status;
+  // Only from the status read above: Submit for me may have claimed it meanwhile, and "submitting" must stay (#2064).
+  const [row] = await db
+    .update(schema.applications)
+    .set({ status, updatedAt: new Date() })
+    .where(and(eq(schema.applications.id, appId), eq(schema.applications.status, a.status)))
+    .returning({ status: schema.applications.status });
+  if (row) return status;
+  const [cur] = await db.select({ status: schema.applications.status }).from(schema.applications).where(eq(schema.applications.id, appId));
+  return cur?.status;
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -209,7 +222,7 @@ async function insertVersion(itemId: string, v: { content: string; note: string;
 /** Every change to a draft goes through here: none once it's sent or canceled, none while Lookout is still writing it. */
 export function assertEditable(status: ApplicationStatus) {
   if (LOCKED.includes(status)) throw new HttpError(409, "This application was already sent, so it can't change.");
-  if (!REVIEWABLE.includes(status)) throw new HttpError(409, "Lookout is still drafting this one. Try again in a minute.");
+  if (!REVIEWABLE.includes(status)) throw new HttpError(409, `${BRAND.name} is still drafting this one. Try again in a minute.`);
 }
 
 export async function editItem(userId: string, appId: string, itemId: string, content: string, note: string) {
@@ -222,8 +235,9 @@ export async function editItem(userId: string, appId: string, itemId: string, co
     // Remembered for this exact wording, in the encrypted profile only.
     const { consent, profile } = await loadEeo(userId);
     if (!consent) throw new HttpError(409, "Turn on EEO answers on your profile first.");
+    // A key saved before #2085 goes, so it can't come back from under the new one.
+    for (const k of answerKeys(it.prompt)) delete profile.exact[k];
     if (content) profile.exact[answerKey(it.prompt)] = content;
-    else delete profile.exact[answerKey(it.prompt)];
     await saveEeo(userId, { profile });
     return a.status;
   }
@@ -258,7 +272,7 @@ export async function approveItem(userId: string, appId: string, itemId: string,
 
 const Revision = z.object({
   content: z.string().describe("The full revised text, ready to paste. Empty only if you must ask"),
-  note: z.string().describe("One sentence describing the change Lookout made, starting with a verb, e.g. 'Moved the AI workflows line to your current role.' Refer to the person as 'you'; never say 'you moved' for Lookout's own edit"),
+  note: z.string().describe(`One sentence describing the change ${BRAND.name} made, starting with a verb, e.g. 'Moved the AI workflows line to your current role.' Refer to the person as 'you'; never say 'you moved' for ${BRAND.name}'s own edit`),
   question: z.string().describe("If the request needs a fact you don't have, the one question to ask. Else empty"),
 });
 
@@ -274,7 +288,7 @@ export async function reviseItem(userId: string, appId: string, itemId: string, 
   const a = await ownApplication(userId, appId);
   assertEditable(a.status);
   const it = await ownItem(appId, itemId);
-  if (it.kind === "eeo") throw new HttpError(400, "Lookout never sends EEO answers to an AI. Pick your answer from the list.");
+  if (it.kind === "eeo") throw new HttpError(400, `${BRAND.name} never sends EEO answers to an AI. Pick your answer from the list.`);
   const [cur] = versionId
     ? await db.select().from(schema.itemVersions).where(and(eq(schema.itemVersions.id, versionId), eq(schema.itemVersions.itemId, itemId)))
     : await db.select().from(schema.itemVersions).where(eq(schema.itemVersions.itemId, itemId)).orderBy(desc(schema.itemVersions.version)).limit(1);
@@ -283,13 +297,16 @@ export async function reviseItem(userId: string, appId: string, itemId: string, 
   const [o] = await db.select().from(schema.opportunities).where(eq(schema.opportunities.id, a.opportunityId));
   // Experience notes count as facts, same as the resume (#121).
   const { facts: master } = await draftFacts(userId);
+  // A repeated "If yes, please explain" is revised for the question it follows (#2084).
+  const all = await db.select({ id: schema.applicationItems.id, kind: schema.applicationItems.kind, prompt: schema.applicationItems.prompt }).from(schema.applicationItems).where(eq(schema.applicationItems.applicationId, appId)).orderBy(asc(schema.applicationItems.position));
+  const follows = followsOf(all)[all.findIndex((x) => x.id === it.id)] ?? null;
   traceAs("revise", userId, appId);
   const usage = emptyUsage();
   const r = await completeJSON({
     name: "apply-revise",
     schema: Revision,
     system: REVISE_SYSTEM,
-    user: `Posting: ${o?.title} at ${o?.company}\n<posting>\n${stripHtml(a.report.postingText || o?.description || "").slice(0, 8000)}\n</posting>\n\n<resume>\n${master.slice(0, 12000)}\n</resume>\n\nApplication item: ${it.prompt}${it.options?.length ? `\nOptions: ${it.options.join(" | ")}` : ""}\n<current>\n${cur?.content ?? ""}\n</current>\n\nApplicant's instruction: ${instruction}`,
+    user: `Posting: ${o?.title} at ${o?.company}\n<posting>\n${stripHtml(a.report.postingText || o?.description || "").slice(0, 8000)}\n</posting>\n\n<resume>\n${master.slice(0, 12000)}\n</resume>\n\nApplication item: ${it.prompt}${follows ? `\nIt follows the question: ${follows}` : ""}${it.options?.length ? `\nOptions: ${it.options.join(" | ")}` : ""}\n<current>\n${cur?.content ?? ""}\n</current>\n\nApplicant's instruction: ${instruction}`,
     maxTokens: 8000,
     usage,
   });
@@ -298,7 +315,7 @@ export async function reviseItem(userId: string, appId: string, itemId: string, 
     { applicationId: appId, role: "assistant", content: r.question.trim() || r.note.trim() },
   ]);
   await patchReport(appId, addUsd(usage.usd));
-  if (!r.content.trim()) return { status: a.status, question: r.question.trim() || "Lookout needs more detail to make that change." };
+  if (!r.content.trim()) return { status: a.status, question: r.question.trim() || `${BRAND.name} needs more detail to make that change.` };
   // A choice answer must be one of the form's options, same check as the first draft (#1054).
   const fit = it.options?.length ? checkAnswer({ index: 0, kind: it.kind, prompt: it.prompt, required: it.required, options: it.options, multi: it.fieldType === "multiselect" }, { index: 0, content: r.content, note: r.note, question: r.question, sources: [] }) : null;
   if (fit && !fit.content) return { status: a.status, question: fit.question ?? `Pick one of: ${it.options!.join(", ")}` };
@@ -358,11 +375,13 @@ export async function sentRecord(appId: string) {
 export async function markSubmitted(userId: string, appId: string, via?: { how: "extension"; url?: string; text?: string }) {
   const a = await ownApplication(userId, appId);
   if (a.status === "submitted") return a.status;
-  if (a.status !== "manual" && a.status !== "approved") throw new HttpError(409, "Approve every required item first.");
+  if (a.status !== "manual" && a.status !== "approved") throw new HttpError(409, a.status === "submitting" ? "It's already sending." : "Approve every required item first.");
   const sent = await sentRecord(appId);
   const now = new Date();
   await db.transaction(async (tx) => {
-    await tx
+    // Only from the status checked above: Submit for me may have claimed it since, and then it must not be marked
+    // sent by hand while Lookout is sending it (#2064).
+    const [row] = await tx
       .update(schema.applications)
       .set({
         status: "submitted",
@@ -370,7 +389,13 @@ export async function markSubmitted(userId: string, appId: string, via?: { how: 
         updatedAt: now,
         confirmation: { how: via?.how ?? "manual", at: now.toISOString(), applyUrl: a.report.applyUrl ?? null, ...(via?.url ? { url: via.url } : {}), ...(via?.text ? { text: via.text } : {}), sent },
       })
-      .where(eq(schema.applications.id, appId));
+      .where(and(eq(schema.applications.id, appId), inArray(schema.applications.status, ["manual", "approved"])))
+      .returning({ id: schema.applications.id });
+    if (!row) {
+      const [cur] = await tx.select({ status: schema.applications.status }).from(schema.applications).where(eq(schema.applications.id, appId));
+      if (cur?.status === "submitted") return;
+      throw new HttpError(409, cur?.status === "submitting" ? "It's already sending." : "Approve every required item first.");
+    }
     await tx
       .update(schema.userOpportunities)
       .set({ stage: "Applied" })

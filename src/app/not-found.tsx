@@ -1,6 +1,7 @@
 import { ErrorFrame } from "@/components/ErrorFrame";
+import { BRAND } from "@/lib/brand";
 
-export const metadata = { title: "Not found · Lookout" };
+export const metadata = { title: `Not found · ${BRAND.name}` };
 
 /** Any URL that matches no page, or a page that calls notFound() (#396). */
 export default function NotFound() {

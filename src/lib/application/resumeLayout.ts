@@ -14,7 +14,15 @@ export type Block =
   | { t: "bullet"; text: string }
   | { t: "text"; text: string };
 
-const DATE = /((jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(\d{1,2}\/)?\d{4}\s*(–|-|to)\s*((jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?((\d{1,2}\/)?\d{4}|present|current|now)|\b(19|20)\d{2}\b$/i;
+// A month, then a four-digit year or a short one with its apostrophe ("Jan '19", "Mar’21"); the open end is also "Today",
+// "Ongoing", "to date", "till date" and "until now", the spellings the master rebuild reads (#1730, #1844, #1997).
+const MON = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?(?:\s+|(?=['’‘]))`;
+const YR = String.raw`(?:\d{1,2}\/)?\d{4}|['’‘]\d{2}\b`;
+const OPEN = String.raw`(?:present|current|now|today|ongoing|date|(?:to|till|til|until)\s+(?:date|now|present))\b`;
+// A lone year may have a whole month name or a season before it: "May 2020", "Sept. 2019", "Summer 2019" (#2048). Whole
+// names only, so "Head of Marketing 2019" is not split at "Marketing".
+const MONTH_NAME = String.raw`(?:\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?|\b(?:spring|summer|fall|autumn|winter))\s+`;
+const DATE = new RegExp(String.raw`(${MON})?(?:${YR})(?:\s*(?:–|-|to)\s*|\s+(?=(?:till|til|until)\b))(${MON})?(?:${YR}|${OPEN})|(?:${MONTH_NAME})?\b(19|20)\d{2}\b$`, "i");
 
 /** Em dashes read as machine-written; people use commas, pipes and en dashes in date ranges. */
 export function humanize(s: string) {
@@ -271,7 +279,8 @@ const PROJECTS = /^(selected )?projects$/i;
 
 /** A month count for one side of a date range; Present is open-ended. */
 function when(s: string, end: boolean): number | null {
-  if (/present|current|now/i.test(s)) return Infinity;
+  // "Today", "Ongoing" and "to date" are open ends like "Present" (#2160).
+  if (/present|current|now|today|ongoing|^\s*(?:(?:to|till|til|until)\s+)?date\s*$/i.test(s)) return Infinity;
   const y = s.match(/(19|20)\d{2}/);
   if (!y) return null;
   const mm = s.match(/\b(\d{1,2})\//);
@@ -494,12 +503,16 @@ function merge(group: Entry[], free: boolean): Entry {
   const lead = group.find((e) => e.kids.length);
   const r0 = roleOf((lead ?? group[0]).head);
   const name = free ? "Freelance" : lead ? r0.first : r0.company;
-  const city = group.map((e) => roleOf(e.head).city).find(Boolean) ?? "";
+  // Titles in different cities keep their own city on the title line, and the employer names none: one city on the
+  // heading put a London promotion under New York and dropped London (#2080).
+  const cities = new Set(group.map((e) => roleOf(e.head).city).filter(Boolean));
+  const city = cities.size === 1 ? [...cities][0] : "";
   const kids = group.flatMap((e) => {
     if (e.kids.length) return e.kids;
     const r = roleOf(e.head);
     const title = free ? r.first.replace(/^freelance\s+/i, "").replace(/\s*\(freelance\)/i, "").replace(/,\s*freelance$/i, "") : r.title;
-    return [{ head: `#### ${title}${r.right ? ` | ${r.right}` : ""}`, body: e.body }];
+    const own = cities.size > 1 && r.city ? ` | ${r.city}` : "";
+    return [{ head: `#### ${title}${own}${r.right ? ` | ${r.right}` : ""}`, body: e.body }];
   });
   const merged: Entry = { head: "", body: group.flatMap((e) => (e.kids.length ? e.body : [])), kids: byLatest(kids, (k) => span(roleOf(k.head).right)) };
   const sp = entrySpan(merged);

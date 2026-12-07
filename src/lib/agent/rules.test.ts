@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, jobPageUrl, legacyFingerprint, listPage, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, legacyFingerprint, looseModeFingerprint, listPage, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -200,6 +200,20 @@ describe("dedupe keys", () => {
     expect(placedTitleFingerprint("The Home Depot", "VP of Design", "NYC")).toBe(fingerprint("The Home Depot", "VP of Design", "NYC"));
     // The keys before it are frozen too.
     for (const old of [withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint]) expect(old("Acme", "Designer - Paris", "Paris")).not.toBe(fingerprint("Acme", "Designer - Paris", "Paris"));
+  });
+  it("keeps a team or a kind of work beside a work mode in the title (#2056)", () => {
+    const k = (t: string, l = "Remote") => fingerprint("Acme", t, l);
+    expect(k("Senior Product Designer, Growth - Remote")).not.toBe(k("Senior Product Designer, Payments - Remote"));
+    expect(k("Senior Product Designer, Growth - Remote")).toBe(k("Senior Product Designer, Growth"));
+    expect(k("Product Designer - Growth - Remote")).not.toBe(k("Product Designer"));
+    expect(k("Software Engineer - Remote Sensing", "Denver, CO")).not.toBe(k("Software Engineer", "Denver, CO"));
+    expect(k("Product Designer, Hybrid Cloud", "Armonk, NY")).not.toBe(k("Product Designer", "Armonk, NY"));
+    // A place or a word about the mode still goes with it.
+    for (const t of ["Product Designer - Remote US", "Product Designer - US Remote", "Product Designer - EMEA Remote", "Product Designer - Remote First", "Product Designer - Fully Remote", "Product Designer - Remote, Canada", "Product Designer - New York Remote"])
+      expect(k(t), t).toBe(k("Product Designer"));
+    // Stored under the key from before, a posting is still found by it.
+    expect(looseModeFingerprint("Acme", "Senior Product Designer, Growth - Remote", "Remote")).toBe(k("Senior Product Designer"));
+    expect(looseModeFingerprint("Acme", "Senior Product Designer - Remote", "Remote")).toBe(k("Senior Product Designer - Remote"));
   });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));
@@ -539,6 +553,20 @@ describe("no em dashes in match reasons (#1531)", () => {
     expect(noDashes("Series A–B startup")).toBe("Series A-B startup");
     expect(noDashes("Design systems—your core strength")).toBe("Design systems, your core strength");
     expect(noDashes("Heavy mobile focus – check fit")).toBe("Heavy mobile focus, check fit");
+  });
+
+  it("reads a spaced em dash to a smaller number as a sentence break, not a range (#2061)", () => {
+    const cases: [string, string][] = [
+      ["Top of the range is $170k — $10k under your floor", "Top of the range is $170k, $10k under your floor"],
+      ["Series B, founded 2019 — 120 employees", "Series B, founded 2019, 120 employees"],
+      ["Pays $150k — $180k", "Pays $150k-$180k"],
+      ["Pays $150,000 — $180,000", "Pays $150,000-$180,000"],
+      ["Pays $1.2M — $1.5M", "Pays $1.2M-$1.5M"],
+      ["Shift 9am — 5pm", "Shift 9am-5pm"],
+      ["Salary £110,000 – £90,000", "Salary £110,000-£90,000"],
+      ["Founded 2019—120 employees", "Founded 2019-120 employees"],
+    ];
+    for (const [raw, want] of cases) expect(noDashes(raw), raw).toBe(want);
   });
 
   it("keeps an hourly range or a time span a range (#1807)", () => {
@@ -884,5 +912,45 @@ describe("jobPageUrl: a board search link that names one job is that job (#1813)
       expect(listPage(jobPageUrl(u)), u).toBe(false);
       expect(jobKey(jobPageUrl(u)), u).toBe(jobKey(u));
     }
+  });
+});
+
+describe("hiddenByFloor (#1963)", () => {
+  const find = { compMin: 102000, compMax: 115000, currency: "USD", addedVia: "agent", pinned: false, stage: "Not applied", applied: false };
+  it("hides a range that tops out under the floor", () => {
+    expect(hiddenByFloor(find, 220000)).toBe(true);
+  });
+  it("shows a range that straddles or meets the floor", () => {
+    expect(hiddenByFloor({ ...find, compMin: 200000, compMax: 240000 }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, compMin: 200000, compMax: 220000 }, 220000)).toBe(false);
+  });
+  it("shows a find with no pay posted, and every find when there is no floor", () => {
+    expect(hiddenByFloor({ ...find, compMin: null, compMax: null }, 220000)).toBe(false);
+    expect(hiddenByFloor(find, null)).toBe(false);
+  });
+  it("counts one number as the top", () => {
+    expect(hiddenByFloor({ ...find, compMin: 150000, compMax: null }, 220000)).toBe(true);
+  });
+  it("leaves pay in another currency, a link the person added, and a find they acted on", () => {
+    expect(hiddenByFloor({ ...find, currency: "GBP" }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, addedVia: "manual" }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, pinned: true }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, stage: "Applied" }, 220000)).toBe(false);
+    expect(hiddenByFloor({ ...find, applied: true }, 220000)).toBe(false);
+  });
+});
+
+describe("fullTitle (#838, #2151)", () => {
+  it("keeps the parenthetical, so two teams stay two jobs", () => {
+    expect(fullTitle("Product Designer (Payments)")).toBe("product designer payments");
+    expect(fullTitle("Product Designer (Payments)")).not.toBe(fullTitle("Product Designer (Identity)"));
+  });
+  it("folds case, accents and punctuation the same way the fingerprint does", () => {
+    expect(fullTitle("Sénior UX/UI Designer — Café")).toBe("senior ux ui designer cafe");
+    expect(fullTitle("  Lead,  Design  ")).toBe("lead design");
+  });
+  it("keeps words in other scripts", () => {
+    expect(fullTitle("デザイナー")).not.toBe("");
+    expect(fullTitle("デザイナー")).not.toBe(fullTitle("エンジニア"));
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APPLICATION_STATUSES } from "./db/schema";
-import { anyApplying, applicationLabel } from "./applyLabels";
+import { anyApplying, applicationHref, applicationLabel } from "./applyLabels";
 
 describe("applicationLabel", () => {
   it("has a label and colors for every status", () => {
@@ -29,5 +29,14 @@ describe("anyApplying", () => {
   it("is false once every application waits on the person or is done", () => {
     expect(anyApplying([f(null), f("needs_review"), f("submitted"), f("failed")])).toBe(false);
     expect(anyApplying([])).toBe(false);
+  });
+});
+
+describe("where View application goes (#1662)", () => {
+  it("opens the application itself once there is something to review or see", () => {
+    for (const status of ["needs_review", "manual", "approved", "submitted"] as const) expect(applicationHref({ id: "a1", status })).toBe("/apply/a1");
+  });
+  it("opens its row in the list while Lookout is still working, or after it failed or was canceled", () => {
+    for (const status of ["queued", "scanning", "drafting", "failed", "canceled"] as const) expect(applicationHref({ id: "a1", status })).toBe("/apply#app-a1");
   });
 });

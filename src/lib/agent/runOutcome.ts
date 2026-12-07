@@ -1,4 +1,5 @@
 import type { RunTally } from "@/lib/db/schema";
+import { BRAND } from "@/lib/brand";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -35,10 +36,10 @@ export function doneStep(t: Pick<RunTally, "postings" | "known" | "dealbreaker" 
 /** The search panel's line under "No new finds this time", when the search read postings but added none. */
 export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" | "dealbreaker" | "belowFloor" | "unscored"> | null | undefined): string {
   // Nothing scored at all: say that, not "read 0 matching postings" (#1456).
-  if (!found && t?.unscored) return `Lookout couldn't score ${plural(t.unscored, "posting")} this time${t.known ? `, and ${t.known} ${t.known === 1 ? "is" : "are"} already on your board` : ""}. It'll read them again on your schedule.`;
+  if (!found && t?.unscored) return `${BRAND.name} couldn't score ${plural(t.unscored, "posting")} this time${t.known ? `, and ${t.known} ${t.known === 1 ? "is" : "are"} already on your board` : ""}. It'll read ${t.unscored === 1 ? "it" : "them"} again on your schedule.`;
   // Results already on the board are skipped before reading: nothing was read, all of it is there (#1125).
   if (!found && t?.known) return "Everything the search turned up is already on your board. It'll look again on your schedule.";
-  const read = `Lookout read ${plural(found, "matching posting")}`;
+  const read = `${BRAND.name} read ${plural(found, "matching posting")}`;
   const why = t ? whyNoneAdded(t) : [];
   // Runs from before the tally (or a tally that explains nothing) keep the old line.
   if (!t || allKnown(t) || !why.length) return `${read}, and ${found === 1 ? "it's" : "they're"} already on your board. It'll look again on your schedule.`;
@@ -60,4 +61,13 @@ export function dropLine(t: Pick<RunTally, "known" | "dealbreaker" | "belowFloor
     t.offLocation && !tipFor("#q-where") && !tipFor("#q-geo") && `${t.offLocation} off on location${t.offLocation === 1 ? ", on your board marked down" : ""}`,
   ].filter(Boolean) as string[];
   return outs.length ? `Of the job posts: ${outs.join(" · ")}.` : "";
+}
+
+/**
+ * The card after something was added. A posting added by its link is not a search, so the card does not say
+ * "Search complete" next to the real search report (#1662).
+ */
+export function addedCopy(added: number, byLink: boolean): { eyebrow: string; title: string; body: string } {
+  if (byLink) return { eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." };
+  return { eyebrow: "Search complete", title: `${added} new ${added === 1 ? "find" : "finds"} on your board`, body: added === 1 ? "It's marked with a green dot. Open it to see why it matched." : "They're marked with a green dot. Open one to see why it matched." };
 }
