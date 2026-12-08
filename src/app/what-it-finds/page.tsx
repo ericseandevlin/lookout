@@ -4,12 +4,14 @@ import { getAccessConfig } from "@/lib/config";
 import { featureOn } from "@/lib/features";
 import { channelOf } from "@/lib/metrics";
 import { KindsPage } from "@/components/landing/KindsPage";
+import { INDEXABLE } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: pageTitle("What it finds"),
   description: "Jobs first, then contract opportunities, events, grants, speaking slots and rentals: anything you'd search for twice.",
   openGraph: { images: ["/landing/product.jpg"] },
+  robots: INDEXABLE,
 };
 
 /** /what-it-finds (#9). 404 unless FEATURE_WAITLIST=on. Public to everyone, signed in or not. */
