@@ -15,6 +15,7 @@ export function generateMetadata(): Metadata {
     metadataBase: new URL(env.appUrl),
     title: BRAND.name,
     description: "A search agent that finds opportunities that fit you, every week.",
+    // Noindex by default. The public marketing pages opt in with INDEXABLE from lib/seo (#2193).
     robots: { index: false, follow: false },
   };
 }
