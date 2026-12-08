@@ -71,7 +71,7 @@ try {
       await shot(name);
       if (name === "finds") {
         // The drawer, opened from the first find: a table row on desktop, a card on a phone.
-        const first = page.getByRole("button", { name: / at / }).filter({ visible: true }).first();
+        const first = page.getByRole("button", { name: /^(?!(?:Pin|Unpin|Archive|Restore): ).* at / }).filter({ visible: true }).first();
         if (await first.count()) {
           await first.click();
           await page.getByRole("dialog").first().waitFor();

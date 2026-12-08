@@ -174,7 +174,7 @@ try {
     // Flow 4, the board, and one find opened.
     await snap("Board", { status: 200 });
     // The row's title button reads "<role> at <company>"; Pin, Archive and the stage come before and after it.
-    const firstFind = page.locator('[role="row"]').nth(1).getByRole("button", { name: / at / }).first();
+    const firstFind = page.locator('[role="row"]').nth(1).getByRole("button", { name: /^(?!(?:Pin|Unpin|Archive|Restore): ).* at / }).first();
     if (await firstFind.count()) {
       await firstFind.click();
       await page.getByRole("dialog").first().waitFor();
