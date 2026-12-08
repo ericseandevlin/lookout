@@ -74,8 +74,8 @@ function SignIn({ emailEnabled, inviteOnly, signedOut, onRequest }: { emailEnabl
         <p style={{ ...p, marginTop: 20, fontSize: font.base }}>Sign-in emails aren&apos;t on yet. If you were invited, open the sign-in link you were sent.</p>
       )}
       <div style={{ fontSize: font.base, color: color.t2, lineHeight: 1.5, marginTop: 22, paddingTop: 16, borderTop: `1px solid ${color.border}` }}>
-        <strong style={{ color: color.ink }}>New here?</strong> {BRAND.name} finds roles that actually fit. Each week it searches job boards and company sites, scores every role against your
-        profile, and puts the matches on your board.{" "}
+        <strong style={{ color: color.ink }}>New here?</strong> On the days you pick, {BRAND.name} searches job boards and company sites, scores every role from 1 to 5,
+        and puts the matches on your board.{" "}
         {inviteOnly ? (
           <>It&apos;s invite only for now. <button onClick={onRequest} style={linkBtn}>Request access</button></>
         ) : (

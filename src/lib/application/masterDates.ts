@@ -64,3 +64,39 @@ export function looseDates(md: string, source: string): string[] {
   }
   return out;
 }
+
+const OPEN_END = /\b(present|current|now|today|ongoing|(?:to|till|til|until)\s+(?:date|now|present))\b/i;
+const roleDates = (l: string) => l.match(/^(#{3,4}\s.*\|\s*)([^|]*\d{4}[^|]*)$/);
+
+/**
+ * A role the master resume runs to "present" still runs to present in a draft (walkthrough 12-08). Told today's month, the
+ * model wrote "2021 – Dec 2026" for "2021 - present", which reads as if the person left this month. A draft role line
+ * that starts where an open-ended master role starts and ends this month or this year gets the master's own word back.
+ */
+export function keepPresent(master: string, draft: string, now = new Date()): string {
+  const open: { start: When; word: string }[] = [];
+  for (const l of master.split("\n")) {
+    const m = roleDates(l);
+    const w = m?.[2].match(OPEN_END);
+    const first = m ? whens(m[2])[0] : undefined;
+    if (w && first && first !== "now") open.push({ start: first, word: w[0] });
+  }
+  if (!open.length) return draft;
+  const y = now.getUTCFullYear();
+  const mo = now.getUTCMonth() + 1;
+  return draft
+    .split("\n")
+    .map((l) => {
+      const m = roleDates(l);
+      if (!m) return l;
+      const ws = whens(m[2]);
+      const end = ws[ws.length - 1];
+      if (ws.length < 2 || end === "now" || end.y !== y || (end.m !== null && end.m !== mo)) return l;
+      const hit = open.find((o) => same(o.start, ws[0]));
+      const cut = m[2].search(/\s*[–—-]\s*[^–—-]*$/);
+      if (!hit || cut < 0) return l;
+      const dash = m[2].slice(cut).match(/^\s*[–—-]\s*/)![0];
+      return `${m[1]}${m[2].slice(0, cut)}${dash}${hit.word}`;
+    })
+    .join("\n");
+}

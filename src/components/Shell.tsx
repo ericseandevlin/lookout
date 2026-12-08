@@ -164,12 +164,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
               )}
               </div>
               {isProfile && !closed && profileOpen && (
-                <div id="rail-profile-pages" role="list" aria-label="Search profile pages" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 4 }}>
+                <div id="rail-profile-pages" role="group" aria-label="Search profile pages" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 4 }}>
                   {subpages.map((p) => (
                     <Link
                       key={p.href}
                       href={p.href}
-                      role="listitem"
                       aria-current={p.on ? "page" : undefined}
                       aria-label={p.done === undefined ? p.label : `${p.label}, ${p.done ? "done" : "to do"}`}
                       style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 12px 7px 40px", borderRadius: 10, color: p.on ? "#fff" : "#A89F92", fontSize: font.base, fontWeight: 600, textDecoration: "none", lineHeight: 1.3 }}

@@ -21,6 +21,7 @@ import { askCurrency, askPer, asksBase, asksMinimum, asksThousands, isSalaryQues
 import { getActiveSearch } from "@/lib/searches";
 import { loadEeo, saveEeo } from "./eeoStore";
 import { masterForDrafts, roleSwaps } from "./masterCheck";
+import { keepPresent } from "./masterDates";
 import { answerKey, answerKeys } from "./saved";
 import { canAutoSubmit } from "./submit";
 import { submitMode } from "./submitMode";
@@ -322,7 +323,7 @@ export async function reviseItem(userId: string, appId: string, itemId: string, 
   // Numbers already in the current version aren't new. Compared as numbers, not text: "20" inside "03/2019" is no cover (#1219).
   const prior = newNumbers(master, cur?.content ?? "");
   const invented = newNumbers(master, r.content).filter((n) => !prior.includes(n));
-  const shaped = it.kind === "resume" ? shapeResume(humanize(r.content.trim())) : { md: fit ? fit.content : humanize(r.content.trim()), fixed: [] };
+  const shaped = it.kind === "resume" ? shapeResume(humanize(keepPresent(master, r.content.trim()))) : { md: fit ? fit.content : humanize(r.content.trim()), fixed: [] };
   const note = bullets([`You asked: "${instruction.slice(0, 160)}"`, r.note.trim(), ...shaped.fixed, invented.length > 0 && `Check these numbers, they aren't in your master resume: ${invented.join(", ")}`]);
   await insertVersion(itemId, { content: shaped.md, note, author: "ai", sources: ["your instruction", ...(cur ? [`version ${cur.version}`] : [])] }, appId);
   return { status: await settleStatus(appId), question: r.question.trim() || null };
