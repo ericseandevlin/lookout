@@ -139,7 +139,7 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
     : run.added
       ? addedCopy(run.added, run.trigger === "url").body
       : run.found || run.report?.tally?.known || run.report?.tally?.unscored
-        ? noNewBody(run.found, run.report?.tally)
+        ? noNewBody(run.found, run.report?.tally, run.trigger === "url")
         : "Nothing new matched your profile. It'll look again on your schedule.";
   return (
     <Shell>
@@ -147,7 +147,7 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {failed ? <XIcon stroke={color.orange} /> : <CheckIcon size={15} stroke={color.orange} />}
-            <Eyebrow>{failed ? "Didn't finish" : addedCopy(run.added, run.trigger === "url" && run.added > 0).eyebrow}</Eyebrow>
+            <Eyebrow>{failed ? "Didn't finish" : run.trigger === "url" && !run.added ? "Link checked" : addedCopy(run.added, run.trigger === "url" && run.added > 0).eyebrow}</Eyebrow>
           </div>
           <Title>{title}</Title>
           <Body>{body}</Body>

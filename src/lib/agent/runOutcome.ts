@@ -34,7 +34,9 @@ export function doneStep(t: Pick<RunTally, "postings" | "known" | "dealbreaker" 
 }
 
 /** The search panel's line under "No new finds this time", when the search read postings but added none. */
-export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" | "dealbreaker" | "belowFloor" | "unscored"> | null | undefined): string {
+export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" | "dealbreaker" | "belowFloor" | "unscored"> | null | undefined, byLink = false): string {
+  // A pasted link that is already on the board: no search ran, so nothing "looks again" (walkthrough 12-08).
+  if (byLink && (t ? t.known > 0 && allKnown(t) : found > 0)) return "It's in the list below.";
   // Nothing scored at all: say that, not "read 0 matching postings" (#1456).
   if (!found && t?.unscored) return `${BRAND.name} couldn't score ${plural(t.unscored, "posting")} this time${t.known ? `, and ${t.known} ${t.known === 1 ? "is" : "are"} already on your board` : ""}. It'll read ${t.unscored === 1 ? "it" : "them"} again on your schedule.`;
   // Results already on the board are skipped before reading: nothing was read, all of it is there (#1125).
