@@ -350,7 +350,8 @@ describe("a question back that went unanswered (#2010)", () => {
     expect(v.current?.followUp).toBe(true);
     // The reason the first question was asked, then the question again.
     expect(v.current?.question).toMatch(/^Asked by .+ finds\. What did you build with AI-assisted prototyping yourself\?$/);
-    expect(completeJSON.mock.calls[1][0].user).toContain("Their newest answer is a question back to you");
+    expect(completeJSON.mock.calls[1][0].user).toContain("Their newest message is a question back to you");
+    expect(completeJSON.mock.calls[1][0].user).toContain("start with the answer to what they asked");
     // The thread is on screen: the first question and the question back.
     expect(v.turns.map((t) => t.answer)).toContain("What is this in reference to?");
   });

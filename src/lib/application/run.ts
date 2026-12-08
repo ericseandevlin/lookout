@@ -23,6 +23,7 @@ import { findTraps, removeTraps, stripBoilerplate, stripHidden, trapWordsIn } fr
 import { ensureMaster } from "./master";
 import { findOutreach, type OutreachItem } from "./outreach";
 import { roleSwaps } from "./masterCheck";
+import { keepPresent } from "./masterDates";
 import { askCurrency, askPer, asksBase, asksMinimum, asksOnlyPay, asksThousands, isSalaryQuestion, rangeBasis, suggestSalary } from "./salary";
 import { getActiveSearch } from "@/lib/searches";
 import {
@@ -353,7 +354,7 @@ async function draftResume(inp: DraftInputs, usage: Usage, rows: KeywordRow[]) {
   const stray = unapprovedIn(d.resume, inp.resume, rows);
   const facts = `${inp.resume}\n${inp.notes ?? ""}`;
   // The 10-second rules, held in code: one-sentence summary, Experience right after it (#129).
-  const shaped = shapeResume(humanize(withLinkedin(d.resume.trim(), inp.linkedinUrl)));
+  const shaped = shapeResume(humanize(keepPresent(inp.resume, withLinkedin(d.resume.trim(), inp.linkedinUrl))));
   // A bullet that left its job in the confirmed master is the Oct 18 bug coming back: say so (#131).
   const swaps = roleSwaps(inp.resume, shaped.md);
   const draft: Drafted = { content: shaped.md, note: resumeNote(keywords, { ...d, notes: [...d.notes, ...shaped.fixed, ...swaps] }, newNumbers(facts, d.resume)), sources: ["master resume", ...(inp.notes ? ["your experience notes"] : []), "posting"], question: null };

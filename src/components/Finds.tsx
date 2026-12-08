@@ -348,10 +348,10 @@ export function Finds() {
                   >
                     <div role="cell" style={{ display: "flex", gap: 6, alignItems: "center", position: "relative" }}>
                       {isNew(f) && <span data-tip="New this week" style={{ position: "absolute", left: -15, top: "50%", marginTop: -4, width: 8, height: 8, borderRadius: "50%", background: "#427D33" }} />}
-                      <IconBtn tip={f.pinned ? "Unpin" : "Pin"} onClick={() => toggle(f, "pinned")} pressed={f.pinned} style={iconState(f.pinned)}>
+                      <IconBtn tip={f.pinned ? "Unpin" : "Pin"} label={`${f.pinned ? "Unpin" : "Pin"}: ${f.role} at ${f.company}`} onClick={() => toggle(f, "pinned")} pressed={f.pinned} style={iconState(f.pinned)}>
                         <PinIcon size={15} sw={f.pinned ? 2.4 : 1.8} />
                       </IconBtn>
-                      <IconBtn tip={f.archived ? "Restore" : "Archive"} onClick={() => toggle(f, "archived")} pressed={f.archived} style={iconState(f.archived)}>
+                      <IconBtn tip={f.archived ? "Restore" : "Archive"} label={`${f.archived ? "Restore" : "Archive"}: ${f.role} at ${f.company}`} onClick={() => toggle(f, "archived")} pressed={f.archived} style={iconState(f.archived)}>
                         <ArchiveIcon size={15} sw={f.archived ? 2.4 : 1.8} />
                       </IconBtn>
                     </div>

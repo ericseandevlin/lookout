@@ -33,7 +33,7 @@ vi.mock("@/lib/ai/runs", async (orig) => {
 vi.mock("./discover", () => ({ loadContext: async () => ctx }));
 vi.mock("./searchProfile", () => ({ ensureSearchProfile: async () => ({ profile: { where: "New York, NY" }, rebuilt: false }) }));
 
-const { clearEvents, eventSearchRunning, findEvents, findEventsIfDue, getEventPrefs, getInterestSuggestions, listEvents, saveEventPrefs, searchEventsNow } = await import("./networking");
+const { clearEvents, eventSearchRunning, eventsEverSearched, findEvents, findEventsIfDue, getEventPrefs, getInterestSuggestions, listEvents, saveEventPrefs, searchEventsNow } = await import("./networking");
 const { emptyUsage } = await import("@/lib/ai/llm");
 
 const ymd = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10);
@@ -221,7 +221,13 @@ describe("findEvents", () => {
     expect(online).toMatchObject({ place: "Online", miles: null });
     const [p] = await db.select().from(schema.profiles).where(eq(schema.profiles.userId, userId));
     expect(p.eventsSearchedAt).toBeInstanceOf(Date);
+    expect(await eventsEverSearched(userId)).toBe(true);
     expect(webSearch.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it("says no event search has run before the first one (walkthrough 12-08)", async () => {
+    await db.update(schema.profiles).set({ eventsSearchedAt: null }).where(eq(schema.profiles.userId, userId));
+    expect(await eventsEverSearched(userId)).toBe(false);
   });
 
   it("skips events from pages it never read, and ones already on the board", async () => {

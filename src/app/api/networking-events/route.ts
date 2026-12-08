@@ -1,7 +1,7 @@
 import { featureOn } from "@/lib/features";
 import { z } from "zod";
 import { authed, body, json, HttpError } from "@/lib/api";
-import { eventSearchRunning, getEventPrefs, getInterestSuggestions, listEvents, saveEventPrefs } from "@/lib/agent/networking";
+import { eventSearchRunning, eventsEverSearched, getEventPrefs, getInterestSuggestions, listEvents, saveEventPrefs } from "@/lib/agent/networking";
 import { EVENT_FREQS, EVENT_REACH, MILES, type NetworkingEvent } from "@/lib/networking";
 
 /** Networking events for the Events page (#7, #265): pinned and archived flags included. Past ones are cleared on read. */
@@ -25,7 +25,7 @@ export const GET = authed(async (_req, { user }) => {
     fit: r.fit,
     miles: r.miles,
   }));
-  return json({ events, prefs: await getEventPrefs(user.id), suggestions: await getInterestSuggestions(user.id), searching: await eventSearchRunning(user.id) });
+  return json({ events, prefs: await getEventPrefs(user.id), suggestions: await getInterestSuggestions(user.id), searching: await eventSearchRunning(user.id), searched: await eventsEverSearched(user.id) });
 });
 
 const Prefs = z.object({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { looseDates } from "./masterDates";
+import { keepPresent, looseDates } from "./masterDates";
 
 // A source file where each job's dates sit on its title line, the way a one-column PDF reads.
 const source = `Jane Doe
@@ -162,5 +162,36 @@ Staff Engineer | 2010 - 2011`;
     // ISO year and month stays a month: "2019-05" is not 2019 to 2005, and a full ISO date is left alone.
     expect(looseDates("### Designer | Acme | May 2019 - Present", "Designer, Acme 2019-05 - present")).toEqual([]);
     expect(looseDates("### Designer | Acme | 2019 - 2021", "Designer, Acme 2019-05-01")).toHaveLength(1);
+  });
+});
+
+describe("keepPresent (walkthrough 12-08)", () => {
+  const master = [
+    "### Hartwell Pruitt & Lowe LLP | Columbus, OH | 2018 - present",
+    "#### Senior Litigation Paralegal | 2021 - present",
+    "- Ran Relativity review.",
+    "#### Litigation Paralegal | 2018 - 2021",
+    "### Franklin County Public Defender | Columbus, OH | 2016 - 2018",
+  ].join("\n");
+  const now = new Date("2026-12-08T12:00:00Z");
+
+  it("puts back the master's open end when the draft wrote this month", () => {
+    const draft = ["### Hartwell Pruitt & Lowe LLP | Columbus, OH | 2018 – Dec 2026", "#### Senior Litigation Paralegal | 2021 – Dec 2026", "- Ran Relativity review."].join("\n");
+    expect(keepPresent(master, draft, now)).toBe(["### Hartwell Pruitt & Lowe LLP | Columbus, OH | 2018 – present", "#### Senior Litigation Paralegal | 2021 – present", "- Ran Relativity review."].join("\n"));
+  });
+
+  it("reads 12/2026, December 2026 and a bare 2026 as this month too", () => {
+    for (const end of ["12/2026", "December 2026", "2026"]) expect(keepPresent(master, `#### Senior Litigation Paralegal | 2021 - ${end}`, now)).toBe("#### Senior Litigation Paralegal | 2021 - present");
+  });
+
+  it("leaves ended roles, other months and masters with no open end alone", () => {
+    const ended = "#### Litigation Paralegal | 2018 – 2021";
+    expect(keepPresent(master, ended, now)).toBe(ended);
+    const lastYear = "#### Senior Litigation Paralegal | 2021 – Dec 2025";
+    expect(keepPresent(master, lastYear, now)).toBe(lastYear);
+    const otherMonth = "#### Senior Litigation Paralegal | 2021 – Mar 2026";
+    expect(keepPresent(master, otherMonth, now)).toBe(otherMonth);
+    const closed = "#### Senior Litigation Paralegal | 2021 - Nov 2026";
+    expect(keepPresent(closed, "#### Senior Litigation Paralegal | 2021 – Nov 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 – Nov 2026");
   });
 });
