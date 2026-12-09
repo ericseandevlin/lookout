@@ -81,7 +81,7 @@ export const isJunkKeyword = (term: string, posting?: string) => {
 
 export type Trap = { text: string; words: string[]; hidden: boolean };
 
-const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*(0+(\.0*)?|\.0+)(px|pt|em|rem|%)?\s*(;|"|'|!)|font-size\s*:\s*1px|opacity\s*:\s*0(\.0*)?\s*(;|"|')|(?<![\w-])color\s*:\s*(#fff(fff)?\b|white\b|rgba?\(\s*255\s*,\s*255\s*,\s*255)|(?<![\w-])(left|top|text-indent)\s*:\s*-\d{3,}|height\s*:\s*0(px)?\s*;[^"']*overflow\s*:\s*hidden|clip\s*:\s*rect\(0/i;
+const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*(0+(\.0*)?|\.0+)(px|pt|em|rem|%)?\s*(;|"|'|!)|font-size\s*:\s*1px|opacity\s*:\s*0(\.0*)?\s*(;|"|')|(?<![\w-])color\s*:\s*(#fff(fff)?\b|white\b|rgba?\(\s*255\s*,\s*255\s*,\s*255)|(?<![\w-])(left|top|text-indent)\s*:\s*-\d{3,}|height\s*:\s*0(px)?\s*;[^"']*overflow\s*:\s*hidden/i;
 
 /**
  * The same checks read one declaration at a time, so "!important" and the order of declarations don't matter (#971):
@@ -101,6 +101,11 @@ function hiddenByDeclarations(value: string) {
   const tiny = (v?: string) => zero(v) || (px(v) ?? 2) <= 1;
   // Far off screen by a margin or right/bottom offset; a small negative margin is layout, not hiding (#620).
   const offScreen = ["margin-left", "margin-top", "margin-right", "margin-bottom", "right", "bottom"].some((k) => (px(d.get(k)) ?? 0) <= -1000);
+  // A clip that leaves 1px or less either way: "rect(0 0 0 0)" or the screen-reader "rect(1px, 1px, 1px, 1px)". A clip that
+  // only starts at 0, "rect(0, 300px, 200px, 0)", shows its box (#2217).
+  const clip = d.get("clip")?.match(/^rect\(\s*(-?[\d.]+)(?:px)?[\s,]+(-?[\d.]+)(?:px)?[\s,]+(-?[\d.]+)(?:px)?[\s,]+(-?[\d.]+)(?:px)?\s*\)$/);
+  const clipped = !!clip && (Number(clip[2]) - Number(clip[4]) <= 1 || Number(clip[3]) - Number(clip[1]) <= 1);
+  const ink = color ? parseColor(color) : null;
   return (
     d.get("display") === "none" ||
     d.get("visibility") === "hidden" ||
@@ -113,14 +118,32 @@ function hiddenByDeclarations(value: string) {
     color === "transparent" ||
     (!!color && /^rgba\((.*,){3}\s*0(\.0*)?\s*\)$/.test(color)) ||
     (!!color && WHITE.test(color)) ||
+    // Near-white text, and text nearly as see-through as "opacity:0.01" (#2217).
+    (!!color && nearWhite(color)) ||
+    (!!ink && ink[3] < 0.05) ||
     // "transform:scale(0)" and "clip-path:inset(50%)" draw nothing (#1720).
     /\bscale[xy]?\(\s*0(\.0*)?\s*[,)]/.test(d.get("transform") ?? "") ||
     Number(d.get("clip-path")?.match(/^inset\(\s*(\d+(?:\.\d+)?)%/)?.[1] ?? 0) >= 50 ||
     offScreen ||
+    clipped ||
     ((zero(d.get("height")) || zero(d.get("max-height"))) && d.get("overflow") === "hidden") ||
     // The 1px box screen-reader text uses: no one sees it (#1720).
     (tiny(d.get("width")) && tiny(d.get("height")) && d.get("overflow") === "hidden")
   );
+}
+
+/**
+ * Text too close to white to read on a white page: relative luminance above 0.9, so #f5f5f5, #fefefe and snow, while
+ * #eee and #999 show (#2217). Opaque only; a see-through color is judged by its alpha.
+ */
+function nearWhite(color: string): boolean {
+  const c = parseColor(color);
+  if (!c || c[3] < 0.95) return false;
+  const [r, g, b] = c.slice(0, 3).map((v) => {
+    const x = Math.min(255, Math.max(0, v)) / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.9;
 }
 
 // White in the forms HIDDEN_STYLE's #fff and rgb(255, 255, 255) miss: "rgb(255 255 255)", "hsl(0, 0%, 100%)", "#ffffffff" (#1720).
@@ -143,7 +166,7 @@ const hiddenTag = (attrs: string): "hidden" | "white" | null => {
   // Hidden by its color alone, and that color is opaque white: a dark background shows it. Transparent text never shows.
   const colors = [...value.matchAll(/(?<![\w-])color\s*:([^;"']*)/gi)].map((c) => c[1].replace(/!\s*important/i, "").trim().toLowerCase());
   const opaqueWhite = (c: string) =>
-    (/^(?:#f{3}|#f{6}|white)$/.test(c) || WHITE.test(c)) && !/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$|\/\s*0(\.0*)?%?\s*\)$|^#f{3}0$|^#f{6}00$/.test(c);
+    (/^(?:#f{3}|#f{6}|white)$/.test(c) || WHITE.test(c) || nearWhite(c)) && !/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$|\/\s*0(\.0*)?%?\s*\)$|^#f{3}0$|^#f{6}00$/.test(c);
   if (!colors.length || !colors.every(opaqueWhite)) return "hidden";
   return hiddenStyle(value.replace(/(?<![\w-])color\s*:[^;"']*/gi, "")) ? "hidden" : "white";
 };
