@@ -137,14 +137,17 @@ const OTHER_SIGN = "([£€])";
 const NO_LEAD = String.raw`()(?<![\d.,$])`;
 const CODE_TRAIL = String.raw`(?=\s?(?:${CODES})\b)`;
 // "and" joins a range only after "between": "between $150,000 and $180,000" (#686).
+// "up to" joins a range when a lower amount comes right before it: "from $95,000 up to $125,000" (#2245). Alone, "up to
+// $180,000" stays one amount (#1725).
+const SEP = "(?:-|–|—|(?:up\\s+)?to)";
 const RANGES = [
-  range("", "(?:-|–|—|to)"),
+  range("", SEP),
   range(String.raw`\bbetween\s+`, "and"),
-  range("", "(?:-|–|—|to)", CODE_LEAD),
+  range("", SEP, CODE_LEAD),
   range(String.raw`\bbetween\s+`, "and", CODE_LEAD),
-  range("", "(?:-|–|—|to)", NO_LEAD, CODE_TRAIL),
+  range("", SEP, NO_LEAD, CODE_TRAIL),
   range(String.raw`\bbetween\s+`, "and", NO_LEAD, CODE_TRAIL),
-  range("", "(?:-|–|—|to)", OTHER_SIGN),
+  range("", SEP, OTHER_SIGN),
   range(String.raw`\bbetween\s+`, "and", OTHER_SIGN),
 ];
 // Euro and pound amounts written the European way: a dot or space between thousands, a comma before cents ("€60.000",

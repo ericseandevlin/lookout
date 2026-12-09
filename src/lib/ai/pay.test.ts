@@ -820,3 +820,18 @@ describe("a range given as labeled minimum and maximum amounts (#2244)", () => {
     expect(findPay(page(["Salary: $120,000 - $150,000", "Minimum 5 years of experience"]))).toMatchObject({ min: 120000, max: 150000 });
   });
 });
+
+describe('a range joined by "up to" (#2245)', () => {
+  const page = (line: string) => `<p>${line}</p>`;
+  it.each([
+    ["Salary range is from $95,000 up to $125,000", 95000, 125000],
+    ["Base pay from $40/hour up to $55/hour", 83200, 114400],
+    ["Compensation: $95K up to $125K per year", 95000, 125000],
+    ["Salary: £50,000 up to £60,000", 50000, 60000],
+    ["Pay: USD 95,000 up to 125,000", 95000, 125000],
+  ])("reads %j as both ends", (line, min, max) => expect(findPay(page(line))).toMatchObject({ min, max }));
+
+  it("a lone up to stays one amount (#1725)", () => {
+    expect(findPay(page("Base pay up to $180,000"))).toMatchObject({ min: 180000, max: 180000 });
+  });
+});
