@@ -427,16 +427,33 @@ function unsignedLabeled(text: string, html: string): Pay | null {
 
 /** Pay from a fetched page's HTML; `text` is the page's readable text if you already have it. */
 export function findPay(html: string, text?: string): Pay | null {
-  const t = text ?? htmlText(html);
-  const ranged = fromText(t);
-  // A range of total pay only: one base amount ("Base salary: $200,000") is still the better read (#2030).
-  return (
-    fromJsonLd(html) ??
-    fromGreenhouse(html) ??
-    fromAshby(html) ??
-    (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null)) ??
-    unsignedLabeled(t, html)
-  );
+  const fromWords = (t: string) => {
+    const ranged = fromText(t);
+    // A range of total pay only: one base amount ("Base salary: $200,000") is still the better read (#2030).
+    return (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null)) ?? unsignedLabeled(t, html);
+  };
+  // Last, the JSON-LD description: some boards (Eightfold, Netflix's) render with script and keep the job text only
+  // there, pay sentence included (#2223).
+  return fromJsonLd(html) ?? fromGreenhouse(html) ?? fromAshby(html) ?? fromWords(text ?? htmlText(html)) ?? fromWords(jsonLdDescription(html));
+}
+
+/** The text of every JobPosting description in the page's JSON-LD, escaped HTML ("&lt;p&gt;") included (#2223). */
+function jsonLdDescription(html: string): string {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try {
+      data = JSON.parse(m[1]);
+    } catch {
+      continue;
+    }
+    for (const node of [data].flat(2) as Record<string, unknown>[]) {
+      for (const n of (node?.["@graph"] as Record<string, unknown>[] | undefined) ?? [node]) {
+        if (typeof n?.description === "string" && /JobPosting/i.test(String(n["@type"]))) out.push(htmlText(decodeEntities(n.description)));
+      }
+    }
+  }
+  return out.join("\n");
 }
 
 // Pay written in a currency the reader above doesn't parse: "70-90k € brutto", "¥8,000,000", "₹25,00,000", "SEK 50 000"
