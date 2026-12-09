@@ -20,6 +20,17 @@ describe("findPay", () => {
     expect(findPay(html)).toMatchObject({ min: 36000, max: 45000, currency: "EUR", source: "pay range" });
   });
 
+  it("reads Greenhouse pay_ranges with a dollar prefix, cents after a comma, a sign after, or lakh grouping (#2200)", () => {
+    const gh = (min: string, max: string, cur: string) =>
+      `<html><script>window.x={"pay_ranges":[{"title":"Salary","description":"x","min":"${min}","max":"${max}","currency_type":"${cur}"}]}</script></html>`;
+    expect(findPay(gh("CA$120,000", "CA$150,000", "CAD"))).toEqual({ min: 120000, max: 150000, currency: "CAD", source: "pay range" });
+    expect(findPay(gh("€60.000,00", "€70.000,00", "EUR"))).toEqual({ min: 60000, max: 70000, currency: "EUR", source: "pay range" });
+    expect(findPay(gh("60 000 €", "70 000 €", "EUR"))).toEqual({ min: 60000, max: 70000, currency: "EUR", source: "pay range" });
+    expect(findPay(gh("₹25,00,000", "₹40,00,000", "INR"))).toEqual({ min: 2500000, max: 4000000, currency: "INR", source: "pay range" });
+    expect(findPay(gh("$120,000.00", "$150,000.00", "USD"))).toEqual({ min: 120000, max: 150000, currency: "USD", source: "pay range" });
+    expect(findPay(gh("", "$150,000", "USD"))).toBeNull();
+  });
+
   it("reads Greenhouse pay_ranges in pounds with British separators (#962)", () => {
     const html = `<html><script>window.x={"pay_ranges":[{"title":"Salary","description":"x","min":"£60,000","max":"£70,000","currency_type":"GBP"}]}</script></html>`;
     expect(findPay(html)).toMatchObject({ min: 60000, max: 70000, currency: "GBP", source: "pay range" });
