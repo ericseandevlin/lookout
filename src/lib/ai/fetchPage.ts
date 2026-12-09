@@ -211,6 +211,45 @@ export function workableToHtml(json: string): string | null {
 }
 
 /**
+ * Gem posting pages are script shells with only the title (#2235). The posting is public JSON at
+ * api.gem.com/job_board/v0/{board}/job_posts/{id}. Returns that address for jobs.gem.com/{board}/{id}, else null.
+ */
+export function gemApi(rawUrl: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.hostname.toLowerCase() !== "jobs.gem.com") return null;
+  const [board, id] = u.pathname.split("/").filter(Boolean);
+  if (!board || !id || !/^[a-z0-9_-]+$/i.test(board) || !/^[A-Za-z0-9_-]{16,}$/.test(id)) return null;
+  return `https://api.gem.com/job_board/v0/${encodeURIComponent(board)}/job_posts/${id}`;
+}
+
+/** The Gem posting JSON as a small HTML page, like workableToHtml (#2235). Null if it isn't one. */
+export function gemToHtml(json: string): string | null {
+  try {
+    const j = JSON.parse(json) as Record<string, unknown>;
+    if (!j || typeof j.title !== "string" || typeof j.content !== "string") return null;
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    const named = (v: unknown) => str((v as { name?: unknown } | null)?.name);
+    const offices = (Array.isArray(j.offices) ? j.offices : []).map((o) => named((o as { location?: unknown } | null)?.location) || named(o));
+    const words = (v: unknown) => str(v).replace(/_/g, " ");
+    const facts = [
+      ["Location", [...new Set([named(j.location), ...offices].filter(Boolean))].join("; ")],
+      ["Workplace", words(j.location_type)],
+      ["Type", words(j.employment_type)],
+      ["Department", (Array.isArray(j.departments) ? j.departments : []).map(named).filter(Boolean).join(", ")],
+      ["Posted", str(j.first_published_at).slice(0, 10)],
+    ].filter(([, v]) => v);
+    return `<title>${esc(j.title)}</title>\n${facts.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("\n")}\n${j.content}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Oracle Recruiting Cloud posting pages are script shells as well: the HTML holds only "<Company> Candidate Experience
  * page" (#2219). The posting is public JSON from the site's REST API. Returns that address for
  * <host>.oraclecloud.com/hcmUI/CandidateExperience/[<locale>/]sites/<site>/job/<id> and .../requisitions/preview/<id>,
@@ -298,6 +337,14 @@ export async function fetchPage(rawUrl: string): Promise<Fetched> {
   if (oracle) {
     try {
       const html = oracleToHtml((await fetchRaw(oracle)).html);
+      if (html) return { url: rawUrl, html };
+    } catch {}
+  }
+  // Gem: a removed posting answers 404; the page shows that too, so any miss falls back to it (#2235).
+  const gem = gemApi(rawUrl);
+  if (gem) {
+    try {
+      const html = gemToHtml((await fetchRaw(gem)).html);
       if (html) return { url: rawUrl, html };
     } catch {}
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breezyLabels, decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
+import { breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, greenhouseJobPost, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 import { stripBoilerplate } from "@/lib/application/posting";
 
@@ -291,6 +291,47 @@ describe("jsonLdJobText: script-shell pages like Ashby (#2233)", () => {
     expect(jsonLdJobText(shell(ld({ "@type": "Organization", description: job })), "")).toBeNull();
     expect(jsonLdJobText(shell(`<script type="application/ld+json">{not json}</script>`), "")).toBeNull();
     expect(jsonLdJobText("<p>No JSON-LD.</p>", "")).toBeNull();
+  });
+});
+
+describe("Gem postings (#2235)", () => {
+  it.each([
+    ["https://jobs.gem.com/gem/am9icG9zdDoxt66pB6mvVDH0kCIS4bLF", "https://api.gem.com/job_board/v0/gem/job_posts/am9icG9zdDoxt66pB6mvVDH0kCIS4bLF"],
+    ["https://jobs.gem.com/acme-co/am9icG9zdDoxt66pB6mvVDH0kCIS4bLF?src=linkedin", "https://api.gem.com/job_board/v0/acme-co/job_posts/am9icG9zdDoxt66pB6mvVDH0kCIS4bLF"],
+  ])("maps %s to the JSON address", (page, api) => expect(gemApi(page)).toBe(api));
+
+  it.each(["https://jobs.gem.com/gem", "https://jobs.gem.com/gem/short", "http://jobs.gem.com/gem/am9icG9zdDoxt66pB6mvVDH0kCIS4bLF", "https://www.gem.com/gem/am9icG9zdDoxt66pB6mvVDH0kCIS4bLF", "not a url"])(
+    "leaves %s alone",
+    (url) => expect(gemApi(url)).toBeNull(),
+  );
+
+  it("turns the posting JSON into a page with its facts and full text", () => {
+    const html = gemToHtml(
+      JSON.stringify({
+        title: "Engineering Manager (AI Products)",
+        content: "<h2>Role Details</h2><p>Lead the team that builds Gem's AI sourcing products.</p>",
+        location: { name: "San Francisco, United States" },
+        offices: [{ name: "San Francisco", location: { name: "San Francisco, United States" } }, { name: "New York", location: { name: "New York, United States" } }],
+        location_type: "hybrid",
+        employment_type: "full_time",
+        departments: [{ name: "Engineering" }],
+        first_published_at: "2026-03-05T00:36:12.573Z",
+      }),
+    )!;
+    const t = pageToText(html);
+    expect(t).toContain("TITLE: Engineering Manager (AI Products)");
+    expect(t).toContain("Location: San Francisco, United States; New York, United States");
+    expect(t).toContain("Workplace: hybrid");
+    expect(t).toContain("Type: full time");
+    expect(t).toContain("Department: Engineering");
+    expect(t).toContain("Posted: 2026-03-05");
+    expect(t).toContain("Lead the team that builds Gem's AI sourcing products.");
+  });
+
+  it("returns null for JSON that isn't a posting", () => {
+    expect(gemToHtml("{}")).toBeNull();
+    expect(gemToHtml('{"title":"No content"}')).toBeNull();
+    expect(gemToHtml("not json")).toBeNull();
   });
 });
 
