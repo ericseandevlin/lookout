@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
+import { decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 
 describe("isPublicIp", () => {
@@ -299,4 +299,62 @@ describe("Workable postings (#2209)", () => {
   });
 
   it.each(["{}", "<html>", "null", JSON.stringify({ title: "PM" })])("returns null for %s", (j) => expect(workableToHtml(j)).toBeNull());
+});
+
+describe("Oracle Recruiting Cloud postings (#2219)", () => {
+  const api = (host: string, site: string, id: string) =>
+    `https://${host}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%22${id}%22,siteNumber=${site}`;
+  it.each([
+    ["https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210664604", api("jpmc.fa.oraclecloud.com", "CX_1001", "210664604")],
+    ["https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/sites/CX_1001/job/210664604/", api("jpmc.fa.oraclecloud.com", "CX_1001", "210664604")],
+    ["https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_45001/requisitions/preview/333289/?keyword=x", api("eeho.fa.us2.oraclecloud.com", "CX_45001", "333289")],
+    ["https://acme.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en-GB/sites/CX/job/12/apply/email", api("acme.fa.em2.oraclecloud.com", "CX", "12")],
+  ])("maps %s to the JSON address", (page, want) => expect(oracleApi(page)).toBe(want));
+
+  it.each([
+    "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001", // the board
+    "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/requisitions?keyword=pm", // its search
+    "http://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210664604",
+    "https://oraclecloud.com.evil.example/hcmUI/CandidateExperience/en/sites/CX/job/1",
+    "https://jpmc.fa.oraclecloud.com/fscmUI/faces/job/1", // another Oracle Cloud app
+    "not a url",
+  ])("leaves %s alone", (u) => expect(oracleApi(u)).toBeNull());
+
+  const posting = {
+    Id: "210664604",
+    Title: "Private Client Advisor <Silverthorne>",
+    PrimaryLocation: "Silverthorne, CO, United States",
+    secondaryLocations: [{ Name: "Denver, CO, United States" }],
+    otherWorkLocations: [],
+    WorkplaceType: "",
+    JobSchedule: "Full time",
+    Category: "Advisors",
+    ExternalPostedStartDate: "2026-12-07T22:11:08+00:00",
+    requisitionFlexFields: [{ Prompt: "Base Pay/Salary", Value: "Silverthorne,CO $56,520.00-$60,000.00" }, { Prompt: "Empty", Value: null }],
+    ExternalDescriptionStr: "<p>Advise families on their finances.</p>",
+    ExternalResponsibilitiesStr: "",
+    ExternalQualificationsStr: "<ul><li>FINRA Series 7</li></ul>",
+    OrganizationDescriptionStr: "<p>Consumer banking.</p>",
+    CorporateDescriptionStr: "<p>A leading bank.</p>",
+  };
+
+  it("turns the posting JSON into a page the reader keeps, pay included", () => {
+    const t = pageToText(oracleToHtml(JSON.stringify({ items: [posting] }))!);
+    expect(t).toContain("TITLE: Private Client Advisor <Silverthorne>");
+    expect(t).toMatch(/PAY ON PAGE.*USD 56,520 to 60,000 a year/);
+    expect(t).toContain("Location: Silverthorne, CO, United States; Denver, CO, United States");
+    expect(t).toContain("Schedule: Full time");
+    expect(t).toContain("Posted: 2026-12-07");
+    expect(t).toContain("Advise families on their finances.");
+    expect(t).toContain("Qualifications");
+    expect(t).toContain("FINRA Series 7");
+    expect(t).toContain("A leading bank.");
+    expect(t).not.toContain("Responsibilities");
+    expect(t).not.toContain("Workplace:");
+    expect(t).not.toContain("Empty:");
+  });
+
+  it.each(["{}", "<html>", "null", JSON.stringify({ items: [] }), JSON.stringify({ items: [{ Title: "PM" }] })])("returns null for %s", (j) =>
+    expect(oracleToHtml(j)).toBeNull(),
+  );
 });
