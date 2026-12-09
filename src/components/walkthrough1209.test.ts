@@ -22,4 +22,9 @@ describe("walkthrough 12-09", () => {
     expect(iv).toContain("`${data.sitting.private} of them private`");
     expect(iv).toContain("`, ${kept} of them private`");
   });
+
+  it("a find's Not a match reason counts against the fit", () => {
+    // Seen: "Perioperative or procedural experience is not required here, but the unit focus is not stated".
+    expect(read("../lib/agent/discover.ts")).toContain("Each one counts against the fit; never something the posting does not ask for");
+  });
 });

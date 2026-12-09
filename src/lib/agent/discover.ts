@@ -315,7 +315,7 @@ const Scored = z.object({
   description: z.string().describe("Two plain sentences on the role"),
   score: z.number().int().min(1).max(5).describe("Fit: 5 = bullseye, 4 = strong with one gap, 3 = sideways, 2 = weak, 1 = poor"),
   reasons_match: z.array(z.string()).describe("Up to 4 short, specific reasons it fits, addressed to the candidate as 'you'"),
-  reasons_gap: z.array(z.string()).describe("Up to 3 short, specific reasons it may not fit"),
+  reasons_gap: z.array(z.string()).describe("Up to 3 short, specific reasons it may not fit. Each one counts against the fit; never something the posting does not ask for (#1662)"),
   location_fit: z.boolean().describe("True if location and work mode fit the stated preferences (or none were given)"),
   dealbreaker: z.boolean().describe("True only if it clearly hits something the candidate ruled out"),
 });
