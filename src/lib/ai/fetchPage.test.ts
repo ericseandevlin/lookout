@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, greenhouseJobPost, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
+import { breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, ghJidBoards, ghJidOf, greenhouseJobPost, greenhouseToHtml, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 import { stripBoilerplate } from "@/lib/application/posting";
+import { boardFromHtml } from "@/lib/application/scan";
 
 describe("isPublicIp", () => {
   it.each(["10.0.0.5", "127.0.0.1", "172.17.0.1", "172.19.0.11", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1"])(
@@ -332,6 +333,51 @@ describe("Gem postings (#2235)", () => {
     expect(gemToHtml("{}")).toBeNull();
     expect(gemToHtml('{"title":"No content"}')).toBeNull();
     expect(gemToHtml("not json")).toBeNull();
+  });
+});
+
+describe("company links with ?gh_jid= (#2237)", () => {
+  it.each([
+    ["https://stripe.com/jobs/search?gh_jid=8138044", "8138044"],
+    ["https://careers.airbnb.com/positions/8365363?gh_jid=8365363", "8365363"],
+    ["https://boards.greenhouse.io/figma/jobs/6280374004?gh_jid=6280374004", null],
+    ["https://job-boards.greenhouse.io/embed/job_app?for=acme&gh_jid=1", null],
+    ["https://stripe.com/jobs/search?gh_jid=abc", null],
+    ["http://stripe.com/jobs/search?gh_jid=8138044", null],
+    ["https://stripe.com/jobs", null],
+    ["not a url", null],
+  ])("%s -> %s", (url, id) => expect(ghJidOf(url)).toBe(id));
+
+  it("asks the board the page embeds, else the names from the host", () => {
+    expect(ghJidBoards("https://careers.acme.com/job?gh_jid=1", '<script src="https://boards.greenhouse.io/embed/job_board/js?for=acmeinc"></script>')).toEqual(["acmeinc"]);
+    expect(ghJidBoards("https://careers.acme-co.co.uk/job?gh_jid=1", "<p>No embed.</p>")).toEqual(["acme-co", "acmeco"]);
+  });
+
+  it("the board link on the page it returns is one auto-apply can find again", () => {
+    expect(boardFromHtml('<link rel="alternate" href="https://boards-api.greenhouse.io/v1/boards/stripe/jobs/8138044">')).toBe("stripe");
+  });
+
+  it("turns the Greenhouse job JSON into a page with title, location, pay and text", () => {
+    const html = greenhouseToHtml(
+      JSON.stringify({
+        title: "Backend Engineer, Payments",
+        location: { name: "Seattle, WA" },
+        content: "&lt;p&gt;Build the systems that move money for millions of businesses.&lt;/p&gt;",
+        questions: [],
+        pay_input_ranges: [{ title: "US", min_cents: 18000000, max_cents: 25000000, currency_type: "USD" }],
+      }),
+    )!;
+    const t = pageToText(html);
+    expect(t).toContain("TITLE: Backend Engineer, Payments");
+    expect(t).toContain("Location: Seattle, WA");
+    expect(t).toContain("Build the systems that move money");
+    expect(t).not.toContain("&lt;p");
+  });
+
+  it("returns null for JSON that isn't a Greenhouse job", () => {
+    expect(greenhouseToHtml("{}")).toBeNull();
+    expect(greenhouseToHtml('{"title":"No content","questions":[]}')).toBeNull();
+    expect(greenhouseToHtml("not json")).toBeNull();
   });
 });
 
