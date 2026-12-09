@@ -757,3 +757,35 @@ describe("a labeled range with no currency, on a page that names its country (#2
     expect(findPay(us, `Salary Range: 242,900.00-323,800.00\nThe range for this role is $200,000 - $250,000`)).toMatchObject({ min: 200000, max: 250000 });
   });
 });
+
+describe("pay in the JSON-LD description (#2223)", () => {
+  const ld = (posting: Record<string, unknown>) =>
+    `<html><head><script type="application/ld+json">${JSON.stringify({ "@context": "http://schema.org", "@type": "JobPosting", title: "AI Engineer", ...posting })}</script></head><body><div id="root"></div></body></html>`;
+
+  it("reads a range written only in the description, as on a Netflix posting", () => {
+    const html = ld({ description: "Netflix is one of the world's leading entertainment services.\nThe range for this role is $500,000.00 - $860,000.00.\nAt Netflix..." });
+    expect(findPay(html)).toEqual({ min: 500000, max: 860000, currency: "USD", source: "text" });
+  });
+
+  it("reads escaped HTML in the description", () => {
+    expect(findPay(ld({ description: "&lt;p&gt;Pay range: &lt;b&gt;$150,000 &amp;ndash; $200,000&lt;/b&gt;&lt;/p&gt;" }))).toMatchObject({ min: 150000, max: 200000 });
+  });
+
+  it("reads a description inside @graph", () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({ "@graph": [{ "@type": "Organization", description: "Pay: $1 - $2" }, { "@type": "JobPosting", description: "<p>Salary range: $120,000 - $140,000</p>" }] })}</script>`;
+    expect(findPay(html)).toMatchObject({ min: 120000, max: 140000 });
+  });
+
+  it("prefers the page text, then baseSalary, over the description", () => {
+    const desc = { description: "The range for this role is $500,000 - $860,000." };
+    expect(findPay(`${ld(desc)}<p>Salary range: $150,000 - $200,000</p>`)).toMatchObject({ min: 150000, max: 200000 });
+    const salaried = ld({ ...desc, baseSalary: { currency: "USD", value: { minValue: 100000, maxValue: 120000, unitText: "YEAR" } } });
+    expect(findPay(salaried)).toMatchObject({ min: 100000, max: 120000, source: "structured data" });
+  });
+
+  it("ignores descriptions on other types and broken JSON", () => {
+    expect(findPay(`<script type="application/ld+json">${JSON.stringify({ "@type": "Organization", description: "Salary range: $150,000 - $200,000" })}</script>`)).toBeNull();
+    expect(findPay(`<script type="application/ld+json">{"@type": "JobPosting", "description": "Salary range: $150,000 - </script>`)).toBeNull();
+    expect(findPay(ld({ description: "No pay here." }))).toBeNull();
+  });
+});
