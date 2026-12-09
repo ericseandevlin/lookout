@@ -6,6 +6,7 @@ import { Agent, fetch } from "undici";
 import { decodeEntities, stripHtml } from "./entities";
 import { findPay, payLine } from "./pay";
 import { BRAND } from "@/lib/brand";
+import { boardFromHtml, boardGuesses, parseGreenhouse } from "@/lib/application/scan";
 
 /**
  * Fetch a public web page safely. Users paste arbitrary links, so this must
@@ -310,6 +311,52 @@ export function oracleToHtml(json: string): string | null {
   }
 }
 
+/**
+ * A company careers link with ?gh_jid= (#2237): the job id, or null for any other link. Greenhouse's own hosts carry
+ * the board in the path and are read as they are.
+ */
+export function ghJidOf(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:" || /(^|\.)greenhouse\.io$/i.test(u.hostname)) return null;
+    const id = u.searchParams.get("gh_jid");
+    return id && /^\d+$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The boards to ask for a gh_jid link: the one the page embeds, else the names its host suggests, as ghEmbedOrJob does. */
+export function ghJidBoards(rawUrl: string, html: string): string[] {
+  const found = boardFromHtml(html);
+  return found ? [found] : boardGuesses(new URL(rawUrl).hostname);
+}
+
+/** The Greenhouse job JSON as a small page: title, location, pay and the description. Null if it isn't one. */
+export function greenhouseToHtml(json: string): string | null {
+  try {
+    const job = JSON.parse(json) as { title?: unknown };
+    const { postingHtml } = parseGreenhouse(job);
+    return postingHtml && typeof job.title === "string" ? `<title>${esc(job.title)}</title>\n${postingHtml}` : null;
+  } catch {
+    return null;
+  }
+}
+
+async function ghJidPosting(rawUrl: string, id: string, html: string): Promise<string | null> {
+  for (const board of ghJidBoards(rawUrl, html)) {
+    const api = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs/${id}`;
+    try {
+      const posting = greenhouseToHtml((await fetchRaw(`${api}?questions=true&pay_transparency=true`)).html);
+      // The link keeps the board findable: auto-apply reads this page again to find it (boardFromHtml in ghEmbedOrJob).
+      if (posting) return `<link rel="alternate" href="${api}">\n${posting}`;
+    } catch {
+      // try the next board
+    }
+  }
+  return null;
+}
+
 /** url: where the page landed. redirects: every address a redirect sent it to, in order, the last being url; only when there were any (#1925). */
 export type Fetched = { url: string; html: string; redirects?: string[] };
 
@@ -347,6 +394,23 @@ export async function fetchPage(rawUrl: string): Promise<Fetched> {
       const html = gemToHtml((await fetchRaw(gem)).html);
       if (html) return { url: rawUrl, html };
     } catch {}
+  }
+  // A company page with ?gh_jid= may build the job in the browser (Stripe shows its open-roles list): read the job from
+  // its Greenhouse board. No board answers: the page as it is, so link checks still see what it shows (#2237).
+  const ghJid = ghJidOf(rawUrl);
+  if (ghJid) {
+    let page: Fetched;
+    try {
+      page = await fetchRaw(rawUrl);
+    } catch (e) {
+      // Gone is gone. A bot wall or a timeout: the board names from the host may still answer.
+      if (e instanceof FetchError && /answered (404|410)/.test(e.message)) throw e;
+      const posting = await ghJidPosting(rawUrl, ghJid, "");
+      if (posting) return { url: rawUrl, html: posting };
+      throw e;
+    }
+    const posting = await ghJidPosting(rawUrl, ghJid, page.html);
+    return posting ? { ...page, html: posting } : page;
   }
   return fetchRaw(rawUrl);
 }
