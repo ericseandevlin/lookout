@@ -290,15 +290,52 @@ function onDarkBackground(html: string, at: number, ownAttrs: string, sheet: She
   const own = tagBackground(ownAttrs, sheet);
   if (own) return own === "dark";
   let nearest: "dark" | "light" | null = null;
-  const re = /<(\w+)\b([^>]*)>/g;
-  for (let m = re.exec(html); m && m.index < at; m = re.exec(html)) {
-    if (m[0].endsWith("/>")) continue;
-    const bg = tagBackground(m[2], sheet);
+  for (let t = nextTag(html, 0); t && t.index < at; t = nextTag(html, t.end)) {
+    if (t.selfClosing) continue;
+    const bg = tagBackground(t.attrs, sheet);
     if (!bg) continue;
-    const close = closingTag(html, m[1], re.lastIndex);
+    const close = closingTag(html, t.name, t.end);
     if (!close || close.start > at) nearest = bg;
   }
   return nearest === "dark";
+}
+
+type Tag = { index: number; name: string; attrs: string; end: number; selfClosing: boolean };
+
+/**
+ * The next opening tag at or after `from`. A quoted attribute value may hold ">", as a browser reads it:
+ * `<div data-x=">" style="display:none">` ends at its last ">", so its style is read (#2227). A quote with no
+ * partner ends nothing; the tag then ends at its first ">", as before.
+ */
+function nextTag(html: string, from: number): Tag | null {
+  const re = /<(\w+)\b/g;
+  re.lastIndex = from;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    let i = re.lastIndex;
+    let end = -1;
+    while (i < html.length) {
+      const c = html[i];
+      if (c === ">") {
+        end = i + 1;
+        break;
+      }
+      if (c === "=") {
+        let j = i + 1;
+        while (j < html.length && /\s/.test(html[j])) j++;
+        const q = html[j];
+        const close = q === '"' || q === "'" ? html.indexOf(q, j + 1) : -1;
+        if (close > 0) {
+          i = close + 1;
+          continue;
+        }
+      }
+      i++;
+    }
+    if (end < 0) return null;
+    const attrs = html.slice(re.lastIndex, end - 1);
+    return { index: m.index, name: m[1], attrs, end, selfClosing: attrs.endsWith("/") };
+  }
+  return null;
 }
 
 /** Where the element opened just before `from` ends, counting nested tags of the same name (#616). */
@@ -373,18 +410,18 @@ export function stripHidden(html: string): { html: string; hidden: string[] } {
   let at = 0;
   let sheet: Sheet | null = null;
   const vis = /<style\b/i.test(html) ? visibilitySheet(html) : null;
-  const re = /<(\w+)\b([^>]*)>/g;
-  for (let m = re.exec(html); m; m = re.exec(html)) {
+  for (let m = nextTag(html, 0); m; m = nextTag(html, m.end)) {
+    if (m.selfClosing) continue;
     // A <template> is never drawn (#1720).
-    if (m[0].endsWith("/>")) continue;
-    const how = /^template$/i.test(m[1]) ? "hidden" : (hiddenTag(m[2]) ?? (vis && hiddenBySheet(m[2], vis) ? "hidden" : null));
-    if (!how || (how === "white" && onDarkBackground(html, m.index, m[2], (sheet ??= styleSheet(html))))) continue;
-    const close = closingTag(html, m[1], re.lastIndex);
+    const how = /^template$/i.test(m.name) ? "hidden" : (hiddenTag(m.attrs) ?? (vis && hiddenBySheet(m.attrs, vis) ? "hidden" : null));
+    if (!how || (how === "white" && onDarkBackground(html, m.index, m.attrs, (sheet ??= styleSheet(html))))) continue;
+    const close = closingTag(html, m.name, m.end);
     if (!close) continue;
-    const t = html.slice(re.lastIndex, close.start).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const t = html.slice(m.end, close.start).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     if (t) hidden.push(t);
     out += `${html.slice(at, m.index)} `;
-    at = re.lastIndex = close.end;
+    at = close.end;
+    m = { ...m, end: close.end };
   }
   return { html: out + html.slice(at), hidden };
 }
