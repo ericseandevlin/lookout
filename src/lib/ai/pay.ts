@@ -93,6 +93,23 @@ function fromGreenhouse(html: string): Pay | null {
   return min && max ? annual(min, max, "YEAR", cur, "pay range") : null;
 }
 
+/**
+ * Ashby leaves baseSalary out of its JSON-LD when a posting has several ranges ("Multiple Ranges"), and draws the page by
+ * script, so the text has no pay either. Its embedded app data still carries the range as text: "$160K - $225K" (#2204).
+ */
+function fromAshby(html: string): Pay | null {
+  const raw = html.match(/"scrapeableCompensationSalarySummary"\s*:\s*("(?:[^"\\]|\\.)*")/)?.[1];
+  if (!raw) return null;
+  let summary: unknown;
+  try {
+    summary = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const r = typeof summary === "string" && summary.trim() ? fromText(summary) : null;
+  return r && !r.total ? { ...r.pay, source: "pay range" } : null;
+}
+
 // A dollar amount: $224,000 / $224K / $224000 / $55.50 (hourly). The second end of a range may drop the "$" ("$224,000 - 308,000").
 const AMT = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?\s?[kK]\b|\d{4,7}(?:\.\d+)?|\d{2,3}(?:\.\d{1,2})?`;
 // A unit right after the first end, as in "$95/hr - $110/hr" or "$95 an hour - $110 an hour" (#682).
@@ -350,7 +367,7 @@ export function findPay(html: string, text?: string): Pay | null {
   const t = text ?? htmlText(html);
   const ranged = fromText(t);
   // A range of total pay only: one base amount ("Base salary: $200,000") is still the better read (#2030).
-  return fromJsonLd(html) ?? fromGreenhouse(html) ?? (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null));
+  return fromJsonLd(html) ?? fromGreenhouse(html) ?? fromAshby(html) ?? (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null));
 }
 
 // Pay written in a currency the reader above doesn't parse: "70-90k € brutto", "¥8,000,000", "₹25,00,000", "SEK 50 000"

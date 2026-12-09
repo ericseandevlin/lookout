@@ -671,4 +671,17 @@ describe("equity as fairness is not stock (#2054)", () => {
   it("still skips a range named as stock equity", () => {
     expect(findPay("", "Equity grant of $50,000 - $80,000 over four years.")).toBeNull();
   });
+
+  it("reads Ashby's pay summary when its JSON-LD has no salary, as with several ranges (#2204)", () => {
+    const ashby = (summary: string) =>
+      `<html><script type="application/ld+json">{"@type":"JobPosting","title":"Designer"}</script><script>window.__appData={"posting":{"compensationTierSummary":"x • Multiple Ranges","scrapeableCompensationSalarySummary":${JSON.stringify(summary)}}}</script></html>`;
+    expect(findPay(ashby("$160K - $225K"))).toEqual({ min: 160000, max: 225000, currency: "USD", source: "pay range" });
+    expect(findPay(ashby("€110K - €195.5K"))).toEqual({ min: 110000, max: 195500, currency: "EUR", source: "pay range" });
+    expect(findPay(ashby("CA$145K - CA$190K"))).toEqual({ min: 145000, max: 190000, currency: "CAD", source: "pay range" });
+    expect(findPay(ashby("$45 - $60 per hour"))).toEqual({ min: 93600, max: 124800, currency: "USD", source: "pay range" });
+    expect(findPay(ashby(""))).toBeNull();
+    // A JSON-LD salary still comes first.
+    const both = ashby("$160K - $225K").replace('"title":"Designer"', '"title":"Designer","baseSalary":{"currency":"USD","value":{"minValue":170000,"maxValue":200000,"unitText":"YEAR"}}');
+    expect(findPay(both)).toEqual({ min: 170000, max: 200000, currency: "USD", source: "structured data" });
+  });
 });
