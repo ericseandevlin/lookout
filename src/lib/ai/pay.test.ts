@@ -654,6 +654,17 @@ describe("a job site's own estimate is not posted pay (#1662)", () => {
   it("still reads posted pay further down the page", () => {
     expect(findPay("", "$95k - $140k\nSite estimate, not employer-provided\n\nSalary range: $105,000 - $130,000 per year")).toMatchObject({ min: 105000, max: 130000 });
   });
+  it("skips an estimate label on the line above the range", () => {
+    expect(findPay("", "Estimated salary\n$95,000 - $140,000 a year")).toBeNull();
+    expect(findPay("", "Pay estimate:\n$95,000 - $140,000")).toBeNull();
+  });
+  it("reads an employer's own sentence that calls its range estimated (#2213)", () => {
+    const palantir =
+      "Salary\nThe estimated salary range for this position is estimated to be $135,000 - $200,000/year. Total compensation for this position may also include Restricted Stock units, sign-on bonus and other potential future incentives.";
+    expect(findPay("", palantir)).toMatchObject({ min: 135000, max: 200000, currency: "USD" });
+    expect(findPay("", "Our estimated pay range for this role is $120,000 - $150,000 per year.")).toMatchObject({ min: 120000, max: 150000 });
+    expect(findPay("", "The estimated base salary for this role is $140,000 per year.")).toMatchObject({ min: 140000, max: 140000 });
+  });
 });
 
 describe("equity as fairness is not stock (#2054)", () => {

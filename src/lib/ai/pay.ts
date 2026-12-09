@@ -270,8 +270,9 @@ const namesTotal = (before: string, tail: string) => {
 };
 
 // A job site's own guess is not the employer's pay: "Estimated salary: $95k - $140k", or "$95k - $140k" with
-// "(site) estimate, not employer-provided" on the next line (#1662).
-const ESTIMATE_LABEL = /\b(?:estimated\s+(?:base\s+)?(?:salary|pay|compensation|range)|(?:salary|pay)\s+estimate)\b/i;
+// "(site) estimate, not employer-provided" on the next line (#1662). Only a label of just those words counts: an
+// employer's own sentence "The estimated salary range for this position is $135,000 - $200,000" is posted pay (#2213).
+const ESTIMATE_LABEL = /^\s*(?:[-•*·]\s*)?(?:estimated\s+(?:base\s+)?(?:salary|pay|compensation)(?:\s+range)?|estimated\s+range|(?:salary|pay)\s+estimate)\s*[:–-]?\s*$/i;
 const ESTIMATE_NOTE = /\bnot\s+(?:employer|company)[- ]provided\b|\bestimate\b[^\n]{0,40}\bnot\b[^\n]{0,10}\b(?:from|by)\s+the\s+employer\b/i;
 const estimated = (text: string, at: number, end: number) =>
   ESTIMATE_LABEL.test(label(text, at)) || ESTIMATE_NOTE.test(text.slice(end, end + 160).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 1).join(" "));
