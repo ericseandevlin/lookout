@@ -190,3 +190,32 @@ describe("fetchPage on a Workday posting (#724)", () => {
     expect(String(http.fetch.mock.calls[1][0])).toBe(wd);
   });
 });
+
+describe("fetchPage on a Workable posting (#2209)", () => {
+  const wk = "https://apply.workable.com/acme/j/2F83B48969/";
+  const api = "https://apply.workable.com/api/v2/accounts/acme/jobs/2F83B48969";
+  const json = JSON.stringify({ title: "Senior Engineer", state: "published", description: "<p>Build bot detection.</p>" });
+  beforeEach(() => {
+    http.fetch.mockReset();
+  });
+
+  it("reads the posting JSON and keeps the posting's own link", async () => {
+    http.fetch.mockResolvedValueOnce(page(json, { type: "application/json" }));
+    const r = await fetchPage(wk);
+    expect(String(http.fetch.mock.calls[0][0])).toBe(api);
+    expect(r.url).toBe(wk);
+    expect(r.html).toContain("<title>Senior Engineer</title>");
+    expect(r.html).toContain("Build bot detection.");
+  });
+
+  it.each([
+    // A closed job: the page's ?not_found=true redirect is what the link check reads (#1099).
+    ["a 404 from the JSON address", () => page("{}", { status: 404, type: "application/json" })],
+    ["an error from the JSON address", () => page("no", { status: 500 })],
+    ["JSON that isn't a posting", () => page("{}", { type: "application/json" })],
+  ])("falls back to the page on %s", async (_n, first) => {
+    http.fetch.mockResolvedValueOnce(first()).mockResolvedValueOnce(page("<p>shell</p>"));
+    expect(await fetchPage(wk)).toEqual({ url: wk, html: "<p>shell</p>" });
+    expect(String(http.fetch.mock.calls[1][0])).toBe(wk);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, pageToText, workdayApi, workdayToHtml } from "./fetchPage";
+import { decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 
 describe("isPublicIp", () => {
@@ -248,4 +248,55 @@ describe("greenhouseJobPost: form-only Greenhouse pages (#2206)", () => {
     expect(greenhouseJobPost("<script>window.__remixContext = {not json};</script>")).toBeNull();
     expect(greenhouseJobPost("<p>No Remix data at all.</p>")).toBeNull();
   });
+});
+
+describe("Workable postings (#2209)", () => {
+  it.each([
+    ["https://apply.workable.com/huggingface/j/2F83B48969/", "https://apply.workable.com/api/v2/accounts/huggingface/jobs/2F83B48969"],
+    ["https://apply.workable.com/huggingface/j/2f83b48969/apply/?utm_source=x", "https://apply.workable.com/api/v2/accounts/huggingface/jobs/2F83B48969"],
+    ["https://huggingface.workable.com/j/2F83B48969", "https://apply.workable.com/api/v2/accounts/huggingface/jobs/2F83B48969"],
+  ])("maps %s to the JSON address", (page, api) => expect(workableApi(page)).toBe(api));
+
+  it.each([
+    "https://apply.workable.com/huggingface/", // the board
+    "https://apply.workable.com/j/2F83B48969", // short link: no account until the redirect
+    "https://apply.workable.com/api/v2/accounts/huggingface/jobs/2F83B48969",
+    "https://jobs.workable.com/view/abc123/senior-engineer", // Workable's own job board
+    "http://apply.workable.com/huggingface/j/2F83B48969/",
+    "https://workable.com.evil.example/x/j/2F83B48969",
+    "https://apply.workable.com/huggingface/j/ab/",
+    "not a url",
+  ])("leaves %s alone", (u) => expect(workableApi(u)).toBeNull());
+
+  const posting = {
+    title: "Senior Engineer, Bot Detection <Signals>",
+    state: "published",
+    location: { city: "", country: "France", region: null },
+    locations: [{ city: "", country: "France" }, { city: "Berlin", region: "Berlin", country: "Germany" }],
+    workplace: "remote",
+    type: "full",
+    department: ["Product"],
+    published: "2026-11-20T00:00:00.000Z",
+    description: "<p>Build bot detection for the Hub.</p>",
+    requirements: "<ul><li>5 years of TypeScript</li></ul>",
+    benefits: "<p>Flexible hours.</p>",
+  };
+
+  it("turns the posting JSON into a page the reader keeps", () => {
+    const t = pageToText(workableToHtml(JSON.stringify(posting))!);
+    expect(t).toContain("TITLE: Senior Engineer, Bot Detection <Signals>");
+    expect(t).toContain("Location: France; Berlin, Berlin, Germany");
+    expect(t).toContain("Workplace: remote");
+    expect(t).toContain("Type: Full time");
+    expect(t).toContain("Build bot detection for the Hub.");
+    expect(t).toContain("5 years of TypeScript");
+    expect(t).toContain("Flexible hours.");
+    expect(t).not.toContain("no longer accepting");
+  });
+
+  it("says so when the posting is not published", () => {
+    expect(pageToText(workableToHtml(JSON.stringify({ ...posting, state: "closed" }))!)).toContain("no longer accepting applications");
+  });
+
+  it.each(["{}", "<html>", "null", JSON.stringify({ title: "PM" })])("returns null for %s", (j) => expect(workableToHtml(j)).toBeNull());
 });

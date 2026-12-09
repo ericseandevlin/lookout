@@ -156,6 +156,60 @@ export function workdayToHtml(json: string): string | null {
   }
 }
 
+/**
+ * Workable posting pages are script shells too: the HTML has the title and nothing else (#2209). The posting is public
+ * JSON at apply.workable.com/api/v2/accounts/{account}/jobs/{shortcode}. Returns that address for
+ * apply.workable.com/{account}/j/{shortcode} and the old {account}.workable.com/j/{shortcode}, else null.
+ */
+export function workableApi(rawUrl: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const parts = u.pathname.split("/").filter(Boolean);
+  const host = u.hostname.toLowerCase();
+  let account: string | undefined;
+  let code: string | undefined;
+  if (host === "apply.workable.com" && parts[1] === "j") [account, , code] = parts;
+  else if (/^[a-z0-9-]+\.workable\.com$/.test(host) && !/^(apply|jobs|www)\./.test(host) && parts[0] === "j") [account, code] = [host.split(".")[0], parts[1]];
+  if (!account || account === "api" || !code || !/^[0-9a-z]{6,}$/i.test(code)) return null;
+  return `https://apply.workable.com/api/v2/accounts/${encodeURIComponent(account)}/jobs/${code.toUpperCase()}`;
+}
+
+/** The Workable posting JSON as a small HTML page, like workdayToHtml (#2209). Null if it isn't one. */
+export function workableToHtml(json: string): string | null {
+  try {
+    const j = JSON.parse(json) as Record<string, unknown>;
+    if (!j || typeof j.title !== "string" || typeof j.description !== "string") return null;
+    const place = (l: unknown) => {
+      const p = l as { city?: string; region?: string; country?: string } | null;
+      return p ? [p.city, p.region, p.country].filter(Boolean).join(", ") : "";
+    };
+    const locations = [...new Set([j.location, ...(Array.isArray(j.locations) ? j.locations : [])].map(place).filter(Boolean))];
+    const types: Record<string, string> = { full: "Full time", part: "Part time", contract: "Contract", temporary: "Temporary", internship: "Internship" };
+    const facts = [
+      ["Location", locations.join("; ")],
+      ["Workplace", typeof j.workplace === "string" ? j.workplace.replace(/_/g, " ") : j.remote === true ? "remote" : ""],
+      ["Type", typeof j.type === "string" ? (types[j.type] ?? j.type) : ""],
+      ["Department", Array.isArray(j.department) ? j.department.join(", ") : j.department],
+      ["Posted", typeof j.published === "string" ? j.published.slice(0, 10) : ""],
+      // Only a published posting takes applications.
+      typeof j.state === "string" && j.state !== "published" ? ["Status", "This job is no longer accepting applications."] : null,
+    ].filter((f): f is [string, string] => !!f && typeof f[1] === "string" && !!f[1]);
+    const sections = [
+      j.description,
+      typeof j.requirements === "string" && j.requirements.trim() ? `<h2>Requirements</h2>\n${j.requirements}` : "",
+      typeof j.benefits === "string" && j.benefits.trim() ? `<h2>Benefits</h2>\n${j.benefits}` : "",
+    ].filter(Boolean);
+    return `<title>${esc(j.title)}</title>\n${facts.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("\n")}\n${sections.join("\n")}`;
+  } catch {
+    return null;
+  }
+}
+
 /** url: where the page landed. redirects: every address a redirect sent it to, in order, the last being url; only when there were any (#1925). */
 export type Fetched = { url: string; html: string; redirects?: string[] };
 
@@ -169,6 +223,14 @@ export async function fetchPage(rawUrl: string): Promise<Fetched> {
       // A posting Workday has removed answers 404 here, while the page itself still answers 200 with an empty shell.
       if (e instanceof FetchError && /answered (404|410)/.test(e.message)) throw e;
     }
+  }
+  // Workable: any failure falls back to the page, whose ?not_found=true redirect is how a closed job shows (#1099).
+  const workable = workableApi(rawUrl);
+  if (workable) {
+    try {
+      const html = workableToHtml((await fetchRaw(workable)).html);
+      if (html) return { url: rawUrl, html };
+    } catch {}
   }
   return fetchRaw(rawUrl);
 }
