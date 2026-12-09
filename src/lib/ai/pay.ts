@@ -76,11 +76,12 @@ function fromJsonLd(html: string): Pay | null {
   return null;
 }
 
-/** Greenhouse amounts use the posting's local format, e.g. "€36.000" or "£60,000". Strip the symbol and
- *  treat a dot that is followed by exactly three digits as a thousands separator before feeding to money(). */
+/** Greenhouse amounts use the posting's local format: "€36.000", "£60,000", "CA$120,000", "€60.000,00", "60 000 €",
+ *  "₹25,00,000". The currency comes from currency_type, so the sign or code on either side goes, and the number reads
+ *  the way the text reader reads it: European, Swiss and lakh grouping (#962, #2200). */
 function greenhouseAmount(s: string): number | null {
-  const cleaned = s.replace(/^[€£$¥]/, "").replace(/\.(?=\d{3}(?:[^\d]|$))/g, "");
-  return money(cleaned);
+  const n = s.trim().replace(/^[^\d]+|[^\dkK]+$/g, "");
+  return n ? amountOf(n) : null;
 }
 
 function fromGreenhouse(html: string): Pay | null {
