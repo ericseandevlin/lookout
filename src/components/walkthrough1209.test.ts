@@ -15,4 +15,11 @@ describe("walkthrough 12-09", () => {
   it("names the device on each Sign out button, so it is not a second plain Sign out", () => {
     expect(read("./Settings.tsx")).toContain('aria-label={`Sign out ${d.device}${d.current ? ", this device" : ""}`}');
   });
+
+  it("counts private facts inside the saved count, so 8 saved, 1 private does not read as 9", () => {
+    const iv = read("./Interview.tsx");
+    expect(iv).not.toContain("kept private");
+    expect(iv).toContain("`${data.sitting.private} of them private`");
+    expect(iv).toContain("`, ${kept} of them private`");
+  });
 });
