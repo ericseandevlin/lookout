@@ -99,6 +99,9 @@ async function anthropicJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
+/** Models (by endpoint) that answered "reasoning is mandatory" once; later calls send a little thinking first (#2186). */
+const reasoningMandatory = new Set<string>();
+
 async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
   const jsonSchema = z.toJSONSchema(req.schema, { target: "draft-7" }) as Record<string, unknown>;
   const schemaNote = `Reply with JSON only, no prose, matching this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
@@ -107,10 +110,12 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
     { role: "user", content: req.user },
   ];
   let mode = cfg.jsonMode;
-  let maxTokens = req.maxTokens ?? 8000;
-  let cutOff = false;
+  const modelKey = `${cfg.baseUrl}|${cfg.model}`;
   // Some models (Claude Sonnet 5.5 on OpenRouter) refuse a call with thinking off; those get a little thinking instead.
-  let thinkingOff = true;
+  // Once a model has said so, it gets thinking from the first call, so it doesn't fail a round trip each time (#2186).
+  let thinkingOff = !reasoningMandatory.has(modelKey);
+  let maxTokens = thinkingOff ? (req.maxTokens ?? 8000) : Math.max(req.maxTokens ?? 8000, 8000);
+  let cutOff = false;
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(`${cfg.baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
@@ -145,6 +150,7 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
       }
       if (res.status === 400 && thinkingOff && /reasoning is mandatory/i.test(body)) {
         thinkingOff = false;
+        reasoningMandatory.add(modelKey);
         maxTokens = Math.max(maxTokens, 8000);
         attempt--; // not a try at the answer
         continue;
