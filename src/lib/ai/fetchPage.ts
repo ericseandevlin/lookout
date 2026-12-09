@@ -210,6 +210,67 @@ export function workableToHtml(json: string): string | null {
   }
 }
 
+/**
+ * Oracle Recruiting Cloud posting pages are script shells as well: the HTML holds only "<Company> Candidate Experience
+ * page" (#2219). The posting is public JSON from the site's REST API. Returns that address for
+ * <host>.oraclecloud.com/hcmUI/CandidateExperience/[<locale>/]sites/<site>/job/<id> and .../requisitions/preview/<id>,
+ * apply steps included, else null.
+ */
+export function oracleApi(rawUrl: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || !/(^|\.)oraclecloud\.com$/i.test(u.hostname)) return null;
+  const m = u.pathname.match(
+    /^\/hcmui\/candidateexperience\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?sites\/([a-z0-9_-]+)\/(?:job|requisitions\/(?:preview|job))\/(\d+)(?:\/|$)/i,
+  );
+  if (!m) return null;
+  const [, site, id] = m;
+  return `https://${u.hostname}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%22${id}%22,siteNumber=${site}`;
+}
+
+/** The Oracle posting JSON as a small HTML page, like workdayToHtml (#2219). Null if it holds no posting. */
+export function oracleToHtml(json: string): string | null {
+  try {
+    const j = (JSON.parse(json) as { items?: Record<string, unknown>[] })?.items?.[0];
+    if (!j || typeof j.Title !== "string" || typeof j.ExternalDescriptionStr !== "string") return null;
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    const others = (Array.isArray(j.otherWorkLocations) ? j.otherWorkLocations : [])
+      .map((l) => str((l as { LocationName?: unknown })?.LocationName))
+      .filter(Boolean);
+    const secondary = (Array.isArray(j.secondaryLocations) ? j.secondaryLocations : []).map((l) => str((l as { Name?: unknown })?.Name)).filter(Boolean);
+    const facts = [
+      ["Location", [...new Set([str(j.PrimaryLocation), ...secondary, ...others].filter(Boolean))].join("; ")],
+      ["Workplace", str(j.WorkplaceType)],
+      ["Schedule", str(j.JobSchedule)],
+      ["Category", str(j.Category)],
+      ["Posted", str(j.ExternalPostedStartDate).slice(0, 10)],
+      ["Job ID", str(j.Id)],
+    ];
+    // Employers put pay and other facts in flex fields: { Prompt: "Base Pay/Salary", Value: "Silverthorne,CO $56,520.00-$56,520.00" }.
+    for (const f of Array.isArray(j.requisitionFlexFields) ? j.requisitionFlexFields : []) {
+      const { Prompt, Value } = (f ?? {}) as { Prompt?: unknown; Value?: unknown };
+      if (str(Prompt) && str(Value)) facts.push([str(Prompt), str(Value)]);
+    }
+    const sections = [
+      j.ExternalDescriptionStr,
+      str(j.ExternalResponsibilitiesStr) && `<h2>Responsibilities</h2>\n${j.ExternalResponsibilitiesStr}`,
+      str(j.ExternalQualificationsStr) && `<h2>Qualifications</h2>\n${j.ExternalQualificationsStr}`,
+      str(j.OrganizationDescriptionStr) && `<h2>About the team</h2>\n${j.OrganizationDescriptionStr}`,
+      str(j.CorporateDescriptionStr) && `<h2>About the company</h2>\n${j.CorporateDescriptionStr}`,
+    ].filter(Boolean);
+    return `<title>${esc(j.Title)}</title>\n${facts
+      .filter(([, v]) => v)
+      .map(([k, v]) => `<p>${esc(k)}: ${esc(v)}</p>`)
+      .join("\n")}\n${sections.join("\n")}`;
+  } catch {
+    return null;
+  }
+}
+
 /** url: where the page landed. redirects: every address a redirect sent it to, in order, the last being url; only when there were any (#1925). */
 export type Fetched = { url: string; html: string; redirects?: string[] };
 
@@ -229,6 +290,14 @@ export async function fetchPage(rawUrl: string): Promise<Fetched> {
   if (workable) {
     try {
       const html = workableToHtml((await fetchRaw(workable)).html);
+      if (html) return { url: rawUrl, html };
+    } catch {}
+  }
+  // Oracle: a removed posting answers 200 with no items, so any miss falls back to the page as Workable does (#2219).
+  const oracle = oracleApi(rawUrl);
+  if (oracle) {
+    try {
+      const html = oracleToHtml((await fetchRaw(oracle)).html);
       if (html) return { url: rawUrl, html };
     } catch {}
   }

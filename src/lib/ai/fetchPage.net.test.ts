@@ -219,3 +219,32 @@ describe("fetchPage on a Workable posting (#2209)", () => {
     expect(String(http.fetch.mock.calls[1][0])).toBe(wk);
   });
 });
+
+describe("fetchPage on an Oracle Recruiting Cloud posting (#2219)", () => {
+  const oc = "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/2101";
+  const api =
+    "https://acme.fa.us2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%222101%22,siteNumber=CX_1";
+  const json = JSON.stringify({ items: [{ Title: "Private Client Advisor", ExternalDescriptionStr: "<p>Advise clients.</p>" }] });
+  beforeEach(() => {
+    http.fetch.mockReset();
+  });
+
+  it("reads the posting JSON and keeps the posting's own link", async () => {
+    http.fetch.mockResolvedValueOnce(page(json, { type: "application/vnd.oracle.adf.resourcecollection+json" }));
+    const r = await fetchPage(oc);
+    expect(String(http.fetch.mock.calls[0][0])).toBe(api);
+    expect(r.url).toBe(oc);
+    expect(r.html).toContain("<title>Private Client Advisor</title>");
+    expect(r.html).toContain("Advise clients.");
+  });
+
+  it.each([
+    // A removed posting answers 200 with no items; the page then lands on Oracle's errors/404 page.
+    ["no items from the JSON address", () => page(JSON.stringify({ items: [], count: 0 }), { type: "application/json" })],
+    ["an error from the JSON address", () => page("no", { status: 500 })],
+  ])("falls back to the page on %s", async (_n, first) => {
+    http.fetch.mockResolvedValueOnce(first()).mockResolvedValueOnce(page("<p>shell</p>"));
+    expect(await fetchPage(oc)).toEqual({ url: oc, html: "<p>shell</p>" });
+    expect(String(http.fetch.mock.calls[1][0])).toBe(oc);
+  });
+});
