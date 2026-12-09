@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
+import { breezyLabels, decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 
 describe("isPublicIp", () => {
@@ -357,4 +357,49 @@ describe("Oracle Recruiting Cloud postings (#2219)", () => {
   it.each(["{}", "<html>", "null", JSON.stringify({ items: [] }), JSON.stringify({ items: [{ Title: "PM" }] })])("returns null for %s", (j) =>
     expect(oracleToHtml(j)).toBeNull(),
   );
+});
+
+describe("Breezy placeholders (#2221)", () => {
+  // The shape of a live Breezy posting: labels ship as %...% and translate.breezy.js swaps them in the browser.
+  const breezy = (pay: string, type: string) => `<html><head><title>Senior Designer at Acme</title>
+<script src="https://assets-cdn.breezy.hr/breezy-portal/javascripts/v3/translate.breezy.js?v=1"></script></head><body>
+<ul class="meta"><li class="location"><span>Austin, TX</span></li>
+<li class="type"><span class="polygot">${type}</span></li>
+<li class="salary-range"><span>${pay} / </span><span class="polygot">%LABEL_SALARY_PER_HOUR%</span></li>
+<li class="experience"><span class="polygot">%LABEL_EXPERIENCE_SENIOR_LEVEL%</span></li></ul>
+<a class="button apply polygot">%BUTTON_APPLY_TO_POSITION%</a>
+<div class="description"><p>Design the checkout for millions of shoppers.</p></div>
+<span class="polygot">%FOOTER_POWERED_BY%</span> breezy</body></html>`;
+
+  it("reads an hourly range Breezy labels with a placeholder", () => {
+    expect(pageToText(breezy("$45 – $60", "%LABEL_POSITION_TYPE_FULL_TIME%"))).toMatch(/PAY ON PAGE.*USD 93,600 to 124,800 a year/);
+  });
+
+  it.each([
+    ["%LABEL_POSITION_TYPE_REMOTE_ANY%", "Remote (any location)"],
+    ["%LABEL_POSITION_TYPE_REMOTE_HYBRID%", "Hybrid (Remote and In Person)"],
+    ["%LABEL_POSITION_TYPE_REMOTE%", "Remote OK"],
+    ["%LABEL_POSITION_TYPE_Worldwide%", "Remote Worldwide"],
+  ])("writes %s as %s", (type, words) => {
+    const t = pageToText(breezy("$45 – $60", type));
+    expect(t).toContain(words);
+    expect(t).toContain("Senior");
+    expect(t).toContain("/ hour");
+  });
+
+  it("drops the button and footer placeholders", () => {
+    const t = pageToText(breezy("$45 – $60", "%LABEL_POSITION_TYPE_FULL_TIME%"));
+    expect(t).not.toMatch(/%[A-Z_]+%/);
+    expect(t).toContain("Design the checkout");
+  });
+
+  it("leaves pages that aren't Breezy alone", () => {
+    const html = "<p>Save 20% on %PROMO_CODE% today</p>";
+    expect(breezyLabels(html)).toBe(html);
+  });
+
+  it("keeps a percent sign in Breezy text that isn't a placeholder", () => {
+    const html = `<script src="https://assets-cdn.breezy.hr/x.js"></script><p>401(k) match up to 4% and 100% remote</p>`;
+    expect(breezyLabels(html)).toBe(html);
+  });
 });
