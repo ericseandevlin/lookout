@@ -329,6 +329,35 @@ export function jobBody(html: string): string | null {
   return inner.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length >= 200 ? inner : null;
 }
 
+/**
+ * The job text Greenhouse keeps in the page's embedded Remix data (#2206). Some boards render only the application form
+ * on job-boards.greenhouse.io; the description then lives in loaderData > jobPost (introduction, content, conclusion)
+ * and nowhere in the markup. Returns that HTML when the page has no job__description box of its own, else null.
+ */
+export function greenhouseJobPost(html: string): string | null {
+  if (/\bclass\s*=\s*["'][^"']*\bjob__description\b/i.test(html)) return null;
+  const json = html.match(/window\.__remixContext\s*=\s*(\{[\s\S]*?\});?\s*<\/script>/)?.[1];
+  if (!json) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  const loaders = (data as { state?: { loaderData?: Record<string, unknown> } })?.state?.loaderData ?? {};
+  for (const v of Object.values(loaders)) {
+    const post = (v as { jobPost?: Record<string, unknown> } | null)?.jobPost;
+    if (!post || typeof post.content !== "string") continue;
+    // The boards API escapes the HTML ("&lt;p&gt;"); the page usually doesn't. Either way it becomes markup here.
+    const parts = [post.introduction, post.content, post.conclusion]
+      .filter((p): p is string => typeof p === "string" && !!p.trim())
+      .map((p) => (/^\s*&lt;/.test(p) ? decodeEntities(p) : p));
+    const out = parts.join("\n");
+    if (out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length >= 200) return out;
+  }
+  return null;
+}
+
 export function pageToText(html: string, maxChars = 9000) {
   const ld: string[] = [];
   for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
@@ -338,7 +367,9 @@ export function pageToText(html: string, maxChars = 9000) {
   const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
   const whole = htmlText(html);
   const main = jobBody(html);
-  const text = main ? htmlText(main) : whole;
+  // A form-only Greenhouse page: the job text from its embedded data goes first, the form after it (#2206).
+  const embedded = main ? null : greenhouseJobPost(html);
+  const text = main ? htmlText(main) : embedded ? `${htmlText(embedded)}\n${whole}` : whole;
   // Pay goes right under the title: ATS pages often list it last, where the length cap would cut it off.
   // Read from the whole page: a board's own pay box sits outside the job text.
   const pay = findPay(html, whole);
