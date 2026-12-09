@@ -789,3 +789,34 @@ describe("pay in the JSON-LD description (#2223)", () => {
     expect(findPay(ld({ description: "No pay here." }))).toBeNull();
   });
 });
+
+describe("a range given as labeled minimum and maximum amounts (#2244)", () => {
+  const page = (lines: string[]) => `<div>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
+  it.each([
+    [["Pay Range Minimum:", "$95,000.00", "Pay Range Maximum:", "$125,000.00"], 95000, 125000],
+    [["Salary Range Minimum: $95,000 Salary Range Maximum: $125,000"], 95000, 125000],
+    [["Pay Range: Minimum $95,000 Maximum $125,000"], 95000, 125000],
+    [["Minimum pay: $22.00/hour Maximum pay: $28.00/hour"], 45760, 58240],
+    [["Hiring Range Min: $95,000 Max: $125,000"], 95000, 125000],
+    [["Compensation: $95,000 (min) - $125,000 (max)"], 95000, 125000],
+    [["Minimum Salary: $95,000.00", "Maximum Salary: $125,000.00"], 95000, 125000],
+    [["Salary range", "Minimum: £50,000", "Maximum: £60,000"], 50000, 60000],
+  ])("reads %j as both ends", (lines, min, max) => expect(findPay(page(lines))).toMatchObject({ min, max }));
+
+  it("keeps the currency", () => {
+    expect(findPay(page(["Pay Range Minimum: CAD $95,000 Pay Range Maximum: CAD $125,000"]))).toMatchObject({ currency: "CAD" });
+  });
+
+  it("leaves amounts that aren't named as pay alone", () => {
+    expect(findPay(page(["Minimum order: $95,000 Maximum order: $125,000"]))).toBeNull();
+    expect(findPay(page(["Signing bonus minimum $20,000, maximum $30,000"]))).toBeNull();
+  });
+
+  it("does not join an amount past another number", () => {
+    expect(findPay(page(["Base salary minimum: $95,000", "Team of 12. Maximum budget: $125,000"]))).toMatchObject({ min: 95000, max: 95000 });
+  });
+
+  it("a plain range on the page still reads as before", () => {
+    expect(findPay(page(["Salary: $120,000 - $150,000", "Minimum 5 years of experience"]))).toMatchObject({ min: 120000, max: 150000 });
+  });
+});

@@ -425,9 +425,28 @@ function unsignedLabeled(text: string, html: string): Pay | null {
   return null;
 }
 
+// A range given as two labeled amounts (#2244): "Pay Range Minimum: $95,000 Pay Range Maximum: $125,000", "Pay Range:
+// Minimum $95,000 Maximum $125,000", "Minimum pay: $22/hour Maximum pay: $28/hour", "$95,000 (min) - $125,000 (max)".
+// Read alone, the first amount passed as the whole pay. Only digit-free words between the labels and amounts, and the
+// pair must be named as pay, so another amount never joins in.
+const LABELED_AMT = String.raw`(?:\b[A-Z]{2,3}\s?)?[$£€]\s?(?:${AMT})(?:${FIRST_UNIT})?(?:\s?(?:${CODES})\b)?`;
+const MIN_MAX = new RegExp(String.raw`\bmin(?:imum)?\b([^\d$£€\n]{0,30}\n?[^\d$£€\n]{0,5})(${LABELED_AMT})[^\d$£€]{0,40}?\bmax(?:imum)?\b[^\d$£€]{0,30}?(${LABELED_AMT})`, "gi");
+const MIN_MAX_MARKS = new RegExp(String.raw`(${LABELED_AMT})\s*\(min(?:imum)?\)(\s*(?:-|–|—|to)\s*)(${LABELED_AMT})\s*\(max(?:imum)?\)`, "gi");
+const MIN_MAX_PAY = /\b(?:pay|salary|salaries|wages?|compensation|base|rate|range)\b/i;
+function joinMinMax(text: string): string {
+  return text
+    .replace(MIN_MAX_MARKS, "$1$2$3")
+    .replace(MIN_MAX, (whole, between: string, lo: string, hi: string, at: number) => {
+      const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, at);
+      const named = MIN_MAX_PAY.test(line) || MIN_MAX_PAY.test(whole) || MIN_MAX_PAY.test(label(text, at));
+      return named && !NOT_SALARY.test(fair(`${line} ${whole}`)) ? `${between}${lo} - ${hi}` : whole;
+    });
+}
+
 /** Pay from a fetched page's HTML; `text` is the page's readable text if you already have it. */
 export function findPay(html: string, text?: string): Pay | null {
-  const fromWords = (t: string) => {
+  const fromWords = (raw: string) => {
+    const t = joinMinMax(raw);
     const ranged = fromText(t);
     // A range of total pay only: one base amount ("Base salary: $200,000") is still the better read (#2030).
     return (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null)) ?? unsignedLabeled(t, html);
