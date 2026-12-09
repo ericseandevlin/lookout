@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, ghJidBoards, ghJidOf, greenhouseJobPost, greenhouseToHtml, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
+import { boardListsHost, breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, ghJidBoards, ghJidOf, greenhouseJobPost, greenhouseToHtml, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 import { stripBoilerplate } from "@/lib/application/posting";
 import { boardFromHtml } from "@/lib/application/scan";
@@ -532,5 +532,23 @@ describe("Breezy placeholders (#2221)", () => {
   it("keeps a percent sign in Breezy text that isn't a placeholder", () => {
     const html = `<script src="https://assets-cdn.breezy.hr/x.js"></script><p>401(k) match up to 4% and 100% remote</p>`;
     expect(breezyLabels(html)).toBe(html);
+  });
+});
+
+describe("boardListsHost (#2242)", () => {
+  const list = (...urls: string[]) => JSON.stringify({ jobs: urls.map((absolute_url) => ({ absolute_url })) });
+  it("matches a job on the same host, www or not", () => {
+    expect(boardListsHost(list("https://stripe.com/jobs/search?gh_jid=1"), "stripe.com")).toBe(true);
+    expect(boardListsHost(list("https://www.acme.com/careers?gh_jid=1"), "acme.com")).toBe(true);
+    expect(boardListsHost(list("https://careers.airbnb.com/positions/1"), "careers.airbnb.com")).toBe(true);
+  });
+  it("does not match another host or a list cut short", () => {
+    expect(boardListsHost(list("https://boards.greenhouse.io/acme/jobs/1"), "acme.com")).toBe(false);
+    expect(boardListsHost(list("https://notstripe.com/x"), "stripe.com")).toBe(false);
+    expect(boardListsHost('{"jobs":[{"absolute_url":"https://stri', "stripe.com")).toBe(false);
+    expect(boardListsHost("{}", "stripe.com")).toBe(false);
+  });
+  it("reads a list cut at the size limit", () => {
+    expect(boardListsHost('{"jobs":[{"absolute_url":"https://stripe.com/jobs/search?gh_jid=1"},{"absolute_url":"htt', "stripe.com")).toBe(true);
   });
 });
