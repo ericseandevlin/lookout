@@ -80,11 +80,28 @@ describe("completeJSON (OpenAI-compatible)", () => {
     const mandatory = new Response(JSON.stringify({ error: { message: "Reasoning is mandatory for this endpoint and cannot be disabled.", code: 400 } }), { status: 400 });
     const f = vi.fn().mockResolvedValueOnce(mandatory).mockImplementation(async () => reply('{"ok":true}'));
     vi.stubGlobal("fetch", f);
-    const out = await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: { ...cfg, baseUrl: "https://openrouter.ai/api/v1", jsonMode: "schema" } });
+    const out = await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: { ...cfg, baseUrl: "https://openrouter.ai/api/v1", model: "needs-thinking-2012", jsonMode: "schema" } });
     expect(out).toEqual({ ok: true });
     const second = JSON.parse(f.mock.calls[1][1].body);
     expect(second.reasoning).toEqual({ effort: "low" });
     expect(second.response_format.type).toBe("json_schema");
+  });
+
+  it("remembers that a model needs thinking, so later calls don't fail first (#2186)", async () => {
+    const mandatory = new Response(JSON.stringify({ error: { message: "Reasoning is mandatory for this endpoint and cannot be disabled.", code: 400 } }), { status: 400 });
+    const f = vi.fn().mockResolvedValueOnce(mandatory).mockImplementation(async () => reply('{"ok":true}'));
+    vi.stubGlobal("fetch", f);
+    const or = { ...cfg, baseUrl: "https://openrouter.ai/api/v1", model: "needs-thinking-2186" };
+    await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: or });
+    expect(f).toHaveBeenCalledTimes(2);
+    await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: or, maxTokens: 300 });
+    expect(f).toHaveBeenCalledTimes(3);
+    const third = JSON.parse(f.mock.calls[2][1].body);
+    expect(third.reasoning).toEqual({ effort: "low" });
+    expect(third.max_tokens).toBe(8000);
+    // Other models still start with thinking off.
+    await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: { ...or, model: "other" } });
+    expect(JSON.parse(f.mock.calls[3][1].body).reasoning).toEqual({ enabled: false });
   });
 
   it("retries a cut-off reply with more room, and says so if it stays cut off (#188)", async () => {
