@@ -489,6 +489,17 @@ export function greenhouseJobPost(html: string): string | null {
   return null;
 }
 
+/** JSON-LD with its JobPosting description taken out, or as it was when it does not parse. */
+function withoutDescription(json: string): string {
+  try {
+    const data = JSON.parse(json);
+    for (const n of [data, ...(data?.["@graph"] ?? [])].flat()) if (n && /JobPosting/i.test(String(n["@type"]))) delete n.description;
+    return JSON.stringify(data);
+  } catch {
+    return json;
+  }
+}
+
 /**
  * The job text a script-rendered page keeps only in its JobPosting JSON-LD (#2233). Ashby's posting page shows just the
  * title until its app runs; the description is in the JSON-LD and nowhere in the markup. Returns that HTML when the
@@ -554,17 +565,20 @@ export function breezyLabels(html: string): string {
 
 export function pageToText(html: string, maxChars = 9000) {
   html = breezyLabels(html);
-  const ld: string[] = [];
-  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    // Clean, then cut: cut first, a long description is no longer valid JSON and keeps its HTML (#1387).
-    if (/JobPosting/i.test(m[1])) ld.push(cleanJsonLd(m[1].trim()).slice(0, 6000));
-  }
   const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
   const whole = htmlText(html);
   const main = jobBody(html);
   // A form-only Greenhouse page: the job text from its embedded data goes first, the form after it (#2206).
+  const gh = main ? null : greenhouseJobPost(html);
   // A script-shell page (Ashby): the job text from its JSON-LD, as paragraphs (#2233).
-  const embedded = main ? null : (greenhouseJobPost(html) ?? jsonLdJobText(html, whole));
+  const fromLd = main || gh ? null : jsonLdJobText(html, whole);
+  const embedded = gh ?? fromLd;
+  const ld: string[] = [];
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    // Clean, then cut: cut first, a long description is no longer valid JSON and keeps its HTML (#1387).
+    // When TEXT is the JSON-LD description, a second copy here would take half the length cap (#2233).
+    if (/JobPosting/i.test(m[1])) ld.push(cleanJsonLd(fromLd ? withoutDescription(m[1].trim()) : m[1].trim()).slice(0, 6000));
+  }
   const text = main ? htmlText(main) : embedded ? `${htmlText(embedded)}\n${whole}` : whole;
   // Pay goes right under the title: ATS pages often list it last, where the length cap would cut it off.
   // Read from the whole page: a board's own pay box sits outside the job text.

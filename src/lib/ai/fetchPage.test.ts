@@ -273,6 +273,12 @@ describe("jsonLdJobText: script-shell pages like Ashby (#2233)", () => {
     expect(t).not.toContain("&lt;p");
   });
 
+  it("keeps the other JSON-LD fields but not a second copy of the description", () => {
+    const t = pageToText(shell(ld({ "@type": "JobPosting", title: "Senior Fullstack Engineer", datePosted: "2026-12-01", description: job })));
+    expect(t).toContain('"datePosted":"2026-12-01"');
+    expect(t.split("You will build the sync engine").length - 1).toBe(1);
+  });
+
   it("leaves a page with its own visible text alone", () => {
     const body = "<p>The visible description of the role, written out on the page itself for every reader to see.</p>".repeat(4);
     const html = shell(ld({ "@type": "JobPosting", description: "<p>JSON-LD only copy.</p>".repeat(20) }), body);
