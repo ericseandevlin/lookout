@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { breezyLabels, decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
+import { breezyLabels, decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
+import { stripBoilerplate } from "@/lib/application/posting";
 
 describe("isPublicIp", () => {
   it.each(["10.0.0.5", "127.0.0.1", "172.17.0.1", "172.19.0.11", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1"])(
@@ -247,6 +248,43 @@ describe("greenhouseJobPost: form-only Greenhouse pages (#2206)", () => {
     expect(greenhouseJobPost(page({ title: "No content" }))).toBeNull();
     expect(greenhouseJobPost("<script>window.__remixContext = {not json};</script>")).toBeNull();
     expect(greenhouseJobPost("<p>No Remix data at all.</p>")).toBeNull();
+  });
+});
+
+describe("jsonLdJobText: script-shell pages like Ashby (#2233)", () => {
+  const job =
+    "<p>You will build the sync engine and the editor that teams use every day.</p><p>You have shipped web apps in TypeScript and React for five years.</p><p>Linear is an equal opportunity employer and welcomes all applicants.</p><p>We never ask candidates for payment or bank details during the hiring process.</p>";
+  const ld = (node: Record<string, unknown>) => `<script type="application/ld+json">${JSON.stringify(node)}</script>`;
+  const shell = (json: string, body = "") =>
+    `<html><head><title>Senior Fullstack Engineer @ Linear</title>${json}</head><body><div id="root"></div>${body}<noscript>You need to enable JavaScript to run this app.</noscript></body></html>`;
+
+  it("puts the JSON-LD description in TEXT as paragraphs, so only the notices are stripped", () => {
+    const t = stripBoilerplate(pageToText(shell(ld({ "@context": "https://schema.org", "@type": "JobPosting", title: "Senior Fullstack Engineer", description: job }))));
+    expect(t).toContain("You will build the sync engine");
+    expect(t).toContain("shipped web apps in TypeScript");
+    expect(t).not.toContain("equal opportunity employer");
+    expect(t).not.toContain("never ask candidates for payment");
+  });
+
+  it("reads a JobPosting inside @graph and an escaped description", () => {
+    const html = shell(ld({ "@graph": [{ "@type": "Organization", name: "Linear" }, { "@type": "JobPosting", description: job.replace(/</g, "&lt;").replace(/>/g, "&gt;") }] }));
+    const t = pageToText(html);
+    expect(t).toMatch(/TEXT:\nYou will build the sync engine/);
+    expect(t).not.toContain("&lt;p");
+  });
+
+  it("leaves a page with its own visible text alone", () => {
+    const body = "<p>The visible description of the role, written out on the page itself for every reader to see.</p>".repeat(4);
+    const html = shell(ld({ "@type": "JobPosting", description: "<p>JSON-LD only copy.</p>".repeat(20) }), body);
+    expect(jsonLdJobText(html, "x".repeat(400))).toBeNull();
+    expect(pageToText(html)).toMatch(/TEXT:\n[\s\S]*The visible description/);
+  });
+
+  it("ignores short, missing or broken JSON-LD", () => {
+    expect(jsonLdJobText(shell(ld({ "@type": "JobPosting", description: "<p>Short.</p>" })), "")).toBeNull();
+    expect(jsonLdJobText(shell(ld({ "@type": "Organization", description: job })), "")).toBeNull();
+    expect(jsonLdJobText(shell(`<script type="application/ld+json">{not json}</script>`), "")).toBeNull();
+    expect(jsonLdJobText("<p>No JSON-LD.</p>", "")).toBeNull();
   });
 });
 

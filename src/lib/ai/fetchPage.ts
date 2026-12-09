@@ -490,6 +490,32 @@ export function greenhouseJobPost(html: string): string | null {
 }
 
 /**
+ * The job text a script-rendered page keeps only in its JobPosting JSON-LD (#2233). Ashby's posting page shows just the
+ * title until its app runs; the description is in the JSON-LD and nowhere in the markup. Returns that HTML when the
+ * visible page has almost no text of its own, else null. STRUCTURED DATA keeps it too, but on one line, which the
+ * boilerplate filter drops whole when one EEO or fraud sentence is in it; as paragraphs only those notices go.
+ */
+export function jsonLdJobText(html: string, visible: string): string | null {
+  if (visible.length >= 300) return null;
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try {
+      data = JSON.parse(m[1].trim());
+    } catch {
+      continue;
+    }
+    const nodes = [data, ...((data as { "@graph"?: unknown[] } | null)?.["@graph"] ?? [])].flat();
+    for (const n of nodes) {
+      const post = n as { "@type"?: unknown; description?: unknown } | null;
+      if (!post || !/JobPosting/i.test(String(post["@type"])) || typeof post.description !== "string") continue;
+      const desc = /^\s*&lt;/.test(post.description) ? decodeEntities(post.description) : post.description;
+      if (desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length >= 200) return desc;
+    }
+  }
+  return null;
+}
+
+/**
  * Breezy's English words for the placeholders its posting pages ship (translate.breezy.js swaps them in the browser):
  * work type, level and pay period (#2221). A Breezy placeholder not listed here is a button or footer label and goes.
  */
@@ -537,7 +563,8 @@ export function pageToText(html: string, maxChars = 9000) {
   const whole = htmlText(html);
   const main = jobBody(html);
   // A form-only Greenhouse page: the job text from its embedded data goes first, the form after it (#2206).
-  const embedded = main ? null : greenhouseJobPost(html);
+  // A script-shell page (Ashby): the job text from its JSON-LD, as paragraphs (#2233).
+  const embedded = main ? null : (greenhouseJobPost(html) ?? jsonLdJobText(html, whole));
   const text = main ? htmlText(main) : embedded ? `${htmlText(embedded)}\n${whole}` : whole;
   // Pay goes right under the title: ATS pages often list it last, where the length cap would cut it off.
   // Read from the whole page: a board's own pay box sits outside the job text.
