@@ -5,7 +5,10 @@ const base = { answered: 5, total: 5, resume: "done", finds: 0, running: false, 
 
 describe("nextStep", () => {
   it("asks for a first search before any search ran", () => {
-    expect(nextStep(base)?.text).toMatch(/Run your first search/);
+    expect(nextStep({ ...base, here: "materials" })?.text).toMatch(/Run your first search/);
+  });
+  it("leaves the first search to the board's own panel on Finds, so it is not offered twice (#1662)", () => {
+    expect(nextStep(base)).toBeNull();
   });
   it("does not call it a first search after a search that added nothing (#1662)", () => {
     const s = nextStep({ ...base, searched: true });

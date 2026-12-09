@@ -13,7 +13,8 @@ export const listFacts = (userId: string) =>
 
 /**
  * The facts a drafting step may use (#1449): shareable, never pay, never a dealbreaker (it is what the person won't
- * take, not something to say). Private facts are filtered in the query, so they
+ * take, not something to say), never a next role (it is what they want, not what they did, so it never backs a keyword
+ * or goes on a resume as a skill (#1662); the profile brief carries it). Private facts are filtered in the query, so they
  * are never even read into a draft's inputs. Off with the feature, so prod drafts stay as they were.
  */
 export async function draftableFacts(userId: string) {
@@ -21,7 +22,7 @@ export async function draftableFacts(userId: string) {
   return db
     .select({ text: schema.profileFacts.text, kind: schema.profileFacts.kind, shareable: schema.profileFacts.shareable })
     .from(schema.profileFacts)
-    .where(and(eq(schema.profileFacts.userId, userId), eq(schema.profileFacts.shareable, true), notInArray(schema.profileFacts.kind, ["pay", "dealbreaker"])))
+    .where(and(eq(schema.profileFacts.userId, userId), eq(schema.profileFacts.shareable, true), notInArray(schema.profileFacts.kind, ["pay", "dealbreaker", "next_role"])))
     .orderBy(schema.profileFacts.createdAt);
 }
 

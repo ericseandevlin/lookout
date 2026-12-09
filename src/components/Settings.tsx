@@ -381,7 +381,7 @@ function Devices({ onSignOutHere }: { onSignOutHere: () => void }) {
             </div>
             <div style={{ fontSize: font.base, color: color.t2 }}>{d.seen}</div>
           </div>
-          <button onClick={() => signOut(d)} style={{ ...btn("outline"), height: 32, padding: "0 12px", fontSize: font.base }}>Sign out</button>
+          <button onClick={() => signOut(d)} aria-label={`Sign out ${d.device}${d.current ? ", this device" : ""}`} style={{ ...btn("outline"), height: 32, padding: "0 12px", fontSize: font.base }}>Sign out</button>
         </div>
       ))}
       {others > 0 && (

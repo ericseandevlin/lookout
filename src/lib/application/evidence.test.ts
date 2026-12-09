@@ -129,6 +129,29 @@ describe("keyword evidence (#121)", () => {
   });
 });
 
+describe("postingSnippet and a board's page text (#1662)", () => {
+  const page = [
+    "TITLE: Nurse Educator: NPD Practitioner - Critical Care at Billings Clinic in Billings, Montana | Dreamwork",
+    "TEXT:",
+    "Nurse Educator: NPD Practitioner - Critical Care at Billings Clinic in Billings, Montana | Dreamwork Home · Billings Clinic · Nurse Educator: NPD Practitioner - Critical Care",
+    " • Learning Facilitator: Uses the educational design process for critical care staff.",
+    " • Change Agent: Advocates for process change at all levels using change",
+    "management strategies and theories.(Maloney & Harper, 2022)",
+    " • Leads competency",
+    " • management for the unit.",
+  ].join("\n");
+
+  it("never quotes the page header that repeats the title as the posting asking for a keyword", () => {
+    expect(postingSnippet(page, "critical care")).toBe("Learning Facilitator: Uses the educational design process for critical care staff.");
+  });
+
+  it("finds a term the posting wrapped over two lines", () => {
+    expect(postingSnippet(page, "change management strategies")).toBe("Change Agent: Advocates for process change at all levels using change management strategies and theories.(Maloney & Harper, 2022)");
+    // Two bullets are two lines, not one sentence.
+    expect(postingSnippet(page, "competency management")).toBeUndefined();
+  });
+});
+
 describe("postingSnippet and a page's JSON (#1662)", () => {
   it("quotes the sentence, not the JSON fields after it", () => {
     const tail = String.raw`\",\"datePosted\":\"2026-11-22T14:24:27.000Z\",\"dateModified\":\"2026-11-22T14:24:27.000Z\"`;

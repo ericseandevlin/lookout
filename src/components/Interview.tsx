@@ -247,7 +247,7 @@ export function Interview({ app }: { app?: string }) {
           <div style={{ ...card, display: "flex", flexDirection: "column", gap: 8 }}>
             <h2 style={{ margin: 0, fontSize: font.base, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", color: color.t2 }}>Saved from today</h2>
             <div style={{ fontSize: font.xl, fontWeight: 700 }}>{plural(data?.sitting.facts ?? 0, "fact")} saved</div>
-            {!!data?.sitting.private && <div style={{ fontSize: font.base, color: color.t2 }}>{data.sitting.private} kept private</div>}
+            {!!data?.sitting.private && <div style={{ fontSize: font.base, color: color.t2 }}>{data.sitting.private === data.sitting.facts ? (data.sitting.private === 1 ? "It is private" : "All private") : `${data.sitting.private} of them private`}</div>}
           </div>
           {data && (
             <div style={{ ...card, display: "flex", flexDirection: "column", gap: 10, fontSize: font.base, lineHeight: 1.45 }}>
@@ -322,7 +322,7 @@ function Saved({ facts }: { facts: ViewFact[] }) {
         style={{ border: 0, background: "transparent", padding: "4px 2px", display: "flex", alignItems: "center", gap: 6, fontSize: font.lg, color: color.t2, cursor: "pointer" }}
       >
         Saved {facts.length} {facts.length === 1 ? "fact" : "facts"}
-        {kept > 0 && `, ${kept} kept private`}
+        {kept > 0 && (kept === facts.length ? (kept === 1 ? ", private" : ", all private") : `, ${kept} of them private`)}
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s ease" }}>
           <path d="m6 9 6 6 6-6" />
         </svg>
