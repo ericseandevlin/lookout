@@ -398,12 +398,45 @@ function single(text: string): Pay | null {
 const htmlText = (html: string) =>
   decodeEntities(html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr)>/gi, "\n").replace(/<[^>]+>/g, " "));
 
+// A range with no currency at all, on a line that is only a pay label and the range (#2215):
+//   Salary Range: 242,900.00-323,800.00
+// Comma thousands on both ends, so a year or a bare count never reads. A bare range in body text still doesn't count (#753).
+const UNSIGNED_LABELED = /^[ \t]*(?:[-•*·][ \t]*)?(?:(?:base[ \t]+)?(?:salary|pay|compensation|wage)(?:[ \t]+range)?|base[ \t]+pay[ \t]+range)[ \t]*:[ \t]*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?)[ \t]*(?:-|–|—|to)[ \t]*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?)[ \t]*(?:(?:per[ \t]+year|\/[ \t]*y(?:ea)?r|annually|a[ \t]+year)[ \t]*)?$/gim;
+// The page's own country, from JSON-LD ("addressCountry": "US" or {"name": "United States"}) or microdata
+// (itemprop="addressCountry" content="United States"). Only one country on the page counts.
+const COUNTRY = /addressCountry["']?\s*(?::\s*(?:\{[^{}]*?"name"\s*:\s*)?"|content\s*=\s*")([^"]{2,40})"/gi;
+const COUNTRY_CURRENCY: [RegExp, string][] = [
+  [/^(?:US|USA|United States(?: of America)?)$/i, "USD"],
+  [/^(?:CA|CAN|Canada)$/i, "CAD"],
+];
+function pageCurrency(html: string): string | null {
+  const found = new Set<string | null>();
+  for (const m of html.matchAll(COUNTRY)) found.add(COUNTRY_CURRENCY.find(([re]) => re.test(m[1].trim()))?.[1] ?? null);
+  return found.size === 1 ? [...found][0] : null;
+}
+function unsignedLabeled(text: string, html: string): Pay | null {
+  const ranges = [...text.matchAll(UNSIGNED_LABELED)];
+  const currency = ranges.length ? pageCurrency(html) : null;
+  if (!currency) return null;
+  for (const [, a, b] of ranges) {
+    const p = annual(money(a) ?? 0, money(b) ?? 0, "YEAR", currency, "text");
+    if (p) return p;
+  }
+  return null;
+}
+
 /** Pay from a fetched page's HTML; `text` is the page's readable text if you already have it. */
 export function findPay(html: string, text?: string): Pay | null {
   const t = text ?? htmlText(html);
   const ranged = fromText(t);
   // A range of total pay only: one base amount ("Base salary: $200,000") is still the better read (#2030).
-  return fromJsonLd(html) ?? fromGreenhouse(html) ?? fromAshby(html) ?? (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null));
+  return (
+    fromJsonLd(html) ??
+    fromGreenhouse(html) ??
+    fromAshby(html) ??
+    (ranged && !ranged.total ? ranged.pay : (single(t) ?? ranged?.pay ?? null)) ??
+    unsignedLabeled(t, html)
+  );
 }
 
 // Pay written in a currency the reader above doesn't parse: "70-90k € brutto", "¥8,000,000", "₹25,00,000", "SEK 50 000"

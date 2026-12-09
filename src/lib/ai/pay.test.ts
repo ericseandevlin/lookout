@@ -733,3 +733,27 @@ describe("one amount per place under a pay heading (#2211)", () => {
     expect(findPay(page(["The pay range for this role is:", "181,200 - 252,000 USD per year (US Tier 1)"]))).toMatchObject({ min: 181200, max: 252000 });
   });
 });
+
+describe("a labeled range with no currency, on a page that names its country (#2215)", () => {
+  const us = '<meta itemprop="addressCountry" content="United States">';
+  const text = (line: string) => `Full-time\nJob Type (exemption status): Exempt position\n ${line}\nBusiness Function: R&D Engineering`;
+  it("reads it in the page's own currency", () => {
+    expect(findPay(us, text("Salary Range: 242,900.00-323,800.00"))).toEqual({ min: 242900, max: 323800, currency: "USD", source: "text" });
+    expect(findPay(us, text("Base salary: 120,000 to 150,000 per year"))).toMatchObject({ min: 120000, max: 150000, currency: "USD" });
+    const ld = '<script type="application/ld+json">{"@type":"JobPosting","jobLocation":{"address":{"addressCountry":{"@type":"Country","name":"Canada"}}}}</script>';
+    expect(findPay(ld, text("Pay range: 95,000 - 115,000"))).toMatchObject({ min: 95000, max: 115000, currency: "CAD" });
+  });
+  it("skips it when the country is unknown, foreign or mixed", () => {
+    expect(findPay("", text("Salary Range: 242,900.00-323,800.00"))).toBeNull();
+    expect(findPay('<meta itemprop="addressCountry" content="United Kingdom">', text("Salary Range: 50,000-60,000"))).toBeNull();
+    expect(findPay(`${us}"addressCountry":"IN"`, text("Salary Range: 1,200,000-1,800,000"))).toBeNull();
+  });
+  it("still skips a bare range that isn't on its own labeled line (#753)", () => {
+    expect(findPay(us, text("We hired 120,000 - 150,000 people"))).toBeNull();
+    expect(findPay(us, text("Salary Range: 242,900.00-323,800.00 plus a 10,000 - 20,000 bonus"))).toBeNull();
+    expect(findPay(us, text("Pay range: 2019 - 2024"))).toBeNull();
+  });
+  it("a signed range on the page still wins", () => {
+    expect(findPay(us, `Salary Range: 242,900.00-323,800.00\nThe range for this role is $200,000 - $250,000`)).toMatchObject({ min: 200000, max: 250000 });
+  });
+});
