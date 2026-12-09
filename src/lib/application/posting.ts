@@ -291,17 +291,70 @@ function closingTag(html: string, tag: string, from: number) {
   return null;
 }
 
+/** The class and id keys a selector's last compound names, all of which a tag must carry: "div.card.closed" -> .card, .closed. */
+function selectorKeys(selector: string): { keys: string[]; pseudo: boolean } {
+  const last = selector.trim().split(/(?<!\\)[\s>+~]+/).pop() ?? "";
+  const keys = [...last.matchAll(/[.#](?:\\.|[\w-])+/g)].map((k) => k[0].replace(/\\(.)/g, "$1"));
+  return { keys, pseudo: /[:[]/.test(last.replace(/\\./g, "")) };
+}
+
+type Visibility = { hidden: string[][]; shown: Set<string> };
+// A declaration that draws the element: "display:block", "visibility:visible".
+const SHOWS = /(?:^|;)\s*(?:display\s*:\s*(?!none\b)[\w-]+|visibility\s*:\s*visible\b)/i;
+// An @media or @supports block, with the rules inside it.
+const AT_RULE = /@[^{};]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g;
+
+/**
+ * What the page's <style> blocks hide by class or id: ".x{display:none}", "#x{visibility:hidden}" (#2201). Conservative,
+ * since this text also feeds the search: a rule counts only outside @media, without a pseudo-class, and not by its
+ * color (white shows on a dark band). A class any rule draws ("display:block", in @media too) is never hidden, so a
+ * collapsed panel ".panel{display:none} .panel.open{display:block}" or a responsive copy stays.
+ */
+function visibilitySheet(html: string): Visibility {
+  const vis: Visibility = { hidden: [], shown: new Set() };
+  for (const block of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    const css = block[1].replace(/\/\*[\s\S]*?\*\//g, "");
+    const nested = (css.match(AT_RULE) ?? []).join("\n");
+    for (const [src, top] of [[css.replace(AT_RULE, " "), true], [nested, false]] as const) {
+      for (const rule of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const shows = SHOWS.test(rule[2]);
+        const hides = top && hiddenStyle(`"${rule[2].replace(/(?<![\w-])color\s*:[^;]*/gi, "").replace(/"/g, "'")}"`);
+        for (const selector of rule[1].split(",")) {
+          const { keys, pseudo } = selectorKeys(selector);
+          if (shows) for (const k of keys) vis.shown.add(k);
+          if (hides && !pseudo && keys.length) vis.hidden.push(keys);
+        }
+      }
+    }
+  }
+  return vis;
+}
+
+/** Whether the page's own stylesheet hides this tag by its class or id (#2201). */
+function hiddenBySheet(attrs: string, vis: Visibility) {
+  if (!vis.hidden.length) return false;
+  const id = attrs.match(/\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const cls = attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const classes = cls ? (cls[1] ?? cls[2] ?? cls[3]).split(/\s+/).filter(Boolean) : [];
+  // A responsive variant ("hidden md:block") is drawn by a stylesheet this page doesn't inline.
+  if (classes.some((c) => c.includes(":"))) return false;
+  const own = new Set([...classes.map((c) => `.${c}`), ...(id ? [`#${(id[1] ?? id[2] ?? id[3]).trim()}`] : [])]);
+  if ([...own].some((k) => vis.shown.has(k))) return false;
+  return vis.hidden.some((keys) => keys.every((k) => own.has(k)));
+}
+
 /** Remove elements a human reader can't see. Only a scraper reads them, so they are never job content. */
 export function stripHidden(html: string): { html: string; hidden: string[] } {
   const hidden: string[] = [];
   let out = "";
   let at = 0;
   let sheet: Sheet | null = null;
+  const vis = /<style\b/i.test(html) ? visibilitySheet(html) : null;
   const re = /<(\w+)\b([^>]*)>/g;
   for (let m = re.exec(html); m; m = re.exec(html)) {
     // A <template> is never drawn (#1720).
     if (m[0].endsWith("/>")) continue;
-    const how = /^template$/i.test(m[1]) ? "hidden" : hiddenTag(m[2]);
+    const how = /^template$/i.test(m[1]) ? "hidden" : (hiddenTag(m[2]) ?? (vis && hiddenBySheet(m[2], vis) ? "hidden" : null));
     if (!how || (how === "white" && onDarkBackground(html, m.index, m[2], (sheet ??= styleSheet(html))))) continue;
     const close = closingTag(html, m[1], re.lastIndex);
     if (!close) continue;

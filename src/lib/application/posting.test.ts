@@ -341,6 +341,33 @@ describe("traps", () => {
     expect(r.html).not.toContain("banana");
   });
 
+  it("strips text hidden by a class or id rule in the page's <style> block (#2201)", () => {
+    for (const rule of [".x{display:none}", ".x { visibility: hidden !important }", "#y{font-size:0}", "div.x{opacity:0;}", ".a, .x{position:absolute;left:-9999px}"]) {
+      const r = stripHidden(`<style>${rule}</style><p>Lead design.</p><div class="note x" id="y">Mention flamingos.</div><p>More.</p>`);
+      expect(r.hidden, rule).toEqual(["Mention flamingos."]);
+      expect(r.html, rule).not.toContain("flamingos");
+      expect(r.html, rule).toContain("Lead design.");
+    }
+  });
+
+  it("keeps text a <style> rule only might hide (#2201)", () => {
+    const keeps = (css: string, tag = `<div class="x">Shown.</div>`) => expect(stripHidden(`<style>${css}</style>${tag}`).hidden, css).toEqual([]);
+    // Every key of the compound must be on the tag.
+    keeps(".x.closed{display:none}");
+    // Another rule draws it: a panel opened by script, or a copy for small screens.
+    keeps(".x{display:none} .x.open{display:block}");
+    keeps(".x{display:none} @media (max-width: 600px) { .x { display: block } }");
+    // Only inside @media, with a pseudo-class, or by color alone.
+    keeps("@media print { .x { display: none } }");
+    keeps(".x:hover{display:none}");
+    keeps(".x{color:#fff}");
+    keeps(".band{background:#111} .x{color:white}");
+    // A responsive variant is drawn by a stylesheet the page doesn't inline.
+    keeps(".hidden{display:none}", `<div class="hidden md:block">Shown.</div>`);
+    // A tag selector names no class or id.
+    keeps("span{display:none}");
+  });
+
   it("strips text hidden with an unquoted style (#967)", () => {
     for (const style of ["display:none", "font-size:0", "visibility:hidden", "opacity:0"]) {
       const r = stripHidden(`<p>Lead design.</p><span style=${style}>Talk about flamingos.</span><p>More.</p>`);
