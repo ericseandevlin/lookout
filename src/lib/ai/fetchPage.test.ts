@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeBody, fetchPage, isPublicIp, jobBody, pageToText, workdayApi, workdayToHtml } from "./fetchPage";
+import { decodeBody, fetchPage, greenhouseJobPost, isPublicIp, jobBody, pageToText, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 
 describe("isPublicIp", () => {
@@ -203,5 +203,49 @@ describe("pageToText: hidden text in the JSON-LD description (#1968)", () => {
     expect(t).toContain("STRUCTURED DATA:");
     expect(t).toContain("You will own the design system.");
     expect(t).not.toContain("pineapple");
+  });
+});
+
+describe("greenhouseJobPost: form-only Greenhouse pages (#2206)", () => {
+  const job = "<p>Lead a team of SRE and DevOps engineers. You own delivery for the platform group and coach the team.</p>".repeat(3);
+  const page = (jobPost: Record<string, unknown>, body = "") => {
+    const ctx = { state: { loaderData: { root: { env: {} }, "routes/$url_token_.jobs_.$job_post_id": { jobPost } } } };
+    return `<title>Job Application for Lead, DevOps at Hootsuite</title>
+      <div class="application--form"><label>First Name</label><label>Are you a protected veteran?</label></div>${body}
+      <script>window.__remixContext = ${JSON.stringify(ctx).replace(/</g, "\\u003c")};</script>`;
+  };
+
+  it("reads the description from the embedded jobPost when the page shows only the form", () => {
+    const html = page({ title: "Lead, DevOps", introduction: "<p>About Hootsuite.</p>", content: job, conclusion: "<p>Benefits start day one.</p>" });
+    expect(greenhouseJobPost(html)).toContain("Lead a team of SRE");
+    const t = pageToText(html);
+    expect(t).toContain("About Hootsuite.");
+    expect(t).toContain("Lead a team of SRE and DevOps engineers.");
+    expect(t).toContain("Benefits start day one.");
+    // The job text comes before the form, so the length cap cuts form fields, not the job.
+    expect(t.indexOf("Lead a team")).toBeLessThan(t.indexOf("First Name"));
+  });
+
+  it("decodes content the boards API escaped", () => {
+    const escaped = job.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const t = pageToText(page({ content: escaped }));
+    expect(t).toContain("Lead a team of SRE");
+    expect(t).not.toContain("&lt;p");
+    expect(t).not.toContain("<p>");
+  });
+
+  it("leaves a page with its own job__description box alone", () => {
+    const html = page({ content: "<p>Embedded copy only.</p>".repeat(20) }, `<div class="job__description body"><p>The visible description.</p></div>`);
+    expect(greenhouseJobPost(html)).toBeNull();
+    const t = pageToText(html);
+    expect(t).toContain("The visible description.");
+    expect(t).not.toContain("Embedded copy only.");
+  });
+
+  it("ignores short, missing or broken embedded data", () => {
+    expect(greenhouseJobPost(page({ content: "<p>Short.</p>" }))).toBeNull();
+    expect(greenhouseJobPost(page({ title: "No content" }))).toBeNull();
+    expect(greenhouseJobPost("<script>window.__remixContext = {not json};</script>")).toBeNull();
+    expect(greenhouseJobPost("<p>No Remix data at all.</p>")).toBeNull();
   });
 });
