@@ -685,3 +685,40 @@ describe("equity as fairness is not stock (#2054)", () => {
     expect(findPay(both)).toEqual({ min: 170000, max: 200000, currency: "USD", source: "structured data" });
   });
 });
+
+describe("one amount per place under a pay heading (#2211)", () => {
+  const page = (lines: string[]) => `<div>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
+
+  it("reads the Rippling list as a range", () => {
+    const html = page(["The pay range for this role is:", "Office Based (New York): $160,000/year OTE", "Remote: $150,000/year OTE", "Apply now"]);
+    expect(findPay(html)).toMatchObject({ min: 150000, max: 160000, currency: "USD" });
+  });
+
+  it.each([
+    [["Compensation:", "New York: $180,000 per year", "Remote: $165,000 per year"], 165000, 180000],
+    [["Salary", "San Francisco: $200,000", "Austin: $175,000"], 175000, 200000],
+    [["Base salary", "Tier 1: $150,000"], 150000, 150000],
+    [["Hourly pay", "Chicago: $45/hour", "Remote: $40/hour"], 83200, 93600],
+  ])("reads %j", (lines, min, max) => expect(findPay(page(lines))).toMatchObject({ min, max }));
+
+  it("passes the readable text the same way pageToText gives it", () => {
+    const text = "Benefits\n The pay range for this role is: \n Office Based (New York): $160,000/year OTE \n Remote: $150,000/year OTE \n Sales";
+    expect(findPay("", text)).toMatchObject({ min: 150000, max: 160000 });
+  });
+
+  it.each([
+    [["Compensation and benefits:", "Signing bonus: $10,000", "Learning budget: $2,000 per year"]],
+    [["Perks:", "Remote: $150,000"]],
+    [["Our funding", "Series B: $40,000,000"]],
+    [["Relocation pay:", "New York: $15,000"]],
+  ])("leaves %j alone", (lines) => expect(findPay(page(lines))).toBeNull());
+
+  it("stops at the list: a later amount elsewhere does not join it", () => {
+    const html = page(["Salary:", "New York: $180,000", "Remote: $170,000", "About us", "Our base pay for interns: $60,000"]);
+    expect(findPay(html)).toMatchObject({ min: 170000, max: 180000 });
+  });
+
+  it("a range under the heading still wins over the list reader", () => {
+    expect(findPay(page(["The pay range for this role is:", "181,200 - 252,000 USD per year (US Tier 1)"]))).toMatchObject({ min: 181200, max: 252000 });
+  });
+});
