@@ -489,7 +489,45 @@ export function greenhouseJobPost(html: string): string | null {
   return null;
 }
 
+/**
+ * Breezy's English words for the placeholders its posting pages ship (translate.breezy.js swaps them in the browser):
+ * work type, level and pay period (#2221). A Breezy placeholder not listed here is a button or footer label and goes.
+ */
+const BREEZY_LABELS: Record<string, string> = {
+  LABEL_POSITION_TYPE_PART_TIME: "Part-Time",
+  LABEL_POSITION_TYPE_FULL_TIME: "Full-Time",
+  LABEL_POSITION_TYPE_CONTRACT: "Contract",
+  LABEL_POSITION_TYPE_TEMPORARY: "Temporary",
+  LABEL_POSITION_TYPE_OTHER: "Other",
+  LABEL_POSITION_TYPE_REMOTE_HYBRID: "Hybrid (Remote and In Person)",
+  LABEL_POSITION_TYPE_REMOTE_WITHIN: "Remote (within locations)",
+  LABEL_POSITION_TYPE_REMOTE_WITHIN_ONE: "Remote (within location)",
+  LABEL_POSITION_TYPE_REMOTE_ANY: "Remote (any location)",
+  LABEL_POSITION_TYPE_REMOTE: "Remote OK",
+  LABEL_POSITION_TYPE_WORLDWIDE: "Remote Worldwide",
+  LABEL_SALARY_PER_YEAR: "year",
+  LABEL_SALARY_PER_MONTH: "month",
+  LABEL_SALARY_PER_BIWEEKLY: "biweekly",
+  LABEL_SALARY_PER_WEEK: "week",
+  LABEL_SALARY_PER_DAY: "day",
+  LABEL_SALARY_PER_HOUR: "hour",
+  LABEL_EXPERIENCE_INTERNSHIP: "Internship",
+  LABEL_EXPERIENCE_ENTRY_LEVEL: "Entry Level",
+  LABEL_EXPERIENCE_ASSOCIATE: "Associate",
+  LABEL_EXPERIENCE_MID_LEVEL: "Mid Level",
+  LABEL_EXPERIENCE_SENIOR_LEVEL: "Senior",
+  LABEL_EXPERIENCE_EXECUTIVE: "Executive",
+  LABEL_MULTIPLE_LOCATIONS: "Multiple Locations",
+};
+
+/** A Breezy page with its %LABEL_...% placeholders in words, so the pay and text readers see "/ hour" and "Remote OK" (#2221). */
+export function breezyLabels(html: string): string {
+  if (!/\/\/assets-cdn\.breezy\.hr\//i.test(html)) return html;
+  return html.replace(/%([A-Za-z]+(?:_[A-Za-z]+)+)%/g, (_m, key: string) => BREEZY_LABELS[key.toUpperCase()] ?? "");
+}
+
 export function pageToText(html: string, maxChars = 9000) {
+  html = breezyLabels(html);
   const ld: string[] = [];
   for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
     // Clean, then cut: cut first, a long description is no longer valid JSON and keeps its HTML (#1387).
