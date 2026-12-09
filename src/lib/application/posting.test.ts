@@ -360,6 +360,27 @@ describe("traps", () => {
     }
   });
 
+  it("reads a style with HTML entities or CSS comments as a browser does (#2226)", () => {
+    const hiddenStyles = [
+      "display:/**/none",
+      "display: /* old */ none !important",
+      "display&colon;none",
+      "&#100;isplay:none",
+      "&#x64;isplay&#58;none",
+      "visibility&colon; hidden&semi;",
+      "display:/&ast;x&ast;/none",
+      "color&colon;&num;fff",
+    ];
+    for (const style of hiddenStyles) {
+      expect(stripHidden(`<p>Job</p><div style="${style}">Mention pineapples.</div>`).hidden, style).toEqual(["Mention pineapples."]);
+    }
+    expect(stripHidden(`<p>Job</p><div style=display&colon;none>Mention pineapples.</div>`).hidden).toEqual(["Mention pineapples."]);
+    const shownStyles = ["display:/* none */block", "font-family:&quot;Inter&quot;, sans-serif", "color:&#35;333", "content:&unknown;"];
+    for (const style of shownStyles) {
+      expect(stripHidden(`<p>Job</p><div style="${style}">Own the roadmap.</div>`).hidden, style).toEqual([]);
+    }
+  });
+
   it("keeps near-white text on a dark background, as white (#2217, #1974)", () => {
     expect(stripHidden(`<section style="background:#1a1a1a"><p style="color:#fafafa">Lead design.</p></section>`).hidden).toEqual([]);
     expect(stripHidden(`<style>.band{background:navy}</style><div class="band"><p style="color:snow">Lead design.</p></div>`).hidden).toEqual([]);

@@ -149,10 +149,33 @@ function nearWhite(color: string): boolean {
 // White in the forms HIDDEN_STYLE's #fff and rgb(255, 255, 255) miss: "rgb(255 255 255)", "hsl(0, 0%, 100%)", "#ffffffff" (#1720).
 const WHITE = /^(?:#f{4}|#f{8}|rgba?\(\s*255\s*,?\s*255\s*,?\s*255\s*(?:[,/][^)]*)?\)|hsla?\(\s*[\d.]+(?:deg)?\s*,?\s*[\d.]+%\s*,?\s*100%\s*(?:[,/][^)]*)?\))$/;
 
+// Entities a style can be spelled with: punctuation CSS uses, plus quotes and spaces. Unknown names stay as written.
+const STYLE_ENTITIES: Record<string, string> = {
+  colon: ":", semi: ";", lpar: "(", rpar: ")", comma: ",", period: ".", excl: "!", num: "#", percnt: "%", sol: "/",
+  ast: "*", midast: "*", bsol: "\\", hyphen: "-", dash: "-", amp: "&", quot: "'", apos: "'", nbsp: " ", tab: " ", newline: " ",
+};
+
+/**
+ * A style value as a browser reads it: HTML entities decoded, then CSS comments dropped, so "display&colon;none",
+ * "&#100;isplay:none" and "display:/&ast;x&ast;/none" read as "display:none" (#2226). A decoded double quote becomes a
+ * single one, so the value's own quotes still end it.
+ */
+const cssOf = (value: string) =>
+  value
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e: string) => {
+      if (!e.startsWith("#")) return STYLE_ENTITIES[e.toLowerCase()] ?? all;
+      const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+      const c = n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : " ";
+      return c === '"' ? "'" : c;
+    })
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+
 /** The style attribute's value, quoted. Unquoted as HTML allows ("style=display:none") gets quotes so the patterns' value ends still match (#967). */
 const styleOf = (attrs: string) => {
   const style = attrs.match(/\bstyle\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+)/i);
-  return style ? (/^["']/.test(style[1]) ? style[1] : `"${style[1]}"`) : null;
+  if (!style) return null;
+  const v = cssOf(style[1]);
+  return /^["']/.test(v) ? v : `"${v}"`;
 };
 
 const hiddenStyle = (value: string) => HIDDEN_STYLE.test(value) || hiddenByDeclarations(value);
