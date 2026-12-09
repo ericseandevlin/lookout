@@ -404,7 +404,8 @@ const htmlText = (html: string) =>
 // A range with no currency at all, on a line that is only a pay label and the range (#2215):
 //   Salary Range: 242,900.00-323,800.00
 // Comma thousands on both ends, so a year or a bare count never reads. A bare range in body text still doesn't count (#753).
-const UNSIGNED_LABELED = /^[ \t]*(?:[-•*·][ \t]*)?(?:(?:base[ \t]+)?(?:salary|pay|compensation|wage)(?:[ \t]+range)?|base[ \t]+pay[ \t]+range)[ \t]*:[ \t]*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?)[ \t]*(?:-|–|—|to)[ \t]*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?)[ \t]*(?:(?:per[ \t]+year|\/[ \t]*y(?:ea)?r|annually|a[ \t]+year)[ \t]*)?$/gim;
+// Thousands with a k count too, "Salary Range: 110k-130k" or "110-130k" (#2246); the k on the second end covers the first.
+const UNSIGNED_LABELED = /^[ \t]*(?:[-•*·][ \t]*)?(?:(?:base[ \t]+)?(?:salary|pay|compensation|wage)(?:[ \t]+range)?|base[ \t]+pay[ \t]+range)[ \t]*:[ \t]*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d{2,3}(?:\.\d)?[ \t]?[kK]?)[ \t]*(?:-|–|—|to)[ \t]*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d{2,3}(?:\.\d)?[ \t]?[kK])[ \t]*(?:(?:per[ \t]+year|\/[ \t]*y(?:ea)?r|annually|a[ \t]+year)[ \t]*)?$/gim;
 // The page's own country, from JSON-LD ("addressCountry": "US" or {"name": "United States"}) or microdata
 // (itemprop="addressCountry" content="United States"). Only one country on the page counts.
 const COUNTRY = /addressCountry["']?\s*(?::\s*(?:\{[^{}]*?"name"\s*:\s*)?"|content\s*=\s*")([^"]{2,40})"/gi;
@@ -422,7 +423,9 @@ function unsignedLabeled(text: string, html: string): Pay | null {
   const currency = ranges.length ? pageCurrency(html) : null;
   if (!currency) return null;
   for (const [, a, b] of ranges) {
-    const p = annual(money(a) ?? 0, money(b) ?? 0, "YEAR", currency, "text");
+    // A bare first end takes the second end's k: "110-130k".
+    const lo = (money(a) ?? 0) * (/k$/i.test(b) && !/[k,]/i.test(a) ? 1000 : 1);
+    const p = annual(lo, money(b) ?? 0, "YEAR", currency, "text");
     if (p) return p;
   }
   return null;

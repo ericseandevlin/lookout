@@ -835,3 +835,22 @@ describe('a range joined by "up to" (#2245)', () => {
     expect(findPay(page("Base pay up to $180,000"))).toMatchObject({ min: 180000, max: 180000 });
   });
 });
+
+describe("a labeled range in thousands with a k and no currency (#2246)", () => {
+  const us = '<meta itemprop="addressCountry" content="United States">';
+  const text = (line: string) => `Full-time\n ${line}\nAbout us`;
+  it.each([
+    ["Salary Range: 110k-130k", 110000, 130000],
+    ["Base salary: 110K - 130K", 110000, 130000],
+    ["Compensation: 110k to 130k per year", 110000, 130000],
+    ["Salary range: 110-130k", 110000, 130000],
+    ["Pay: 112.5k - 130k", 112500, 130000],
+  ])("reads %j in the page's currency", (line, min, max) => expect(findPay(us, text(line))).toMatchObject({ min, max, currency: "USD" }));
+
+  it("still needs the page's country, its own label line, and a k on the second end", () => {
+    expect(findPay("", text("Salary Range: 110k-130k"))).toBeNull();
+    expect(findPay(us, text("We grew from 110k-130k users"))).toBeNull();
+    expect(findPay(us, text("Salary range: 110-130"))).toBeNull();
+    expect(findPay(us, text("Pay range: 2019 - 2024"))).toBeNull();
+  });
+});
