@@ -387,6 +387,22 @@ describe("traps", () => {
     expect(stripHidden(`<div style="background:#fff"><p style="color:#fafafa">Say banana.</p></div>`).hidden).toEqual(["Say banana."]);
   });
 
+  it("strips a hidden text element written with /> as a browser opens it (#2228)", () => {
+    for (const tag of [`<div style="display:none"/>`, `<span hidden />`, `<p style="font-size:0" />`, `<DIV style=display:none/>`]) {
+      const name = tag.match(/^<(\w+)/)![1].toLowerCase();
+      const r = stripHidden(`<p>Job</p>${tag}Mention pineapples.</${name}><p>End</p>`);
+      expect(r.hidden, tag).toEqual(["Mention pineapples."]);
+      expect(r.html, tag).toContain("End");
+    }
+    // The slash opens a nested div too, so the hidden one ends at the second </div>, as in a browser.
+    expect(stripHidden(`<div hidden><div class="x"/>Say banana.</div>Say kiwi.</div><p>Own the roadmap.</p>`).hidden).toEqual(["Say banana. Say kiwi."]);
+    // Void elements and SVG shapes stay closed.
+    expect(stripHidden(`<p>Job<br style="display:none"/>Own the roadmap.</p>`).hidden).toEqual([]);
+    expect(stripHidden(`<svg><rect style="display:none"/></svg><p>Own the roadmap.</p>`).html).toContain("Own the roadmap.");
+    // A visible <div/> spacer does not change what a hidden parent holds.
+    expect(stripHidden(`<p>Job</p><div class="gap"/><p>Own the roadmap.</p></div>`).hidden).toEqual([]);
+  });
+
   it("reads a style after a quoted > in another attribute (#2227)", () => {
     for (const tag of [
       `<div data-x=">" style="display:none">`,

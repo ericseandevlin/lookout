@@ -326,6 +326,13 @@ function onDarkBackground(html: string, at: number, ownAttrs: string, sheet: She
 type Tag = { index: number; name: string; attrs: string; end: number; selfClosing: boolean };
 
 /**
+ * HTML elements that hold text, where "/>" means nothing: `<div style="display:none"/>` opens a div, and a browser hides
+ * all of it up to its "</div>" (#2228). On other tags "/>" still closes: void elements (<br/>, <img/>) and SVG shapes.
+ */
+const OPENS_WITH_SLASH =
+  /^(?:div|span|p|section|article|aside|header|footer|main|nav|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|caption|h[1-6]|blockquote|pre|code|figure|figcaption|details|summary|center|font|b|i|u|s|em|strong|small|big|mark|sub|sup|label|form|fieldset|legend|button|address|ins|del|q|cite|abbr|var|kbd|samp)$/i;
+
+/**
  * The next opening tag at or after `from`. A quoted attribute value may hold ">", as a browser reads it:
  * `<div data-x=">" style="display:none">` ends at its last ">", so its style is read (#2227). A quote with no
  * partner ends nothing; the tag then ends at its first ">", as before.
@@ -356,7 +363,7 @@ function nextTag(html: string, from: number): Tag | null {
     }
     if (end < 0) return null;
     const attrs = html.slice(re.lastIndex, end - 1);
-    return { index: m.index, name: m[1], attrs, end, selfClosing: attrs.endsWith("/") };
+    return { index: m.index, name: m[1], attrs, end, selfClosing: attrs.endsWith("/") && !OPENS_WITH_SLASH.test(m[1]) };
   }
   return null;
 }
@@ -369,7 +376,7 @@ function closingTag(html: string, tag: string, from: number) {
   for (let m = re.exec(html); m; m = re.exec(html)) {
     if (m[1]) {
       if (--depth === 0) return { start: m.index, end: re.lastIndex };
-    } else if (!m[0].endsWith("/>")) depth++;
+    } else if (!m[0].endsWith("/>") || OPENS_WITH_SLASH.test(tag)) depth++;
   }
   return null;
 }
