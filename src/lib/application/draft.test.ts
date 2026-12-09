@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { ANSWERS_SYSTEM, RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -372,5 +372,13 @@ describe("the resume never swaps a fact for a keyword (#1662)", () => {
   it("says so in the system prompt, with the tag-on-the-end case", () => {
     expect(RESUME_SYSTEM).toContain("Never swap what a line says the person did for a posting keyword");
     expect(RESUME_SYSTEM).toContain("A keyword never goes on the end of a line as a tag");
+  });
+});
+
+describe("ANSWERS_SYSTEM cover letter (#1662)", () => {
+  it("writes the letter instead of leaving it empty to ask about relocation", () => {
+    // Seen on staging: an on-site posting in another state gave an empty letter with only a relocation question,
+    // and switching strategy asked again after the person had answered in the revise box.
+    expect(ANSWERS_SYSTEM).toContain("never leave the letter empty to ask about them");
   });
 });

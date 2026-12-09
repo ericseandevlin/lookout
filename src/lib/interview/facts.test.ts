@@ -83,6 +83,12 @@ describe("draftableFacts", () => {
     expect((await draftableFacts(me)).map((f) => f.text)).toEqual(["Shareable"]);
   });
 
+  it("leaves out the next role: what the person wants never backs a keyword or reads as experience (#1662)", async () => {
+    await fact({ text: "Rewrote the ICU new-graduate orientation" });
+    await fact({ text: "Clinical nurse educator or nursing professional development specialist at a hospital", kind: "next_role", source: "setup" });
+    expect((await draftableFacts(me)).map((f) => f.text)).toEqual(["Rewrote the ICU new-graduate orientation"]);
+  });
+
   it("leaves out another person's facts", async () => {
     await fact({ text: "Theirs" }, other);
     expect(await draftableFacts(me)).toEqual([]);
