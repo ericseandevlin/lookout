@@ -248,3 +248,59 @@ describe("fetchPage on an Oracle Recruiting Cloud posting (#2219)", () => {
     expect(String(http.fetch.mock.calls[1][0])).toBe(oc);
   });
 });
+
+describe("fetchPage on a company ?gh_jid= link whose job closed (#2242)", () => {
+  const LINK = "https://stripe.com/jobs/search?gh_jid=5000001";
+  const API = "https://boards-api.greenhouse.io/v1/boards";
+  const LIST = (host: string) => JSON.stringify({ jobs: [{ absolute_url: `https://${host}/jobs/search?gh_jid=8138044` }] });
+  const json = (body: string, status = 200) => page(body, { status, type: "application/json" });
+  // Answers by address; anything not listed answers 404.
+  function serve(routes: Record<string, () => Response>) {
+    http.fetch.mockReset();
+    http.fetch.mockImplementation(async (u: URL | string) => {
+      const s = String(u);
+      const key = Object.keys(routes).find((k) => s === k || s.startsWith(`${k}?`));
+      return key ? routes[key]() : json("{}", 404);
+    });
+  }
+  const ROLES = "<title>Stripe Careers | Open Roles</title><p>AI Engineer</p>";
+
+  it("reads as gone when the guessed board is the company's and lacks the job", async () => {
+    serve({ [LINK]: () => page(ROLES), [`${API}/stripe/jobs`]: () => json(LIST("stripe.com")) });
+    await expect(fetchPage(LINK)).rejects.toMatchObject({ message: "The page answered 404", status: 404 });
+  });
+
+  it("reads as gone on a 410 from the board the page embeds, with no list needed", async () => {
+    const link = "https://careers.acme.com/job?gh_jid=7";
+    serve({ [link]: () => page('<script src="https://boards.greenhouse.io/embed/job_board/js?for=acmeinc"></script>'), [`${API}/acmeinc/jobs/7`]: () => json("{}", 410) });
+    await expect(fetchPage(link)).rejects.toMatchObject({ status: 410 });
+    expect(http.fetch.mock.calls.map((c) => String(c[0]))).not.toContain(`${API}/acmeinc/jobs`);
+  });
+
+  it("keeps the page when the guessed board is another company's", async () => {
+    serve({ [LINK]: () => page(ROLES), [`${API}/stripe/jobs`]: () => json(LIST("other.example")) });
+    expect((await fetchPage(LINK)).html).toBe(ROLES);
+  });
+
+  it("keeps the page when the board list can't be read", async () => {
+    serve({ [LINK]: () => page(ROLES), [`${API}/stripe/jobs`]: () => json("{}", 500) });
+    expect((await fetchPage(LINK)).html).toBe(ROLES);
+  });
+
+  it("keeps the page when the board fails for another reason", async () => {
+    serve({ [LINK]: () => page(ROLES), [`${API}/stripe/jobs/5000001`]: () => json("{}", 503), [`${API}/stripe/jobs`]: () => json(LIST("stripe.com")) });
+    expect((await fetchPage(LINK)).html).toBe(ROLES);
+  });
+
+  it("keeps a page that shows a job of its own", async () => {
+    const own = '<script type="application/ld+json">{"@type":"JobPosting","title":"AI Engineer"}</script>';
+    serve({ [LINK]: () => page(own), [`${API}/stripe/jobs`]: () => json(LIST("stripe.com")) });
+    expect((await fetchPage(LINK)).html).toBe(own);
+  });
+
+  it("still reads the job when the board has it", async () => {
+    const job = JSON.stringify({ title: "AI Engineer", location: { name: "SF" }, content: "&lt;p&gt;Build it.&lt;/p&gt;", questions: [] });
+    serve({ [LINK]: () => page(ROLES), [`${API}/stripe/jobs/5000001`]: () => json(job) });
+    expect((await fetchPage(LINK)).html).toContain("<title>AI Engineer</title>");
+  });
+});

@@ -343,18 +343,54 @@ export function greenhouseToHtml(json: string): string | null {
   }
 }
 
-async function ghJidPosting(rawUrl: string, id: string, html: string): Promise<string | null> {
-  for (const board of ghJidBoards(rawUrl, html)) {
-    const api = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs/${id}`;
+/** True when the board's job list links to jobs on this host: a board guessed from the host really is this company's (#2242). */
+export function boardListsHost(listJson: string, host: string): boolean {
+  const want = host.toLowerCase().replace(/^www\./, "");
+  // Read as text, not JSON: a big board's list may be cut at MAX_BYTES.
+  for (const m of listJson.matchAll(/"absolute_url"\s*:\s*"(https?:[^"]+)"/g)) {
+    try {
+      if (new URL(m[1].replace(/\\\//g, "/")).hostname.toLowerCase().replace(/^www\./, "") === want) return true;
+    } catch {}
+  }
+  return false;
+}
+
+/** The page carries a job of its own (JobPosting data), so a board's miss doesn't outrank it. */
+const OWN_JOB = /"@type"\s*:\s*\[?\s*"JobPosting"/;
+
+const gone = (status: number) => new FetchError(`The page answered ${status}`, { status });
+
+/**
+ * The job from the page's Greenhouse board, or null. With the page read (html given) and no job on it, a 404 or 410 for
+ * the job throws as gone when the board is surely the company's: the one the page embeds, or a guess whose job list
+ * links back to this host. Stripe answers 200 with its open-roles list for any gh_jid (#2242). Any other guess that
+ * misses proves nothing: a board by that name may be another company's (#1046).
+ */
+async function ghJidPosting(rawUrl: string, id: string, html: string | null): Promise<string | null> {
+  const embedded = html ? boardFromHtml(html) : null;
+  const canClose = html !== null && !OWN_JOB.test(html);
+  for (const board of ghJidBoards(rawUrl, html ?? "")) {
+    const base = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}`;
+    const api = `${base}/jobs/${id}`;
     try {
       const posting = greenhouseToHtml((await fetchRaw(`${api}?questions=true&pay_transparency=true`)).html);
       // The link keeps the board findable: auto-apply reads this page again to find it (boardFromHtml in ghEmbedOrJob).
       if (posting) return `<link rel="alternate" href="${api}">\n${posting}`;
-    } catch {
-      // try the next board
+    } catch (e) {
+      const status = e instanceof FetchError && (e.status === 404 || e.status === 410) ? e.status : null;
+      if (!canClose || !status) continue;
+      if (embedded || (await boardIsHosts(base, rawUrl))) throw gone(status);
     }
   }
   return null;
+}
+
+async function boardIsHosts(base: string, rawUrl: string): Promise<boolean> {
+  try {
+    return boardListsHost((await fetchRaw(`${base}/jobs`)).html, new URL(rawUrl).hostname);
+  } catch {
+    return false; // no list, no proof
+  }
 }
 
 /** url: where the page landed. redirects: every address a redirect sent it to, in order, the last being url; only when there were any (#1925). */
@@ -396,7 +432,8 @@ export async function fetchPage(rawUrl: string): Promise<Fetched> {
     } catch {}
   }
   // A company page with ?gh_jid= may build the job in the browser (Stripe shows its open-roles list): read the job from
-  // its Greenhouse board. No board answers: the page as it is, so link checks still see what it shows (#2237).
+  // its Greenhouse board. No board answers: the page as it is, so link checks still see what it shows (#2237), unless
+  // the company's own board says the job is gone (#2242).
   const ghJid = ghJidOf(rawUrl);
   if (ghJid) {
     let page: Fetched;
@@ -405,7 +442,7 @@ export async function fetchPage(rawUrl: string): Promise<Fetched> {
     } catch (e) {
       // Gone is gone. A bot wall or a timeout: the board names from the host may still answer.
       if (e instanceof FetchError && /answered (404|410)/.test(e.message)) throw e;
-      const posting = await ghJidPosting(rawUrl, ghJid, "");
+      const posting = await ghJidPosting(rawUrl, ghJid, null);
       if (posting) return { url: rawUrl, html: posting };
       throw e;
     }
