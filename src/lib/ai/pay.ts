@@ -329,7 +329,30 @@ const IN_RANGE_BEFORE = /\d[kK]?\s*(?:-|–|—|to|and)\s*\D{0,4}$/i;
 const ADD_ON = /\b(?:plus|and|with)\b|\+|,|\(/i;
 const IN_RANGE_AFTER = /^\s*(?:-|–|—|to\b|and\b)\s*\D{0,4}\d/i;
 
+// One amount per place under a heading that names pay (#2211):
+//   The pay range for this role is:
+//   Office Based (New York): $160,000/year OTE
+//   Remote: $150,000/year OTE
+// The amount's own line is a short label ending in a colon; the heading is the first line above it that isn't another
+// such "label: amount" line. Amounts under the same heading become the range.
+const PLACE_LABEL = /^[^$£€\n]{1,60}:\s*$/;
+const LABEL_AMOUNT = /^[^$£€\n]{1,60}:\s*(?:[A-Z]{2,3}\s?)?[$£€]\s?\d/;
+function payHeading(text: string, at: number): { line: string; at: number } | null {
+  const start = text.lastIndexOf("\n", at - 1) + 1;
+  if (!PLACE_LABEL.test(text.slice(start, at))) return null;
+  let end = start - 1;
+  for (let i = 0; i < 12 && end > 0; i++) {
+    const s = text.lastIndexOf("\n", end - 1) + 1;
+    const line = text.slice(s, end).trim();
+    end = s - 1;
+    if (!line || LABEL_AMOUNT.test(line)) continue;
+    return line.length <= 80 && PAY_NAME.test(line) && !NOT_SALARY.test(fair(line)) ? { line, at: s } : null;
+  }
+  return null;
+}
+
 function single(text: string): Pay | null {
+  let group: { pay: Pay; heading: number } | null = null;
   for (const m of text.matchAll(SINGLE)) {
     const [, pre, sign, first, rest = ""] = m;
     const before = text.slice(Math.max(0, m.index - 16), m.index);
@@ -340,8 +363,13 @@ function single(text: string): Pay | null {
     const tail = rest.split(/\$|[.!?;](?:\s|$)/)[0];
     // What the amount is for, right after it, before any extras added on: "$10,000 signing bonus", "$5,000 of tuition".
     const own = tail.split(ADD_ON)[0];
-    // Pay may be named before the amount or right after it: "Starting at $130,000 per year (base salary)".
-    if (!(PAY_NAME.test(words) || PAY_NAME.test(tail)) || NOT_SALARY.test(fair(words)) || NOT_SALARY.test(own)) continue;
+    if (NOT_SALARY.test(fair(words)) || NOT_SALARY.test(own)) continue;
+    // Pay may be named before the amount or right after it: "Starting at $130,000 per year (base salary)", or by the
+    // heading above a list of places (#2211).
+    const heading = PAY_NAME.test(words) || PAY_NAME.test(tail) ? null : payHeading(text, m.index);
+    if (!heading && !(PAY_NAME.test(words) || PAY_NAME.test(tail))) continue;
+    // Once a list under a heading is read, only more of the same list counts.
+    if (group && heading?.at !== group.heading) continue;
     const n = amountOf(first);
     if (!n) continue;
     const named = PREFIX[(pre ?? sign ?? "").trim().toLowerCase()];
@@ -352,9 +380,16 @@ function single(text: string): Pay | null {
     const p =
       annual(n, n, payUnit(tail.replace(SCHEDULE, " "), plausible(n, currency)), currency, "text") ??
       (plausible(n, currency) ? null : annual(n, n, payUnit(words.replace(SCHEDULE, " ")), currency, "text"));
-    if (p) return p;
+    if (!p) continue;
+    if (!heading) return p;
+    if (!group) group = { pay: p, heading: heading.at };
+    else if (p.currency === group.pay.currency) {
+      const lo = Math.min(group.pay.min, p.min), hi = Math.max(group.pay.max, p.max);
+      // Places far apart in pay are more likely two different things than one range.
+      if (hi <= lo * 4) group.pay = { ...group.pay, min: lo, max: hi };
+    }
   }
-  return null;
+  return group?.pay ?? null;
 }
 
 // Discovery passes only the HTML: drop scripts and styles, whose strings can swallow the real range, and decode
