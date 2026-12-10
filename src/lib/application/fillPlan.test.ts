@@ -285,6 +285,9 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Your application is received.",
       "Your submission is received",
       "Your application is successfully submitted.",
+      // #2250: still sent
+      "Your application has been submitted. Make sure to check your email.",
+      "Thanks! Your application to Acme was received.",
       // #1992
       "Your application to Acme is complete.",
       "Thanks! Your application for Product Designer has been completed.",
@@ -387,6 +390,13 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Make sure your application is submitted by Friday.",
       "Please check that your application is received.",
       "Your application is submitted only after the last step.",
+      // #2250
+      "Please make sure your application has been submitted before closing this window.",
+      "Check that your application was received.",
+      "Verify your application has been submitted.",
+      "Ensure that your application has been received.",
+      "To confirm your application was submitted, check your email.",
+      "Make sure your application to Acme has been submitted.",
       // #1992
       "Make sure your application to Acme is complete.",
       "Please check that your application for this role is complete.",
