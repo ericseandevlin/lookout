@@ -93,10 +93,10 @@ export function keepPresent(master: string, draft: string, now = new Date()): st
       const end = ws[ws.length - 1];
       if (ws.length < 2 || end === "now" || end.y !== y || (end.m !== null && end.m !== mo)) return l;
       const hit = open.find((o) => same(o.start, ws[0]));
-      const cut = m[2].search(/\s*[–—-]\s*[^–—-]*$/);
-      if (!hit || cut < 0) return l;
-      const dash = m[2].slice(cut).match(/^\s*[–—-]\s*/)![0];
-      return `${m[1]}${m[2].slice(0, cut)}${dash}${hit.word}`;
+      // The last dash or word between the two dates: "2021 – Dec 2026", "2021 to Dec 2026" (#2263).
+      const sep = [...m[2].matchAll(/\s*(?:[–—-]|\b(?:to|through|thru|until|till)\b)\s*/gi)].at(-1);
+      if (!hit || !sep) return l;
+      return `${m[1]}${m[2].slice(0, sep.index)}${sep[0]}${hit.word}`;
     })
     .join("\n");
 }

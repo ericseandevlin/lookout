@@ -184,6 +184,14 @@ describe("keepPresent (walkthrough 12-08)", () => {
     for (const end of ["12/2026", "December 2026", "2026"]) expect(keepPresent(master, `#### Senior Litigation Paralegal | 2021 - ${end}`, now)).toBe("#### Senior Litigation Paralegal | 2021 - present");
   });
 
+  it("puts present back when the draft writes the dates with a word between them (#2263)", () => {
+    expect(keepPresent(master, "#### Senior Litigation Paralegal | 2021 to Dec 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 to present");
+    expect(keepPresent(master, "#### Senior Litigation Paralegal | 2021 through December 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 through present");
+    expect(keepPresent(master, "### Hartwell Pruitt & Lowe LLP | Columbus, OH | 2018 until 12/2026", now)).toBe("### Hartwell Pruitt & Lowe LLP | Columbus, OH | 2018 until present");
+    const otherMonth = "#### Senior Litigation Paralegal | 2021 to Mar 2026";
+    expect(keepPresent(master, otherMonth, now)).toBe(otherMonth);
+  });
+
   it("leaves ended roles, other months and masters with no open end alone", () => {
     const ended = "#### Litigation Paralegal | 2018 – 2021";
     expect(keepPresent(master, ended, now)).toBe(ended);
