@@ -500,7 +500,7 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
     }
     // A number field takes only a number: Playwright throws on "$165,000", so fill its first number (#1140).
     if (/^input:number:/.test(tag)) {
-      const n = numberAnswer(s.content);
+      const n = numberIn(s.content, s.prompt);
       if (!n) return { ok: false, how: "number field, answer has no number" };
       await field.fill(n);
       return { ok: true, how: "typed" };
@@ -605,6 +605,23 @@ export const numberAnswer = (t: string) => {
   const top = m[3] ? Number(m[3].replace(/,/g, "")) : 0;
   return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
 };
+
+/**
+ * The number for a number field, in the unit its question asks (#2311): "How many years of experience?" answered "18 months"
+ * is 1.5, not 18, and a months question answered "2 years" is 24. Only durations: a rate ("per month", "a year", "/yr") or
+ * money is left as numberAnswer reads it. The extension does the same.
+ */
+export function numberIn(t: string, prompt: string) {
+  const n = numberAnswer(t);
+  const unitOf = (s: string) => {
+    const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
+    return m ? m[1][0].toLowerCase() : null;
+  };
+  const asked = unitOf(prompt), given = unitOf(t);
+  if (!n || !asked || !given || asked === given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
+  const perYear: Record<string, number> = { y: 1, m: 12, w: 52 };
+  return String(Math.round((Number(n) / perYear[given]) * perYear[asked] * 10) / 10);
+}
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MON = String.raw`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?`;
