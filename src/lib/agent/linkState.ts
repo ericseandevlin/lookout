@@ -54,8 +54,8 @@ const CLOSED = [
   // "No longer available" and "has been filled", but not "has been available since October 1" or "no longer filled by a
   // contractor": those describe a live job (#1935). "This job post has been filled" and "This job advert was removed" too (#1995).
   /(?<!\b(?:(?:until|till|til)(?: such time as)?|once|when|after|if|before|unless|for|of|to|on|with|in|about) (?:the |this |a |our )?(?:(?:job|role|position) )?)(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)(job|position|posting|role|requisition|opening|vacancy|opportunity|listing)( ad| advert| post)? ((is )?no longer (available|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)|(is )?has (?:already |now )?been (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)|was (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)\b)(?! to\b)/i,
-  // Ending there too, as below (#1516).
-  /(job|posting|position|page) (was )?not found(?=\s*(?:[.!?,;:|)\n-]|$))/i,
+  // Ending there too, as below (#1516). "Role not found", "Vacancy not found" and the other job nouns too (#2281).
+  /\b(job|posting|position|page|role|vacancy|opening|listing|requisition) (was )?not found(?=\s*(?:[.!?,;:|)\n-]|$))/i,
   /(?<!\b(?:until|till|til|once|when|after|if|before|unless) )this (job|position|posting|role)( ad)? (is |has )?(now )?(expired|closed|been filled)\b(?! to\b|[- ]?date\b|-)/i,
   // More wordings careers sites use (#747).
   // Not a live page's "Job Posting Expired Date: 12/31" label (#1083).
