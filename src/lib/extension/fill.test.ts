@@ -1080,7 +1080,7 @@ describe("extension probe and submit watch", () => {
 
   it("a number field with no number in the answer is not filled (#1140)", async () => {
     const p = page(`<label for="y">Years of experience</label><input id="y" type="number">`);
-    const log = await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "Over a decade", required: true }] });
+    const log = await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "Open to discuss", required: true }] });
     expect(p.value("#y")).toBe("");
     expect(log[0]).toMatchObject({ ok: false, how: "number field, answer has no number" });
   });
