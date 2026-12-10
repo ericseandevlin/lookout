@@ -404,6 +404,18 @@ describe("runFill (#385)", () => {
     expect(numberIn("8 years", years)).toBe("8");
   });
 
+  it('reads "Since 2016" as the years from then, never 2016 (#2315)', () => {
+    const years = "How many years of experience do you have with React?";
+    const now = new Date(2026, 11, 10);
+    expect(["Since 2016", "since 2016", "Started in 2016", "From 2016", "Since March 2019"].map((t) => numberIn(t, years, now))).toEqual(["10", "10", "10", "10", "7.8"]);
+    expect(numberIn("Since 2024", "How many months of experience?", now)).toBe("24");
+    expect(numberIn("10 years (since 2016)", years, now)).toBe("10");
+    // A lone year is no count, so the field stays blank. A year with no duration question is read as before.
+    expect(numberIn("2016", years, now)).toBe("");
+    expect(numberIn("Since 2016", "Start (yyyy)", now)).toBe("2016");
+    expect(numberIn("Since 2016", "", now)).toBe("2016");
+  });
+
   it("reads a number written in words (#2266)", () => {
     expect(["Eight years", "Ten", "twenty-five", "Twenty five years", "five to ten years", "Fifteen+ years", "zero", "ninety-nine"].map(numberAnswer)).toEqual(["8", "10", "25", "25", "5", "15", "0", "99"]);
     // Hundreds and thousands in words stay unread rather than reading as a small number, and words that hold a number word stay.

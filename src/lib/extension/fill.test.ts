@@ -1084,6 +1084,12 @@ describe("extension probe and submit watch", () => {
     expect(p.value("#y")).toBe("1.5");
   });
 
+  it('a years field answered "Since 2016" never gets 2016 (#2315)', async () => {
+    const p = page(`<label for="y">Years of experience</label><input id="y" type="number" step="any">`);
+    await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "Since 2016", required: true }] });
+    expect(p.value("#y")).toBe(String(new Date().getFullYear() - 2016));
+  });
+
   it('a years field answered "8 years and 6 months" gets 8.5, and "A year and a half" 1.5 (#2314)', async () => {
     for (const [content, want] of [["8 years and 6 months", "8.5"], ["A year and a half", "1.5"]]) {
       const p = page(`<label for="y">Years of experience</label><input id="y" type="number" step="any">`);
