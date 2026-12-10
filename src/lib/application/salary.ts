@@ -276,6 +276,28 @@ const THOUSANDS = new RegExp(
 
 // The currency a question asks in (#1796). "C$", "A$" and the like are not US dollars, so a bare "$" counts only alone.
 const ASK_CURRENCY: [RegExp, string][] = [
+  // Named with their country first, ahead of the bare pounds, rupees and dirhams below (#2313): "Egyptian pounds" is EGP,
+  // not GBP, and "Korean won", "rupiah", "riyals" and "shillings" are a currency, not "none" and so a US dollar figure.
+  [/\b(?:south )?korean won\b/i, "KRW"],
+  [/\b(?:indonesian )?rupiahs?\b/i, "IDR"],
+  [/\bsaudi(?: arabian)? riy?als?\b/i, "SAR"],
+  [/\bqatari? riy?als?\b/i, "QAR"],
+  [/\bomani riy?als?\b/i, "OMR"],
+  [/\bkenyan shillings?\b/i, "KES"],
+  [/\bugandan shillings?\b/i, "UGX"],
+  [/\btanzanian shillings?\b/i, "TZS"],
+  [/\bvietnamese dong\b/i, "VND"],
+  [/\bhryvnias?\b/i, "UAH"],
+  [/\bromanian (?:lei|leu)\b/i, "RON"],
+  [/\bbulgarian leva?\b/i, "BGN"],
+  [/\b(?:ghanaian )?cedis?\b/i, "GHS"],
+  [/\bperuvian sol(?:es)?\b/i, "PEN"],
+  [/\begyptian pounds?\b/i, "EGP"],
+  [/\blebanese pounds?\b/i, "LBP"],
+  [/\bpakistani rupees?\b/i, "PKR"],
+  [/\bsri lankan rupees?\b/i, "LKR"],
+  [/\bnepal(?:ese|i) rupees?\b/i, "NPR"],
+  [/\bmoroccan dirhams?\b/i, "MAD"],
   [/\b(?:usd|us\$|u\.?s\.? dollars?)(?![a-z])|(?<![a-z])\$/i, "USD"],
   [/£|\bgbp\b|\bpounds?(?: sterling)?\b|\bsterling\b/i, "GBP"],
   [/€|\beur\b|\beuros?\b/i, "EUR"],

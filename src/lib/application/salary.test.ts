@@ -1104,3 +1104,37 @@ describe("askCurrency: dollars, pesos and kronor named with their country (#2269
     expect(r?.question).toMatch(/SGD/);
   });
 });
+
+describe("askCurrency: won, rupiah, riyals, shillings and other currencies named in words (#2313)", () => {
+  it.each([
+    ["Expected salary in Korean won", "KRW"],
+    ["Expected salary (South Korean won)", "KRW"],
+    ["Salary expectations in Indonesian rupiah", "IDR"],
+    ["Desired salary in Saudi riyals", "SAR"],
+    ["Expected salary in Qatari riyal", "QAR"],
+    ["Salary expectations in Kenyan shillings", "KES"],
+    ["Expected salary in Vietnamese dong", "VND"],
+    ["Expected salary in Ukrainian hryvnia", "UAH"],
+    ["Expected salary in Romanian lei", "RON"],
+    ["Expected salary in Bulgarian lev", "BGN"],
+    ["Expected salary in Ghanaian cedi", "GHS"],
+    ["Expected salary in Peruvian soles", "PEN"],
+    ["Expected salary in Egyptian pounds", "EGP"],
+    ["Expected salary in Pakistani rupees", "PKR"],
+    ["Expected salary in Sri Lankan rupees", "LKR"],
+    ["Expected salary in Moroccan dirhams", "MAD"],
+  ])("%s is %s", (q, code) => {
+    expect(askCurrency(q)).toBe(code);
+  });
+  it("still reads pounds, rupees and dirhams alone as before", () => {
+    expect(askCurrency("Expected salary in pounds")).toBe("GBP");
+    expect(askCurrency("Expected salary in Indian rupees")).toBe("INR");
+    expect(askCurrency("Expected salary in dirhams")).toBe("AED");
+    expect(askCurrency("Expected salary (USD or Korean won)")).toBe("USD");
+  });
+  it("leaves a Korean won question blank instead of filling the US dollar target", () => {
+    const r = suggestSalary({ floor: "150000", target: "180000", asksIn: askCurrency("Expected salary in Korean won") });
+    expect(r?.amount).toBeNull();
+    expect(r?.question).toMatch(/KRW/);
+  });
+});
