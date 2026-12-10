@@ -190,9 +190,13 @@ const lastOf = (s: string, marks: string[]) => Math.max(...marks.map((c) => s.la
 // removed by mistake", "our last opening closed fast". The phrase is about another posting, not this page (#2154).
 const OTHER_POSTING = /\b(?:previous|prior|earlier|original|former|old|older|last|other)\s+(?:[a-z-]+\s+)?$/i;
 
+// The same sentence goes on to say the job is open again: "The position was filled last year, and has now reopened", "This
+// role was closed in 2023 and is now open again" (#2251). Not "and will not be reopened".
+const REOPENED = /^(?:(?!\b(?:not|never)\b|n['’]t\b)[^.!?\n;])*?\b(?:re-?opened|open again|back open|(?:is|are) now open|now open(?:ed)? (?:again|for applications))\b/i;
+
 /**
  * A closed phrase counts unless it is led into with a condition (#980), reported, followed by a condition (#1591),
- * quoted as an example (#1620), or about an earlier posting (#2154).
+ * quoted as an example (#1620), about an earlier posting (#2154), or followed by the job reopening (#2251).
  */
 function saysClosed(r: RegExp, text: string) {
   for (const m of text.matchAll(new RegExp(r.source, r.flags.includes("g") ? r.flags : `${r.flags}g`))) {
@@ -201,7 +205,7 @@ function saysClosed(r: RegExp, text: string) {
     const before = text.slice(0, m.index + (/^[.!?:;\n\s]*/.exec(m[0])?.[0].length ?? 0));
     const sentence = before.slice(lastOf(before, [".", "!", "?", "\n", ";"]) + 1);
     const clause = sentence.slice(lastOf(sentence, [",", ":"]) + 1);
-    if (REPORTED.test(clause) || QUOTED.test(before) || OTHER_POSTING.test(clause) || thenCondition(text.slice(m.index + m[0].length))) continue;
+    if (REPORTED.test(clause) || QUOTED.test(before) || OTHER_POSTING.test(clause) || thenCondition(text.slice(m.index + m[0].length)) || REOPENED.test(text.slice(m.index + m[0].length))) continue;
     if (!CONDITION.test(sentence) && !NEAR_CONDITION.test(clause)) return true;
   }
   return false;
