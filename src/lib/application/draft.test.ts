@@ -332,6 +332,18 @@ describe("newNumbers: the same number spelled another way (#1148)", () => {
     expect(newNumbers("Managed a $5MM budget", "Managed a $5M budget")).toEqual([]);
     expect(newNumbers("Managed a $5MM budget", "Managed a $6MM budget")).toEqual(["$6m"]);
   });
+  it("dollars and USD in words are the $ sign (#2276)", () => {
+    expect(newNumbers("Closed a $3M deal.", "Closed a 3 million dollar deal.")).toEqual([]);
+    expect(newNumbers("Saved $300K.", "Saved 300,000 dollars.")).toEqual([]);
+    expect(newNumbers("Budget of USD 2M.", "Budget of $2M.")).toEqual([]);
+    expect(newNumbers("A 2 million USD budget.", "A $2M budget.")).toEqual([]);
+    expect(newNumbers("Saved 1.2 million dollars.", "Saved $1.2M.")).toEqual([]);
+    expect(newNumbers("Raised US$4M.", "Raised $4M.")).toEqual([]);
+    expect(newNumbers("Grew to $5M USD.", "Grew to $5M.")).toEqual([]);
+    // A currency the master never named is still new, and so is another amount.
+    expect(newNumbers("Saved 1.2M in costs.", "Saved $1.2M in costs.")).toEqual(["$1.2m"]);
+    expect(newNumbers("Closed a $3M deal.", "Closed a 4 million dollar deal.")).toEqual(["$4m"]);
+  });
   it("a bigger claim is still new", () => {
     expect(newNumbers("Managed 20 engineers.", "Managed over 20 engineers.")).toEqual(["20+"]);
     expect(newNumbers("Grew to 1,000,000 users.", "Grew to 2M users.")).toEqual(["2m"]);

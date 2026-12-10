@@ -260,6 +260,9 @@ export function newNumbers(master: string, draft: string): string[] {
   const norm = (s: string) =>
     s
       .replace(/\b(?:0?[1-9]|1[0-2])\/(?:19|20)\d\d\b/g, " ")
+      // "USD 2M", "US$2M", "3 million dollars" and "300,000 USD" are "$2M", "$3 million" and "$300,000" (#2276).
+      .replace(/\b(?:USD\s*|US\$\s*)(?=\d)/gi, "$$")
+      .replace(/(?<![\d$.,])(\d[\d,.]*(?:\s*(?:thousand|million|billion|mm|k|m|b)\b)?)\s*(?:US\s+)?(?:dollars?|USD)\b/gi, "$$$1")
       // British "per cent" is "percent" (#1798).
       .replace(/(\d)\s*(thousand|million|billion|percent|per cent)\b/gi, (_, d: string, u: string) => d + UNIT[u.toLowerCase().replace(" ", "")])
       .replace(/\b(?:over|more than)\s+(\$?\d[\d,.]*(?:%|k|m|b)?)(?![\w+])/gi, "$1+");
