@@ -377,7 +377,15 @@ describe("runFill (#385)", () => {
   it("reads a number written in words (#2266)", () => {
     expect(["Eight years", "Ten", "twenty-five", "Twenty five years", "five to ten years", "Fifteen+ years", "zero", "ninety-nine"].map(numberAnswer)).toEqual(["8", "10", "25", "25", "5", "15", "0", "99"]);
     // Hundreds and thousands in words stay unread rather than reading as a small number, and words that hold a number word stay.
-    expect(["one hundred fifty thousand", "Two thousand hours", "None", "Someone", "Open", "a dozen"].map(numberAnswer)).toEqual(["", "", "", "", "", ""]);
+    expect(["one hundred fifty thousand", "Two thousand hours", "None", "Someone", "Open", "Dozens"].map(numberAnswer)).toEqual(["", "", "", "", "", ""]);
+  });
+
+  it("reads halves, dozens and decades (#2270)", () => {
+    expect(["Two and a half years", "2 and a half", "one and a half years", "2½ years", "half a year", "a decade", "Over a decade", "A dozen years", "half a dozen", "two decades", "half a million"].map(numberAnswer)).toEqual([
+      "2.5", "2.5", "1.5", "2.5", "0.5", "10", "10", "12", "6", "20", "500000",
+    ]);
+    // "Dozens of" and "decades of" name no number; a range joined by "and" is unchanged.
+    expect(["Dozens of projects", "decades of experience", "5 years and 3 months", "Between 150 and 170k"].map(numberAnswer)).toEqual(["", "", "5", "150000"]);
   });
 
   it("reads a lone decimal comma as a decimal point (#2118)", () => {

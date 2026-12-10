@@ -574,8 +574,21 @@ const numberWords = (t: string) =>
     String(tens ? (TEN_WORDS.indexOf(tens.toLowerCase()) + 2) * 10 + (unit ? UNIT_WORDS.indexOf(unit.toLowerCase()) : 0) : UNIT_WORDS.indexOf(alone!.toLowerCase())),
   );
 
+// Halves, dozens and decades (#2270): "Two and a half years" is 2.5, not 2; "half a year" 0.5, "2½" 2.5; "a dozen" 12, "half a
+// dozen" 6; "a decade" 10 and "two decades" 20. "Dozens of" and "decades of" name no number and stay. Runs after the number
+// words, so "two" is already 2; "half a million" becomes "0.5 million", which the unit reads as 500000.
+const halves = (t: string) =>
+  t
+    .replace(/\bhalf an? dozen\b/gi, "6")
+    .replace(/\b(?:an?|1) dozen\b/gi, "12")
+    .replace(/\b(?:an?|1) decade\b/gi, "10")
+    .replace(/(?<![\d.,])(\d{1,2}) decades\b/gi, (_, n: string) => String(+n * 10))
+    .replace(/(?<![\d.,])(\d+)(?:\s+and\s+an?\s+half\b|\s?½)/gi, "$1.5")
+    .replace(/(?<![\d.,])½/g, "0.5")
+    .replace(/\b(?:one[\s-])?half (?:an?|of an?) (?=[a-z])/gi, "0.5 ");
+
 export const numberAnswer = (t: string) => {
-  t = decades(bigUnits(numberWords(t)));
+  t = decades(bigUnits(halves(numberWords(t))));
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
   t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
