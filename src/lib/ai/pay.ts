@@ -322,8 +322,9 @@ function fromText(text: string): { pay: Pay; total: boolean } | null {
 // One amount, for a page that gives no range: "Salary: $150,000", "Base pay up to $180,000", "$45/hour" (#1725). A "$" or
 // pound or euro sign leads it, as for a range.
 const SINGLE = new RegExp(String.raw`(?:${PRE}(?<!\bR)\$|([£€]))\s?(${AMT})(?=([^\n]{0,40}))`, "gi");
-// The clause must name base pay itself, so "$5M raised" or "a $2,000 learning budget" never reads as a salary.
-const PAY_NAME = /\b(?:base|salary|salaries|pay|compensation|wages?|(?:hourly|day|daily|pay) rate|rate of pay)\b/i;
+// The clause must name base pay itself, so "$5M raised" or "a $2,000 learning budget" never reads as a salary. The verb
+// counts too: "This role pays $140,000 annually", "You will earn $45 per hour" (#2262).
+const PAY_NAME = /\b(?:base|salary|salaries|pay|pays|paying|earn|earns|earning|compensation|wages?|(?:hourly|day|daily|pay) rate|rate of pay)\b/i;
 // Money that isn't a salary even when the clause says pay: "pay up to $5,000 of tuition", "401(k) match up to $6,000".
 const NOT_SALARY = /\b(?:bonus(?:es)?|sign(?:ing|-on)|relocation|equity|stock|rsus?|stipends?|allowances?|budget|reimburse\w*|tuition|match(?:ing)?|401\s?\(?k\)?|referral|funding|raised|revenue|per diem|commission)\b/i;
 // The end of a range the reader turned down ("$10 - $12" is not a year's pay) is not one amount of its own.
