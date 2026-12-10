@@ -531,3 +531,20 @@ describe("Never served in the military is the Not a veteran answer (#2293)", () 
     expect(matchOption("Veteran", ["Never served in the military", "Decline"])).toBeNull();
   });
 });
+
+describe("MENA and SWANA are the Middle Eastern or North African answer (#2294)", () => {
+  const answer = "Middle Eastern or North African";
+  it("matches the option a list words that way", () => {
+    expect(matchOption(answer, ["MENA", "White", "Asian"])).toBe("MENA");
+    expect(matchOption(answer, ["SWANA", "White", "Asian"])).toBe("SWANA");
+    expect(matchOption(answer, ["Southwest Asian and North African (SWANA)", "Asian", "White"])).toBe("Southwest Asian and North African (SWANA)");
+  });
+  it("never puts SWANA on an Asian answer, nor a word holding mena", () => {
+    expect(matchOption("Asian", ["Southwest Asian and North African (SWANA)", "Asian", "White"])).toBe("Asian");
+    expect(matchOption(answer, ["Menard", "White"])).toBeNull();
+  });
+  it("an Ethnicity list naming MENA is the race question, not the Hispanic one", () => {
+    const profile = { answers: { race: answer, hispanic: "No" }, exact: {} };
+    expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "MENA", "Prefer not to say"])).toBe("MENA");
+  });
+});
