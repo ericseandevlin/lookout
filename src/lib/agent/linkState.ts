@@ -109,7 +109,11 @@ const CLOSED = [
   // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
   // "This job is inactive", "This job has been deactivated by the employer", "This job is no longer listed" too, ending the
   // sentence the same way, so "this role is inactive until Q2" stays open (#2150).
-  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted)|is no longer listed)(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?\s*(?:[.!?\n]|$)/i,
+  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted|taken offline)|is no longer (?:listed|published))(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?\s*(?:[.!?\n]|$)/i,
+  // "This job is no longer published" and "This job has been taken offline", in the pattern above (#2252).
+  // "We couldn't find the job you were looking for", "Sorry, we can't find that job", ending the sentence; "we" must say it,
+  // so "candidates who can't find the job" in a duty stays open (#2252).
+  /\bwe (?:can(?:['’]|no)?t|couldn['’]t|could not|(?:are|were) unable to) find (?:that|this|the) (?:job|position|posting|role|opening|listing|vacancy)(?: you(?:['’]re| are| were)? (?:looking for|requested|wanted))?\s*(?:[.!?\n]|$)/i,
   // "We've filled this position", ending the sentence, so "we've filled this role twice before" stays open (#2150).
   /\bwe(?:['’]ve| have) (?:now |already )?filled (?:this|the) (?:job|position|role|opening|vacancy)\s*(?:[.!?\n]|$)/i,
   // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
