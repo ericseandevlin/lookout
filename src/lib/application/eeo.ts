@@ -99,8 +99,9 @@ const DECLINES =
 /** How each profile choice shows up in form options. Order matters: the first option that matches wins. */
 const SYNONYMS: Record<string, RegExp> = {
   // "Cisgender woman" and "Cis Man" are the same answer; "Transgender man" never is (#816).
-  Woman: /^(cis(gender)?[\s-]*)?(woman|female)\b/i,
-  Man: /^(cis(gender)?[\s-]*)?(man|male)\b/i,
+  // A list may say "Women" and "Men" (#2258). Anchored at the start, so "Men" never matches "Women".
+  Woman: /^(cis(gender)?[\s-]*)?(wom[ae]n|female)\b/i,
+  Man: /^(cis(gender)?[\s-]*)?(m[ae]n|male)\b/i,
   "Non-binary": /non.?binary|genderqueer/i,
   "Heterosexual or straight": /heterosexual|straight/i,
   Gay: /^gay\b/i,
