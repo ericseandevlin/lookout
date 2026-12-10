@@ -149,6 +149,15 @@ describe("matchOption", () => {
     expect(matchOption("Man", ["Transgender man", "Decline"])).toBeNull();
   });
 
+  it("matches a list that says Women and Men (#2258)", () => {
+    const plural = ["Women", "Men", "Non-binary", "Prefer not to say"];
+    expect(matchOption("Woman", plural)).toBe("Women");
+    expect(matchOption("Man", plural)).toBe("Men");
+    expect(matchOption("Man", ["Women", "Cisgender men", "Transgender men"])).toBe("Cisgender men");
+    expect(matchOption("Woman", ["Transgender women", "Decline"])).toBeNull();
+    expect(matchOption("Man", ["Menopause", "Decline"])).toBeNull();
+  });
+
   it("finds the decline option however it's worded", () => {
     expect(matchOption(DECLINE, attentiveGender)).toBe("Decline to self-identify");
     expect(matchOption(DECLINE, clearGender)).toBe("I don't wish to answer");
