@@ -520,3 +520,14 @@ describe("a transgender list worded as I do or do not identify as transgender (#
     expect(matchOption("No", ["Hispanic or Latino", "Not Hispanic or Latino"])).toBe("Not Hispanic or Latino");
   });
 });
+
+describe("Never served in the military is the Not a veteran answer (#2293)", () => {
+  it("matches the option a list words that way", () => {
+    expect(matchOption("Not a veteran", ["Never served in the military", "Veteran", "Decline"])).toBe("Never served in the military");
+    expect(matchOption("Not a veteran", ["I have served in the military", "I have never served in the military"])).toBe("I have never served in the military");
+  });
+  it("is never a veteran's answer", () => {
+    expect(matchOption("Veteran", ["Never served in the military", "Veteran", "Decline"])).toBe("Veteran");
+    expect(matchOption("Veteran", ["Never served in the military", "Decline"])).toBeNull();
+  });
+});

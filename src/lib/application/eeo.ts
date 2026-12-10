@@ -122,7 +122,8 @@ const SYNONYMS: Record<string, RegExp> = {
   // "Mixed race", "Multi-racial", "Biracial", "More than one race" and the UK's "Mixed or multiple ethnic groups" too (#2268).
   "Two or more races": MULTIRACIAL,
   // "Non-Veteran" and "Nonveteran" too, but not "Non-Protected Veteran" (#1736).
-  "Not a veteran": /\bnot\b[^.]*veteran|^no\b|i am not|^\s*non[\s-]*veteran\b/i,
+  // "Never served in the military" and "I have never served" too (#2293).
+  "Not a veteran": /\bnot\b[^.]*veteran|^no\b|i am not|^\s*non[\s-]*veteran\b|\bnever served\b/i,
   Veteran: /^yes|i am a veteran|identify as one or more|protected veteran/i,
   // "I do not identify as transgender" is No and "I identify as transgender" is Yes (#2292). "I identify as cisgender" is
   // neither: Yes needs the word transgender or trans after it.
