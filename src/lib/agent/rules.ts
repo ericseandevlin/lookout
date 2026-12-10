@@ -385,7 +385,7 @@ const SUBDIVISION: Record<string, string> = Object.fromEntries(
     [
       ["australia", ["new south wales", "nsw", "victoria", "vic", "queensland", "qld", "western australia", "south australia", "tasmania", "australian capital territory", "northern territory"]],
       ["germany", ["bavaria", "bayern", "berlin", "hamburg", "hesse", "hessen", "baden wurttemberg", "baden wuerttemberg", "north rhine westphalia", "nordrhein westfalen", "lower saxony", "niedersachsen", "saxony", "sachsen", "brandenburg", "schleswig holstein", "rhineland palatinate", "rheinland pfalz", "thuringia", "thuringen", "bremen"]],
-      ["india", ["karnataka", "maharashtra", "tamil nadu", "telangana", "delhi", "nct of delhi", "haryana", "uttar pradesh", "west bengal", "gujarat", "kerala", "andhra pradesh", "rajasthan"]],
+      ["india", ["karnataka", "maharashtra", "tamil nadu", "telangana", "delhi", "nct of delhi", "haryana", "uttar pradesh", "west bengal", "gujarat", "kerala", "andhra pradesh", "rajasthan", "ka", "mh", "tg", "ts", "dl", "up", "wb", "gj", "kl", "ap", "rj"]],
       ["spain", ["catalonia", "catalunya", "cataluna", "community of madrid", "comunidad de madrid", "andalusia", "andalucia", "valencian community", "comunidad valenciana", "basque country", "pais vasco"]],
       ["netherlands", ["north holland", "noord holland", "south holland", "zuid holland", "north brabant", "noord brabant"]],
       ["france", ["ile de france", "auvergne rhone alpes", "provence alpes cote d azur", "occitanie", "nouvelle aquitaine", "hauts de france"]],
@@ -399,6 +399,9 @@ const SUBDIVISION: Record<string, string> = Object.fromEntries(
     ] as const
   ).flatMap(([country, names]) => names.map((n) => [n, country])),
 );
+
+// Every country name region() reads outside the US and Canada, so a state code beside one is known to be that country's.
+const ABROAD = new Set([...Object.values(COUNTRY_NAME), ...Object.values(ISO_CLASH).flat(), ...Object.values(SUBDIVISION)].map((n) => n.replace(/^the (?=\S)/, "")));
 
 /**
  * "Remote - US", "US Remote", "USA (Remote)" and "Remote – United States" as "Remote, US", the way "Remote, US" and
@@ -483,6 +486,9 @@ export function region(raw: string) {
       other = SUBDIVISION[n] ?? COUNTRY_NAME[n] ?? n;
     }
   }
+  // A state code beside a country outside the US and Canada is that country's own state: "Chennai, TN, India" is Tamil
+  // Nadu, not Tennessee, and "Barcelona, CT, Spain" is Catalonia (#2299). A state written out ("Delaware") stays a state.
+  if (code && !country && other && ABROAD.has(other)) return { state: null, country: other, code: null };
   return { state, country: country ?? state?.slice(0, 2) ?? other, code: country ? null : code };
 }
 
