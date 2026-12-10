@@ -124,8 +124,10 @@ const SYNONYMS: Record<string, RegExp> = {
   // "Non-Veteran" and "Nonveteran" too, but not "Non-Protected Veteran" (#1736).
   "Not a veteran": /\bnot\b[^.]*veteran|^no\b|i am not|^\s*non[\s-]*veteran\b/i,
   Veteran: /^yes|i am a veteran|identify as one or more|protected veteran/i,
-  No: /^no\b|do not have|don.?t have|^not (hispanic|latin)|^non[\s-]*(hispanic|latin)/i,
-  Yes: /^yes\b|i have a|^(hispanic|latin)/i,
+  // "I do not identify as transgender" is No and "I identify as transgender" is Yes (#2292). "I identify as cisgender" is
+  // neither: Yes needs the word transgender or trans after it.
+  No: /^no\b|do not have|don.?t have|^not (hispanic|latin)|^non[\s-]*(hispanic|latin)|\b(?:do not|don.?t) (?:self-)?identify as\b/i,
+  Yes: /^yes\b|i have a|^(hispanic|latin)|^(?:i (?:self-)?identify as (?:an? )?)?trans(?:gender)?\b/i,
 };
 
 // Options worded as a sentence, "I identify as a woman" or "I am Asian": the answer is what follows (#1432).

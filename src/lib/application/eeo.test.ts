@@ -500,3 +500,23 @@ describe("Native American and First Nations are the American Indian or Alaska Na
     expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "Native American", "Prefer not to say"])).toBe("Native American");
   });
 });
+
+describe("a transgender list worded as I do or do not identify as transgender (#2292)", () => {
+  const opts = ["I identify as transgender", "I do not identify as transgender", "Decline to self-identify"];
+  it("matches No and Yes to their sentences", () => {
+    expect(matchOption("No", opts)).toBe("I do not identify as transgender");
+    expect(matchOption("Yes", opts)).toBe("I identify as transgender");
+    expect(matchOption("No", ["I identify as trans", "I don't identify as trans"])).toBe("I don't identify as trans");
+  });
+  it("never reads I identify as cisgender as Yes", () => {
+    expect(matchOption("Yes", ["I identify as cisgender", "No"])).toBeNull();
+  });
+  it("fills the transgender question from the profile", () => {
+    const profile = { answers: { transgender: "No" }, exact: {} };
+    expect(resolve(profile, "Do you identify as transgender?", opts)).toBe("I do not identify as transgender");
+  });
+  it("leaves other Yes and No lists as they were", () => {
+    expect(matchOption("Yes", ["Yes, I have a disability", "No, I do not have a disability"])).toBe("Yes, I have a disability");
+    expect(matchOption("No", ["Hispanic or Latino", "Not Hispanic or Latino"])).toBe("Not Hispanic or Latino");
+  });
+});
