@@ -436,7 +436,8 @@
 
   // The number in the unit the question asks: "18 months" for a years question is 1.5. Durations only: same as the worker (#2311).
   // "A year and a half" is 1.5 and "8 years and 6 months" 8.5: same as the worker (#2314).
-  function numberIn(t, prompt) {
+  // "Since 2016" for a years question is the years from then to today, and a lone year is no count: same as the worker (#2315).
+  function numberIn(t, prompt, now = new Date()) {
     if (!numberAnswer(t)) t = String(t || "").replace(/(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i, (_, u, half) => `${half ? "1.5" : "1"} ${u}`);
     const n = numberAnswer(t);
     const unitOf = (s) => {
@@ -444,12 +445,19 @@
       return m ? m[1][0].toLowerCase() : null;
     };
     const asked = unitOf(prompt), given = unitOf(t);
+    const perYear = { y: 1, m: 12, w: 52 };
+    if (asked && n && !given && !/[$€£¥₹]/.test(t)) {
+      const since = t.match(/\b(?:since|from|start(?:ed|ing)(?: in)?|began(?: in)?|beginning(?: in)?)\s+(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?((?:19|20)\d\d)\b/i);
+      const month = since && since[1] ? ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(since[1].slice(0, 3).toLowerCase()) : -1;
+      const years = since ? now.getFullYear() - +since[2] + (month >= 0 ? (now.getMonth() - month) / 12 : 0) : -1;
+      if (years >= 0 && years < 80) return String(Math.round(years * perYear[asked] * 10) / 10);
+      if (/^(?:19|20)\d\d$/.test(n)) return "";
+    }
     if (!n || !given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
     const ym = given === "y" ? t.match(/^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i) : null;
     const months = ym && Number(numberAnswer(ym[1])) === Number(n) ? numberAnswer(ym[2]) : "";
     const to = asked || given;
     if (to === given && !months) return n;
-    const perYear = { y: 1, m: 12, w: 52 };
     const total = Number(n) + Number(months || 0) / 12;
     return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
   }
