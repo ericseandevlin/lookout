@@ -972,6 +972,30 @@ describe("classifyPage: inactive, deactivated, unlisted and filled wordings (#21
   });
 });
 
+describe("classifyPage: can't find the job, no longer published, taken offline (#2252)", () => {
+  it.each([
+    "We couldn't find the job you were looking for.",
+    "Sorry, we can't find that job.",
+    "Oops! We cannot find the position you're looking for",
+    "We were unable to find the job you requested.",
+    "This job is no longer published.",
+    "This job has been taken offline.",
+    "TITLE: Designer\nThis job posting was taken offline by the employer",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Candidates who can't find the job they want leave. You will fix that.",
+    "We can't find the job title in our system? Tell us and we'll add it.",
+    "If we can't find that job, we post a new one.",
+    "This job is no longer published on LinkedIn; apply here.",
+    "The old site was taken offline last year.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
 describe("classifyPage: no longer accepted, closing date passed, advertisement expired (#2157)", () => {
   const page = (line: string) => `Senior Product Designer\nAcme\n${line}\nSee our other open roles`;
 
