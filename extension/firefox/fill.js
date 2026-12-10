@@ -371,6 +371,14 @@
         new RegExp(`\\b(?:(${tensW.join("|")})(?:[\\s-](${units.slice(1, 10).join("|")}))?|(${units.join("|")}))\\b(?![\\s-]+(?:hundred|thousand|million|billion|grand)\\b)`, "gi"),
         (_, tens, unit, alone) => String(tens ? (tensW.indexOf(tens.toLowerCase()) + 2) * 10 + (unit ? units.indexOf(unit.toLowerCase()) : 0) : units.indexOf(alone.toLowerCase())),
       )
+      // Halves, dozens and decades: "Two and a half years" is 2.5, "a dozen" 12, "a decade" 10: same as the worker (#2270).
+      .replace(/\bhalf an? dozen\b/gi, "6")
+      .replace(/\b(?:an?|1) dozen\b/gi, "12")
+      .replace(/\b(?:an?|1) decade\b/gi, "10")
+      .replace(/(?<![\d.,])(\d{1,2}) decades\b/gi, (_, n) => String(+n * 10))
+      .replace(/(?<![\d.,])(\d+)(?:\s+and\s+an?\s+half\b|\s?½)/gi, "$1.5")
+      .replace(/(?<![\d.,])½/g, "0.5")
+      .replace(/\b(?:one[\s-])?half (?:an?|of an?) (?=[a-z])/gi, "0.5 ")
       .replace(/(?<![\d.,])(?:(\d+(?:[.,]\d{1,2})?)(\s*(?:-|–|—|to|and)\s*))?(\d+(?:[.,]\d{1,2})?)\s?(mio|mil|mn|MM|lakhs?|lacs?|L|LPA|crores?|cr)\.?(?![a-z])/gi, (all, a, sep, b, u) => {
         if ((u.toLowerCase() === "l" && u !== "L") || (u.toLowerCase() === "mm" && u !== "MM")) return all;
         const n = (x) => String(Math.round(Number(x.replace(",", ".")) * big(u)));
