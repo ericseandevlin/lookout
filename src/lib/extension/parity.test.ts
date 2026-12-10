@@ -163,8 +163,11 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["0-2 years", "3-5 years", "6-9 years", "10 or more years"],
       ["Less than 1 year", "1 to 5 years", "6 to 10 years", "More than 10 years"],
       ["Immediately", "1-2 weeks", "1 month", "Up to 3 months"],
+      ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999", "$200,000 or more"],
+      ["$100k-$125k", "$125k-$150k", "$150k-$175k", "$175k+"],
+      ["$40-$50 per hour", "$51-$70 per hour", "$71+ per hour"],
     ];
-    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", "7", "7 years", "0.5", "10", "11 years of experience", "2 weeks", "2 months", "7+ years", ""];
+    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", "7", "7 years", "0.5", "10", "11 years of experience", "2 weeks", "2 months", "7+ years", "$150,000", "150000", "$160k", "$160,000 per year", "USD 95,000", "$60/hour", "$60", ""];
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 

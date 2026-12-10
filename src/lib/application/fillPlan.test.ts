@@ -143,7 +143,9 @@ describe("checksBox (#669)", () => {
 
 describe("blank options (#722)", () => {
   it("never prefix-match an answer that starts with a symbol", () => {
-    expect(pickOne("$185,000", ["  ", "$100,000 - $150,000", "$150,000+"])).toBe(-1);
+    expect(pickOne("$95,000", ["  ", "$100,000 - $150,000", "$150,000+"])).toBe(-1);
+    // The band that holds it is still picked, by range, never by prefix (#2322).
+    expect(pickOne("$185,000", ["  ", "$100,000 - $150,000", "$150,000+"])).toBe(2);
     expect(pickOptions("(none)", [" ", "Figma"])).toEqual([]);
     expect(pickOne("$150,000+", ["", "$150,000+"])).toBe(1);
     // #1255
@@ -504,6 +506,20 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(pickOne("2 weeks", ["Immediately", "1-2 months", "3 months"])).toBe(-1);
     expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
     expect(inRange("2.5", years)).toBe(-1);
+  });
+  it("reads a pay answer against pay bands (#2322)", () => {
+    const bands = ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999", "$200,000 or more"];
+    for (const a of ["$150,000", "150000", "150,000", "$150k", "$150,000 per year", "$150,000.00", "$150k/yr", "USD 150,000", "150000 USD"]) expect(pickOne(a, bands), a).toBe(2);
+    expect(pickOne("$95,000", bands)).toBe(0);
+    expect(pickOne("$250,000", bands)).toBe(3);
+    expect(sameOption("$160,000", bands)).toBe("$150,000 - $199,999");
+    const k = ["$100k-$125k", "$125k-$150k", "$150k-$175k", "$175k+"];
+    expect(pickOne("$160,000", k)).toBe(2);
+    expect(pickOne("$190k", k)).toBe(3);
+    // A boundary two bands share picks nothing, as for years.
+    expect(inRange("$150,000", k)).toBe(-1);
+    expect(pickOne("$60/hour", ["$40-$50/hr", "$51-$70/hr", "$71+/hr"])).toBe(1);
+    expect(pickOne("$60/hour", ["$100k-$125k", "$125k+"])).toBe(-1);
   });
   it("reads only a plain number: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
     expect(inRange("7+ years", years)).toBe(-1);

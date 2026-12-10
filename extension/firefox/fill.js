@@ -341,11 +341,18 @@
 
   /** Same rule as inRange in fillPlan.ts: the one option whose range holds a plain number answer, "7 years" is "6-9 years" (#2282). */
   function inRange(answer, labels) {
-    const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?)\b/;
+    const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?)\b/;
+    // Pay bands: "$150,000", "$125k" and "150000 USD" are plain numbers, so "$150,000" is "$150,000 - $199,999" (#2322).
+    const money = (t) =>
+      t
+        .replace(/\b(?:usd|us\$)\s?|\s?\busd\b|\$\s?/g, "")
+        .replace(/(\d),(?=\d{3}\b)/g, "$1")
+        .replace(/(\d+(?:\.\d+)?)\s?k\b/g, (_, d) => String(Math.round(Number(d) * 1000)))
+        .replace(/(\d)\.0+\b/g, "$1");
     const read = (t) => {
-      const s = norm(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "");
+      const s = money(norm(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, ""));
       const u = (s.match(UNIT) || [])[1];
-      return { unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim() };
+      return { unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
     };
     const a = read(answer);
     if (!/^\d+(?:\.\d+)?$/.test(a.text)) return -1;

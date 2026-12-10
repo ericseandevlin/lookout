@@ -213,8 +213,15 @@ describe("extension fill: choices", () => {
 
   it("does not match a $ answer to a blank placeholder option (#722)", async () => {
     const p = page(`<label for="s">Desired salary range</label><select id="s"><option value="">  </option><option value="a">$100,000 - $150,000</option><option value="b">$150,000+</option></select>`);
-    const [r] = await p.fill({ steps: [{ prompt: "Desired salary range", kind: "choice", content: "$185,000", options: ["", "$100,000 - $150,000", "$150,000+"] }] });
+    const [r] = await p.fill({ steps: [{ prompt: "Desired salary range", kind: "choice", content: "$95,000", options: ["", "$100,000 - $150,000", "$150,000+"] }] });
     expect(r).toMatchObject({ ok: false, how: "option not in the list" });
+  });
+
+  it("selects the pay band that holds a $ answer (#2322)", async () => {
+    const p = page(`<label for="s">Desired salary range</label><select id="s"><option value="">  </option><option value="a">$100,000 - $150,000</option><option value="b">$150,000+</option></select>`);
+    const [r] = await p.fill({ steps: [{ prompt: "Desired salary range", kind: "choice", content: "$185,000", options: ["", "$100,000 - $150,000", "$150,000+"] }] });
+    expect(r).toMatchObject({ ok: true, how: "selected" });
+    expect(p.value("#s")).toBe("b");
   });
 
   it("selects the <select> option the answer means, not one that only starts with its letters (#644)", async () => {
