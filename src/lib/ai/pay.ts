@@ -112,8 +112,9 @@ function fromAshby(html: string): Pay | null {
 
 // A dollar amount: $224,000 / $224K / $224000 / $55.50 (hourly). The second end of a range may drop the "$" ("$224,000 - 308,000").
 const AMT = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?\s?[kK]\b|\d{4,7}(?:\.\d+)?|\d{2,3}(?:\.\d{1,2})?`;
-// A unit right after the first end, as in "$95/hr - $110/hr" or "$95 an hour - $110 an hour" (#682).
-const FIRST_UNIT = String.raw`\s?(?:\/\s?|(?:per|an?)\s)(?:hours?|hr|h|days?|years?|yr|months?|mo|weeks?|wk)\b`;
+// A unit right after the first end, as in "$95/hr - $110/hr" or "$95 an hour - $110 an hour" (#682). "per annum",
+// "annually", "yearly" and the like too (#2288).
+const FIRST_UNIT = String.raw`\s?(?:\/\s?|(?:per|an?)\s)(?:hours?|hr|h|days?|years?|yr|annum|months?|mo|weeks?|wk)\b|\s(?:annually|yearly|hourly|monthly|weekly|daily)\b`;
 // Either end may carry a currency: "US$120,000 - US$150,000", "CA$...", "$120,000 USD - $150,000 USD" (#686),
 // "CAD $120,000 - $150,000" (#709). Only a three-letter code may have a space, so "a $120,000" stays a word.
 // "S$", "SG$", "NZ$" and "HK$" name their dollar too (#883), and so do "AU$", "MX$", "NT$" and "SGD $120,000" (#905).
@@ -127,8 +128,9 @@ const CODE_LEAD = String.raw`\b(${CODES})\s?(?=\d)`;
 // The second end may carry the same symbol as the first: "£60,000 - £70,000" (#1186). The 40-character tail is read in a
 // lookahead, so a bonus range the reader throws out doesn't swallow the salary right after it (#1205).
 // "R$" is the Brazilian real, not a dollar (#1709).
+// The code may also come before the unit: "$120,000 USD per year to $140,000 USD per year" (#2288).
 const range = (start: string, sep: string, lead = String.raw`${PRE}(?<!\bR)\$`, end = "") =>
-  new RegExp(String.raw`${start}${lead}\s?(${AMT})(${FIRST_UNIT})?${CODE}\s*${sep}\s*${PRE}[$£€]?\s?(${AMT})${end}(?=([^\n]{0,40}))`, "gi");
+  new RegExp(String.raw`${start}${lead}\s?(${AMT})(${FIRST_UNIT})?${CODE}(?:${FIRST_UNIT})?\s*${sep}\s*${PRE}[$£€]?\s?(${AMT})${end}(?=([^\n]{0,40}))`, "gi");
 // A pound or euro sign leads a range the way "$" does: "£60,000 - £70,000", "€50k - €60k" (#1186). Before, only Greenhouse
 // and structured data read them, so a UK posting's pay reached the find as dollars and the USD floor cut it.
 const OTHER_SIGN = "([£€])";
