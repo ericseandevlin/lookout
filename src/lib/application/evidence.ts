@@ -157,6 +157,9 @@ export function namesKeyword(line: string, term: string) {
   // One or many of the same thing: "built the construction cost estimate" backs "construction cost estimates" (#1662).
   const other = otherNumber(term);
   if (other && hasKeyword(line, other)) return true;
+  // "US GAAP" is the GAAP a US resume means: "GAAP, SOX controls" backs it (2026-12-10 walkthrough). Only an acronym after it.
+  const us = /^u\.?s\.?\s+([A-Z]{3,})$/i.exec(term.trim());
+  if (us && us[1] === us[1].toUpperCase() && hasKeyword(line, us[1])) return true;
   const m = /^(.{2,}?)\s*\(([^()]{2,})\)\s*$/.exec(term.trim());
   return !!m && hasKeyword(line, m[1]) && hasKeyword(line, m[2]);
 }

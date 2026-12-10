@@ -79,7 +79,7 @@ export const asksToStop = (answer: string | null | undefined) => {
   return (
     a.length > 0 &&
     a.length <= 160 &&
-    /\b(?:(?:can|could) we|let'?s|i'?d like to|i want to|i need to|i have to|i gotta|please)\s+(?:stop|pause|end|finish|wrap(?: it)? up|take a break)\b|\b(?:enough|done|stop|that'?s it|that'?s all)\s+for\s+(?:today|now|tonight)\b|\bcall it a (?:day|night)\b|\bpick (?:this|it) up (?:later|tomorrow)\b/i.test(a)
+    /\b(?:(?:can|could) we|let'?s|i'?d like to|i want to|i need to|i have to|i gotta|please)\s+(?:stop|pause|end|finish|wrap(?: it)? up|take a break)\b|\b(?:enough|done|stop|that'?s it|that'?s all)\s+for\s+(?:today|now|tonight)\b|\bcall it a (?:day|night)\b|\b(?:pick (?:this|it) up|come back to (?:this|it)|continue|finish (?:this|it)|do (?:this|the rest))\s+(?:later|tomorrow|another (?:day|time)|some other (?:day|time)|next time)\b/i.test(a)
   );
 };
 

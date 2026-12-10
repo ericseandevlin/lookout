@@ -98,8 +98,8 @@ describe("dropLine (#1662)", () => {
   it("never says pay only marks a role down: under the floor is cut", () => {
     expect(dropLine({ ...none, belowFloor: 2 })).toBe("Of the job posts: 2 under your pay floor.");
   });
-  it("leaves two or more off on location to their tip, and notes a single one", () => {
-    expect(dropLine({ ...none, offLocation: 3 })).toBe("Of the job posts: 3 off on location.");
+  it("says off on location stays on the board, one or more (2026-12-10 walkthrough)", () => {
+    expect(dropLine({ ...none, offLocation: 3 })).toBe("Of the job posts: 3 off on location, on your board marked down.");
     expect(dropLine({ ...none, offLocation: 1 })).toBe("Of the job posts: 1 off on location, on your board marked down.");
   });
   it("leaves out what a tip under it already says (2026-11-27 walkthrough)", () => {

@@ -216,6 +216,20 @@ BFA, Parsons`;
     expect(SUMMARY_HEADING.test("Company Profile Work")).toBe(false);
   });
 
+  it("puts one title with its employer's dates on one line, dates once (2026-12-10 walkthrough)", () => {
+    const md = "# Jo\n## Experience\n### Pinecrest Software | Denver, CO | 2021 – present\n#### Senior Accountant | 2021 – present\n- Own the close.\n### Ridgeline | Golden, CO | 2017 – 2021\n#### Staff Accountant | 2017 – 2021\n- Ran AP.";
+    const r = shapeResume(md);
+    expect(r.md).toContain("### Senior Accountant, Pinecrest Software | Denver, CO | 2021 – present\n- Own the close.");
+    expect(r.md).toContain("### Staff Accountant, Ridgeline | Golden, CO | 2017 – 2021\n- Ran AP.");
+    expect(r.md).not.toContain("####");
+    expect(shapeResume(r.md)).toEqual({ md: r.md, fixed: [] });
+  });
+
+  it("keeps the employer heading when the one title has its own, shorter dates", () => {
+    const md = "# Jo\n## Experience\n### Citi | New York, NY | 2021 – Present\n#### Vice President | 2025 – Present\n- Led it.";
+    expect(shapeResume(md).md).toContain("#### Vice President | 2025 – Present");
+  });
+
   it("moves a summary that sits below Experience up above it (#1281)", () => {
     const md = "# Jo\n## Experience\n### Lead, Acme | 2021 – Present\n- did\n## Summary\nOne thing.\n## Skills\n- x";
     const r = shapeResume(md);

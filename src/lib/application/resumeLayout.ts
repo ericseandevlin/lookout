@@ -413,6 +413,20 @@ function shapeExperience(secs: { title: string; lines: string[] }[]): string[] {
       }
     }
 
+  // An employer heading with one title and the same dates printed the dates twice: one line, "Title, Company"
+  // (2026-12-10 walkthrough). A title with its own, shorter dates keeps the employer heading: it shows the full tenure.
+  for (const e of entries) {
+    if (e.kids.length !== 1 || FREELANCE.test(e.head)) continue;
+    const boss = roleOf(e.head);
+    const kid = roleOf(e.kids[0].head);
+    if (!boss.right || !kid.right || boss.right.replace(/\s+/g, " ").toLowerCase() !== kid.right.replace(/\s+/g, " ").toLowerCase()) continue;
+    const city = kid.city || boss.city;
+    e.head = `### ${kid.first}, ${boss.first}${city ? ` | ${city}` : ""} | ${boss.right}`;
+    e.body = [...e.body, ...e.kids[0].body];
+    e.kids = [];
+    fixed.push(`Put ${kid.first} at ${boss.first} on one line with its dates once.`);
+  }
+
   // One heading per employer: several titles at one company show a promotion, not three jobs.
   let out: Entry[] = [];
   const buckets = new Map<string, Entry[]>();
