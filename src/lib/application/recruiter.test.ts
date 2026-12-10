@@ -177,6 +177,26 @@ Design Systems Lead
     }
   });
 
+  it("reads double-digit, multimillion, by a fifth, quintupled and hundred-plus as scale (#2286)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of [
+      "Drove double-digit revenue growth across checkout.",
+      "Delivered triple-digit growth in sign-ups.",
+      "Managed a multimillion-dollar design budget.",
+      "Ran a multi-billion dollar product line.",
+      "Grew retention by a fifth.",
+      "Cut churn by a tenth.",
+      "Quintupled weekly active users.",
+      "Scaled the design system to hundred-plus teams.",
+    ]) {
+      expect(bareOf(line), line).toBe(false);
+    }
+    for (const line of ["Ran a double-blind usability study.", "Built multi-tenant admin tools.", "Led the fifth redesign of onboarding."]) {
+      expect(bareOf(line), line).toBe(true);
+    }
+  });
+
   it("flags vague skill phrases in the skills section", () => {
     expect(f.some((x) => x.what.includes('"Accessibility Concepts"'))).toBe(true);
   });
