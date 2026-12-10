@@ -192,6 +192,15 @@ describe("keepPresent (walkthrough 12-08)", () => {
     expect(keepPresent(master, otherMonth, now)).toBe(otherMonth);
   });
 
+  it("leaves a role that ended this year alone when another role started the same year (#2274)", () => {
+    const two = "### Acme | NYC | 2021 - present\n- Led design.\n### Beta | Remote | 2021 - 2026\n- Ran research.";
+    expect(keepPresent(two, two, now)).toBe(two);
+    // The open one still gets present back, by its name.
+    expect(keepPresent(two, "### Acme | NYC | 2021 - Dec 2026\n### Beta | Remote | 2021 - 2026", now)).toBe("### Acme | NYC | 2021 - present\n### Beta | Remote | 2021 - 2026");
+    // A renamed line that matches a closed role's dates is left as it is, not guessed.
+    expect(keepPresent(two, "### Beta Inc. | Remote | 2021 - 2026", now)).toBe("### Beta Inc. | Remote | 2021 - 2026");
+  });
+
   it("leaves ended roles, other months and masters with no open end alone", () => {
     const ended = "#### Litigation Paralegal | 2018 – 2021";
     expect(keepPresent(master, ended, now)).toBe(ended);
