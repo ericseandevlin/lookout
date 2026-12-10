@@ -363,7 +363,14 @@
     // A curly apostrophe counts the same, and ",-" after the number is no cents: "CHF 150’000", "€ 90.000,-" (#1773).
     // "1,2 Mio", "1.2 mil", "$1.2MM", "25 lakh", "30L", "1.5 crore", each end of a range scaled: same as the worker (#1863).
     const big = (u) => (/^(?:l|lakhs?|lacs?|lpa)$/i.test(u) ? 1e5 : /^(?:crores?|cr)$/i.test(u) ? 1e7 : 1e6);
+    // Zero to ninety-nine written out are digits, not before hundred, thousand, million or grand: same as the worker (#2266).
+    const units = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+    const tensW = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
     const s = String(t || "")
+      .replace(
+        new RegExp(`\\b(?:(${tensW.join("|")})(?:[\\s-](${units.slice(1, 10).join("|")}))?|(${units.join("|")}))\\b(?![\\s-]+(?:hundred|thousand|million|billion|grand)\\b)`, "gi"),
+        (_, tens, unit, alone) => String(tens ? (tensW.indexOf(tens.toLowerCase()) + 2) * 10 + (unit ? units.indexOf(unit.toLowerCase()) : 0) : units.indexOf(alone.toLowerCase())),
+      )
       .replace(/(?<![\d.,])(?:(\d+(?:[.,]\d{1,2})?)(\s*(?:-|–|—|to|and)\s*))?(\d+(?:[.,]\d{1,2})?)\s?(mio|mil|mn|MM|lakhs?|lacs?|L|LPA|crores?|cr)\.?(?![a-z])/gi, (all, a, sep, b, u) => {
         if ((u.toLowerCase() === "l" && u !== "L") || (u.toLowerCase() === "mm" && u !== "MM")) return all;
         const n = (x) => String(Math.round(Number(x.replace(",", ".")) * big(u)));

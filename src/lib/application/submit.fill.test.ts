@@ -374,6 +374,12 @@ describe("runFill (#385)", () => {
     expect(["5 - 10 years", "2 to 3", "1 - 5,000", "$120,000 - $150,000", "2 to 1,500"].map(numberAnswer)).toEqual(["5", "2", "1", "120000", "2"]);
   });
 
+  it("reads a number written in words (#2266)", () => {
+    expect(["Eight years", "Ten", "twenty-five", "Twenty five years", "five to ten years", "Fifteen+ years", "zero", "ninety-nine"].map(numberAnswer)).toEqual(["8", "10", "25", "25", "5", "15", "0", "99"]);
+    // Hundreds and thousands in words stay unread rather than reading as a small number, and words that hold a number word stay.
+    expect(["one hundred fifty thousand", "Two thousand hours", "None", "Someone", "Open", "a dozen"].map(numberAnswer)).toEqual(["", "", "", "", "", ""]);
+  });
+
   it("reads a lone decimal comma as a decimal point (#2118)", () => {
     expect(["7,5", "1,5 years", "$85,50 per hour", "€ 1,5k", "$150,000", "90.000,00 €", "$120,000 - 150k"].map(numberAnswer)).toEqual(["7.5", "1.5", "85.50", "1500", "150000", "90000", "120000"]);
   });
