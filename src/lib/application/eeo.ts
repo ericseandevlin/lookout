@@ -96,6 +96,8 @@ function topic(t: string): EeoCategory | null | undefined {
 const DECLINES =
   /decline|don.?t (wish|want)|do not (wish|want)|prefer not|(not to|to not) (answer|disclose|say|self)|choose not|rather not|wish not|\bno answer\b|\bopt.?out\b|undisclosed|^not (specified|declared|disclosed)\b/i;
 
+const MULTIRACIAL = /two or more|multi[\s-]?racial|multiple (races|ethnic)|\bbi[\s-]?racial\b|more than one (race|ethnicity)|\bmixed[\s-]+(race|ethnicity|heritage)\b|\bmixed or multiple\b/i;
+
 /** How each profile choice shows up in form options. Order matters: the first option that matches wins. */
 const SYNONYMS: Record<string, RegExp> = {
   // "Cisgender woman" and "Cis Man" are the same answer; "Transgender man" never is (#816).
@@ -116,7 +118,8 @@ const SYNONYMS: Record<string, RegExp> = {
   "Middle Eastern or North African": /middle eastern|north african/i,
   "Native Hawaiian or Pacific Islander": /hawaiian|pacific islander/i,
   White: /^white\b|caucasian/i,
-  "Two or more races": /two or more|multiracial|multiple races/i,
+  // "Mixed race", "Multi-racial", "Biracial", "More than one race" and the UK's "Mixed or multiple ethnic groups" too (#2268).
+  "Two or more races": MULTIRACIAL,
   // "Non-Veteran" and "Nonveteran" too, but not "Non-Protected Veteran" (#1736).
   "Not a veteran": /\bnot\b[^.]*veteran|^no\b|i am not|^\s*non[\s-]*veteran\b/i,
   Veteran: /^yes|i am a veteran|identify as one or more|protected veteran/i,
@@ -164,7 +167,7 @@ export function matchOption(choice: string, options: string[]): string | null {
 const RACES = new Set(["American Indian or Alaska Native", "Asian", "Black or African American", "Hispanic or Latino", "Middle Eastern or North African", "Native Hawaiian or Pacific Islander", "White", "Two or more races"]);
 
 // Race names other than Hispanic or Latino. A race-worded question whose options name none of them asks only Hispanic ethnicity (#805).
-const RACE_NAME = /american indian|alaska|indigenous|\basian\b|black|african|middle eastern|hawaiian|pacific islander|\bwhite\b|caucasian|two or more|multiracial|multiple races/i;
+const RACE_NAME = new RegExp(String.raw`american indian|alaska|indigenous|\basian\b|black|african|middle eastern|hawaiian|pacific islander|\bwhite\b|caucasian|${MULTIRACIAL.source}`, "i");
 
 /** classify, plus the options: "Ethnicity" with "Hispanic or Latino" and "Not Hispanic or Latino" is the Hispanic question. */
 function categoryOf(prompt: string, options: string[]): EeoCategory | null {

@@ -465,3 +465,21 @@ describe("a remembered select-all answer (#2076)", () => {
     expect(resolve(profile, prompt, options, true)).toBe("White");
   });
 });
+
+describe("'Two or more races' worded other ways (#2268)", () => {
+  it.each(["Mixed race", "Multi-racial", "Multi-Racial / Multi-Ethnic", "Biracial", "Bi-racial", "More than one race", "Mixed or multiple ethnic groups", "Mixed ethnicity"])("matches %s", (o) => {
+    expect(matchOption("Two or more races", ["White", "Black", o, "Prefer not to say"])).toBe(o);
+  });
+  it("still picks 'Two or more races' itself on a list that has it", () => {
+    expect(matchOption("Two or more races", ["White", "Two or More Races (Not Hispanic or Latino)", "Decline to self-identify"])).toBe("Two or More Races (Not Hispanic or Latino)");
+  });
+  it("does not give these options to another race answer", () => {
+    const opts = ["White", "Black", "Mixed race", "Biracial", "Prefer not to say"];
+    expect(matchOption("White", opts)).toBe("White");
+    expect(matchOption("Black or African American", opts)).toBe("Black");
+  });
+  it("an Ethnicity list naming Mixed race is still the race question, not the Hispanic one", () => {
+    const profile = { answers: { race: "Two or more races", hispanic: "No" }, exact: {} };
+    expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "Mixed race", "Prefer not to say"])).toBe("Mixed race");
+  });
+});
