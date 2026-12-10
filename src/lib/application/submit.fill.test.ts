@@ -391,6 +391,19 @@ describe("runFill (#385)", () => {
     expect(numberIn("18 months", "")).toBe("18");
   });
 
+  it('reads "a year", "a year and a half" and years plus months (#2314)', () => {
+    const years = "How many years of experience do you have with React?";
+    expect(["A year and a half", "a year and a half of hands-on work", "A year", "About a year", "Over a year", "8 years and 6 months", "8 years, 6 months", "one year and six months", "8 yrs 6 mos"].map((t) => numberIn(t, years))).toEqual(["1.5", "1.5", "1", "1", "1", "8.5", "8.5", "1.5", "8.5"]);
+    expect(numberIn("8 years and 6 months", "How many months of experience?")).toBe("102");
+    expect(numberIn("A year and a half", "How many months of experience?")).toBe("18");
+    expect(numberIn("8 years and 6 months", "")).toBe("8.5");
+    // "Less than a year" names no number, and money with "a year" is a rate, read as before.
+    expect(numberIn("Less than a year", years)).toBe("");
+    expect(numberIn("Under a year", years)).toBe("");
+    expect(numberIn("$120,000 a year", "Expected salary")).toBe("120000");
+    expect(numberIn("8 years", years)).toBe("8");
+  });
+
   it("reads a number written in words (#2266)", () => {
     expect(["Eight years", "Ten", "twenty-five", "Twenty five years", "five to ten years", "Fifteen+ years", "zero", "ninety-nine"].map(numberAnswer)).toEqual(["8", "10", "25", "25", "5", "15", "0", "99"]);
     // Hundreds and thousands in words stay unread rather than reading as a small number, and words that hold a number word stay.
