@@ -221,8 +221,16 @@ const SIGN_OFF =
  */
 function letterBody(text: string) {
   const lines = text.replace(/\r/g, "").split("\n").map((l) => l.trim());
-  const first = lines.findIndex(Boolean);
-  if (first >= 0) lines[first] = lines[first].replace(GREETING, "");
+  // The greeting may sit under the person's name and contact lines ("# Jane Doe", email, date): it and every line above it
+  // go, so the stock-opening check reads the real first sentence and the header doesn't count toward length (#2287). Only
+  // short lines above it count as a header, so a greeting-like line inside the first paragraph stays.
+  const head = lines.flatMap((l, i) => (l ? [i] : [])).slice(0, 6);
+  const greet = head.find((i, n) => GREETING.test(lines[i]) && head.slice(0, n).every((j) => lines[j].length <= 80));
+  const first = greet ?? head[0];
+  if (first !== undefined) {
+    for (let i = 0; i < first; i++) lines[i] = "";
+    lines[first] = lines[first].replace(GREETING, "");
+  }
   let end = lines.length;
   // The sign-off sits above a name and contact lines (email, phone, links): look through the last 8 lines with text,
   // not the last 5 raw ones, or the contact block counted toward the letter's length (#777).
