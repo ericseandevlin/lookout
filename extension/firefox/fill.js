@@ -453,12 +453,16 @@
     };
     const asked = unitOf(prompt), given = unitOf(t);
     const perYear = { y: 1, m: 12, w: 52 };
-    if (asked && n && !given && !/[$€£¥₹]/.test(t)) {
-      const since = t.match(/\b(?:since|from|start(?:ed|ing)(?: in)?|began(?: in)?|beginning(?: in)?)\s+(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?((?:19|20)\d\d)\b/i);
-      const month = since && since[1] ? ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(since[1].slice(0, 3).toLowerCase()) : -1;
-      const years = since ? now.getFullYear() - +since[2] + (month >= 0 ? (now.getMonth() - month) / 12 : 0) : -1;
+    // A closed range is end minus start and a year beside another count is blank: same as the worker (#2319).
+    if (asked && n && !/[$€£¥₹]/.test(t)) {
+      const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+      const since = given ? null : t.match(new RegExp(`\\b(?:since|from|start(?:ed|ing)(?: in)?|began(?: in)?|beginning(?: in)?)\\s+(?:${mon}\\s+)?((?:19|20)\\d\\d)\\b`, "i"));
+      const until = since ? t.slice(since.index + since[0].length).match(new RegExp(`(?:^\\s*[-–—]\\s*|\\b(?:to|until|till|through|thru|left(?: in)?|end(?:ed|ing)?(?: in)?|stopped(?: in)?)\\s+)(?:${mon}\\s+)?((?:19|20)\\d\\d)\\b`, "i")) : null;
+      const month = (m) => (m ? ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(m.slice(0, 3).toLowerCase()) : -1);
+      const from = month(since && since[1]), to = until ? month(until[1]) : now.getMonth();
+      const years = since ? (until ? +until[2] : now.getFullYear()) - +since[2] + (from >= 0 && to >= 0 ? (to - from) / 12 : 0) : -1;
       if (years >= 0 && years < 80) return String(Math.round(years * perYear[asked] * 10) / 10);
-      if (/^(?:19|20)\d\d$/.test(n)) return "";
+      if (/^(?:19|20)\d\d$/.test(n) && !/^\D*\d+\s*(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i.test(t)) return "";
     }
     if (!n || !given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
     const ym = given === "y" ? t.match(/^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i) : null;

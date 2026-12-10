@@ -49,7 +49,7 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
 
   it("reads the same number in the unit the question asks (#2311)", () => {
     const prompts = ["How many years of experience do you have with Figma?", "Months of experience", "Notice period (weeks)", "Expected salary per month", "How many hours per week can you work?", ""];
-    for (const t of ["18 months", "6 mos", "2 years", "3 weeks", "1 year", "$12,500 a month", "40 hours a week", "150k per year", "5 years and 3 months", "Eight months", "A year and a half", "About a year", "Less than a year", "8 years, 6 months", "one year and six months", "8 yrs 6 mos", "half a year", "$5,000 a month", "a month and a half", "Since 2016", "Since March 2019", "Started in 2016", "10 years (since 2016)", "2016"])
+    for (const t of ["18 months", "6 mos", "2 years", "3 weeks", "1 year", "$12,500 a month", "40 hours a week", "150k per year", "5 years and 3 months", "Eight months", "A year and a half", "About a year", "Less than a year", "8 years, 6 months", "one year and six months", "8 yrs 6 mos", "half a year", "$5,000 a month", "a month and a half", "Since 2016", "Since March 2019", "Started in 2016", "10 years (since 2016)", "2016", "From 2016 to 2020", "from 2016 until 2019", "Started in 2016, left in 2019", "From March 2016 to September 2019", "From 2016-2020", "From 2020 to 2016", "Since 2016, with a 2 year break"])
       for (const p of prompts) expect(ext.numberIn(t, p), `${t} | ${p}`).toBe(numberIn(t, p));
   });
 
