@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, legacyFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -245,6 +245,33 @@ describe("dedupe keys", () => {
     // The keys before it are frozen too.
     for (const old of [looseModeFingerprint, placedTitleFingerprint, withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint])
       expect(old("Acme", "Designer", "Greater Boston")).not.toBe(fingerprint("Acme", "Designer", "Greater Boston"));
+  });
+  it("keys a work mode written before the place like the place alone (#2302)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const [moded, plain] of [
+      ["Hybrid - New York, NY", "New York, NY"],
+      ["Hybrid – New York, NY", "New York, NY"],
+      ["Hybrid: Boston, MA", "Boston, MA"],
+      ["Hybrid | Boston, MA", "Boston, MA"],
+      ["On-site - Austin, TX", "Austin, TX"],
+      ["Onsite - Austin, TX", "Austin, TX"],
+      ["On Site: Austin, TX", "Austin, TX"],
+      ["In-office - Chicago, IL", "Chicago, IL"],
+      ["Hybrid in New York", "New York, NY"],
+      ["hybrid in NYC", "New York, NY"],
+      ["Hybrid - Greater Boston", "Boston, MA"],
+    ])
+      expect(k(moded), moded).toBe(k(plain));
+    // A place that starts with one of the words, or a mode with nothing after it, stays as it is; Remote keeps its country.
+    expect(k("Hybrid")).not.toBe(k(""));
+    expect(k("Onsite Village, NY")).not.toBe(k("Village, NY"));
+    expect(k("Remote - US")).toBe(k("Remote, US"));
+    // The key from before #2302 keeps the mode, and is the same as the new one for a location without it.
+    expect(leadingModeFingerprint("Acme", "Designer", "Hybrid - New York, NY")).not.toBe(fingerprint("Acme", "Designer", "Hybrid - New York, NY"));
+    expect(leadingModeFingerprint("Acme", "Designer", "Greater Boston")).toBe(fingerprint("Acme", "Designer", "Greater Boston"));
+    // The keys before it are frozen too.
+    for (const old of [metroAreaFingerprint, looseModeFingerprint, placedTitleFingerprint, withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint])
+      expect(old("Acme", "Designer", "Hybrid - Paris")).not.toBe(fingerprint("Acme", "Designer", "Hybrid - Paris"));
   });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));
