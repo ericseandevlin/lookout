@@ -119,7 +119,7 @@ export const sameOption = (answer: string, options: string[]): string | undefine
 
 /**
  * The one option whose range holds a plain number answer: "7 years" is "6-9 years", "12" is "10+ years" or "10 or more
- * years", "0.5" is "Less than 1 year" (#2282). The units must agree when both name one, so "2 weeks" is never "1-2
+ * years", "0.5" is "Less than 1 year" (#2282) or "1 year or less" (#2331). The units must agree when both name one, so "2 weeks" is never "1-2
  * months", and only one option may hold it: "10" on a list with "6-10" and "10+" picks nothing. "12" is still never "1-2"
  * (#1549). fill.js carries the same rule.
  */
@@ -150,6 +150,8 @@ export function inRange(answer: string, labels: string[]): number {
     if ((m = l.text.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return n > +m[1];
     if ((m = l.text.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return n < +m[1];
     if ((m = l.text.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return n <= +m[1];
+    // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
+    if ((m = l.text.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return n <= +m[1];
     return l.text === a.text;
   };
   const hits = labels.flatMap((l, i) => (holds(l) ? [i] : []));

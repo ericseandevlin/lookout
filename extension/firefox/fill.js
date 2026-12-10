@@ -367,6 +367,8 @@
       if ((m = l.text.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return n > +m[1];
       if ((m = l.text.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return n < +m[1];
       if ((m = l.text.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return n <= +m[1];
+      // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
+      if ((m = l.text.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return n <= +m[1];
       return l.text === a.text;
     };
     const hits = labels.flatMap((l, i) => (holds(l) ? [i] : []));

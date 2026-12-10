@@ -521,6 +521,18 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(pickOne("$60/hour", ["$40-$50/hr", "$51-$70/hr", "$71+/hr"])).toBe(1);
     expect(pickOne("$60/hour", ["$100k-$125k", "$125k+"])).toBe(-1);
   });
+  it("reads a bound written after the number: '1 year or less', '$100,000 and under' (#2331)", () => {
+    expect(pickOne("0.5", ["1 year or less", "2-4 years", "5+ years"])).toBe(0);
+    expect(pickOne("1", ["2 years or fewer", "3-5 years", "6+ years"])).toBe(0);
+    expect(pickOne("2", ["2 years or fewer", "3-5 years", "6+ years"])).toBe(0);
+    expect(pickOne("4 years", ["2 years or fewer", "3-5 years", "6+ years"])).toBe(1);
+    expect(pickOne("$80,000", ["$100,000 or less", "$100,001 - $150,000", "$150,001 and above"])).toBe(0);
+    expect(pickOne("$90k", ["$100,000 and under", "$100,001 - $150,000"])).toBe(0);
+    expect(pickOne("1", ["1 year or below", "2 or more years"])).toBe(0);
+    expect(sameOption("0", ["1 year or less", "2-4 years"])).toBe("1 year or less");
+    // A bound two options share still picks nothing.
+    expect(inRange("2", ["2 years or less", "2-4 years"])).toBe(-1);
+  });
   it("reads only a plain number: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
     expect(inRange("7+ years", years)).toBe(-1);
     expect(inRange("About seven", years)).toBe(-1);
