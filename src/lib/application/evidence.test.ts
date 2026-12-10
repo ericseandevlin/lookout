@@ -339,3 +339,14 @@ describe("one or many of the same thing backs a keyword (#1662)", () => {
     expect(otherNumber("data pipelines")).toBe("data pipeline");
   });
 });
+
+describe("a US standard (2026-12-10 walkthrough)", () => {
+  it("is backed by the plain acronym", () => {
+    expect(namesKeyword("NetSuite, Sage Intacct, ASC 606, GAAP, SOX controls", "US GAAP")).toBe(true);
+    expect(namesKeyword("Closed the books under GAAP", "U.S. GAAP")).toBe(true);
+  });
+  it("leaves words that are not an acronym alone", () => {
+    expect(namesKeyword("Served in the Army", "US Army")).toBe(false);
+    expect(namesKeyword("Wrote SOX controls", "US GAAP")).toBe(false);
+  });
+});
