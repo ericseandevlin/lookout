@@ -37,7 +37,7 @@ type Rules = {
   checksBox: (a: string) => boolean;
   answersBox: (a: string) => boolean;
 };
-const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "pickOne", "numberAnswer", "dateAnswer"];
+const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "pickOne", "numberAnswer", "dateAnswer"];
 const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
 
 describe("fill.js answer rules match the worker's (#1541)", () => {
@@ -153,8 +153,11 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["USA", "UK", "Canada"],
       ["New Jersey", "New York", "Nevada", "Indiana", "District of Columbia"],
       ["NY", "NJ", "IN", "DC"],
+      ["0-2 years", "3-5 years", "6-9 years", "10 or more years"],
+      ["Less than 1 year", "1 to 5 years", "6 to 10 years", "More than 10 years"],
+      ["Immediately", "1-2 weeks", "1 month", "Up to 3 months"],
     ];
-    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", ""];
+    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", "7", "7 years", "0.5", "10", "11 years of experience", "2 weeks", "2 months", "7+ years", ""];
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 

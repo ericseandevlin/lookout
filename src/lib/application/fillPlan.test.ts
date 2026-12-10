@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, pickOne, pickOptions, placeName, placeOf, planFill, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, inRange, pickOne, pickOptions, placeName, placeOf, planFill, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -183,8 +183,9 @@ describe("pickOne (#695)", () => {
     expect(pickOne("No", ["None", "Yes"])).toBe(-1);
   });
   it("never joins two numbers into one: '12' is not the '1-2' range (#1549)", () => {
-    expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years", "10+ years"])).toBe(-1);
-    expect(sameOption("12", ["0-1", "1-2", "3-5", "6-10", "10+"])).toBeUndefined();
+    // Never "1-2 years"; "10+ years" holds it (#2282).
+    expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years", "10+ years"])).toBe(4);
+    expect(sameOption("12", ["0-1", "1-2", "3-5", "6-10", "10+"])).toBe("10+");
     expect(sameOption("12 weeks", ["Immediately", "1-2 weeks", "1 month"])).toBeUndefined();
     expect(sameOption("15", ["1.5", "2"])).toBeUndefined();
     expect(pickOptions("15 years", ["1-5 years", "6-10 years", "11-15 years", "15+ years"])).not.toContain("1-5 years");
@@ -481,5 +482,32 @@ describe("country and state short forms (#2032)", () => {
     expect(placeName("DC")).toBe("District of Columbia");
     expect(placeName("Paris")).toBeNull();
     expect(placeOf("ny")).toBeNull();
+  });
+});
+
+describe("a number answer picks the range that holds it (#2282)", () => {
+  const years = ["0-2 years", "3-5 years", "6-9 years", "10+ years"];
+  it("picks the one range on a dropdown", () => {
+    expect(pickOne("7 years", years)).toBe(2);
+    expect(pickOne("7", years)).toBe(2);
+    expect(pickOne("12", years)).toBe(3);
+    expect(pickOne("12", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years", "10 or more years"])).toBe(4);
+    expect(pickOne("0.5", ["Less than 1 year", "1-2 years", "3-5 years"])).toBe(0);
+    expect(pickOne("11", ["1 to 5 years", "6 to 10 years", "More than 10 years"])).toBe(2);
+    expect(pickOne("7 years of experience", ["1 to 5 years", "6 to 10 years", "More than 10 years"])).toBe(1);
+  });
+  it("keeps a saved or drafted number in the form's spelling", () => {
+    expect(sameOption("7", ["0-2", "3-5", "6-9", "10+"])).toBe("6-9");
+  });
+  it("needs the units to agree and only one range to hold it", () => {
+    expect(pickOne("2 weeks", ["Immediately", "1-2 weeks", "1 month"])).toBe(1);
+    expect(pickOne("2 weeks", ["Immediately", "1-2 months", "3 months"])).toBe(-1);
+    expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
+    expect(inRange("2.5", years)).toBe(-1);
+  });
+  it("reads only a plain number: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
+    expect(inRange("7+ years", years)).toBe(-1);
+    expect(inRange("About seven", years)).toBe(-1);
+    expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years"])).toBe(-1);
   });
 });
