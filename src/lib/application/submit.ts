@@ -561,8 +561,21 @@ const decades = (t: string) =>
 
 const DECIMAL_COMMA = /(?<![\d.,])(\d+),(\d{1,2})(?![\d.,])/g;
 
+// Zero to ninety-nine written out are digits: "Eight years" is 8 and "twenty-five" 25, so a number field isn't left blank
+// (#2266). Not before hundred, thousand, million or grand: "one hundred fifty thousand" never reads as 1.
+const UNIT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TEN_WORDS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const NUMBER_WORD = new RegExp(
+  String.raw`\b(?:(${TEN_WORDS.join("|")})(?:[\s-](${UNIT_WORDS.slice(1, 10).join("|")}))?|(${UNIT_WORDS.join("|")}))\b(?![\s-]+(?:hundred|thousand|million|billion|grand)\b)`,
+  "gi",
+);
+const numberWords = (t: string) =>
+  t.replace(NUMBER_WORD, (_, tens: string | undefined, unit: string | undefined, alone: string | undefined) =>
+    String(tens ? (TEN_WORDS.indexOf(tens.toLowerCase()) + 2) * 10 + (unit ? UNIT_WORDS.indexOf(unit.toLowerCase()) : 0) : UNIT_WORDS.indexOf(alone!.toLowerCase())),
+  );
+
 export const numberAnswer = (t: string) => {
-  t = decades(bigUnits(t));
+  t = decades(bigUnits(numberWords(t)));
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
   t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
