@@ -68,6 +68,15 @@ describe("withLinkedin (#736)", () => {
 describe("keywords", () => {
   it("matches whole words, ignoring case and punctuation", () => {
     expect(hasKeyword("Led design systems at scale.", "Design Systems")).toBe(true);
+    // A compound hyphenated on one side and closed on the other (#2278).
+    expect(hasKeyword("Built ecommerce flows", "e-commerce")).toBe(true);
+    expect(hasKeyword("Built e-commerce flows", "ecommerce")).toBe(true);
+    expect(hasKeyword("Frontend engineering", "front-end")).toBe(true);
+    expect(hasKeyword("Led back-end work", "Backend")).toBe(true);
+    expect(hasKeyword("Built e-commerce flows", "commerce")).toBe(true);
+    expect(hasKeyword("Owned go-to-market", "Go")).toBe(false);
+    expect(hasKeyword("Led C-suite reviews", "C")).toBe(false);
+    expect(hasKeyword("Built frontends", "front-end")).toBe(false);
     expect(hasKeyword("Built in React/TypeScript", "TypeScript")).toBe(true);
     expect(hasKeyword("Reactive programming", "React")).toBe(false);
     expect(hasKeyword("C# and .NET", "C#")).toBe(true);

@@ -163,11 +163,17 @@ export function resumePrompt(inp: DraftInputs) {
 // Dots stay only inside words (.NET, node.js); sentence periods go.
 const norm = (s: string) => ` ${s.toLowerCase().replace(/\.(?![a-z0-9])/g, " ").replace(/[^a-z0-9+#.]+/g, " ").trim()} `;
 
-/** Does the text contain the keyword, as whole words? */
-export function hasKeyword(text: string, keyword: string) {
+// A hyphen inside a word dropped: "e-commerce" is "ecommerce" and "front-end" is "frontend" (#2278).
+const joined = (s: string) => s.replace(/(?<=[a-z0-9])-(?=[a-z0-9])/gi, "");
+
+/** Does the text contain the keyword, as whole words? A compound matches hyphenated or closed up (#2278). */
+export function hasKeyword(text: string, keyword: string): boolean {
   const k = norm(keyword).trim();
-  if (!k || !norm(text).includes(` ${k} `)) return false;
-  return k.length > 2 || shortWordIn(text, k);
+  if (k && norm(text).includes(` ${k} `)) return k.length > 2 || shortWordIn(text, k);
+  const jk = joined(keyword);
+  const jt = joined(text);
+  if ((jk === keyword && jt === text) || norm(jk).trim().length <= 2) return false;
+  return norm(jt).includes(` ${norm(jk).trim()} `);
 }
 
 /**
