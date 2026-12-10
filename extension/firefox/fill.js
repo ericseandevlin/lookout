@@ -339,6 +339,33 @@
     return p && p.replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
   }
 
+  /** Same rule as inRange in fillPlan.ts: the one option whose range holds a plain number answer, "7 years" is "6-9 years" (#2282). */
+  function inRange(answer, labels) {
+    const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?)\b/;
+    const read = (t) => {
+      const s = norm(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "");
+      const u = (s.match(UNIT) || [])[1];
+      return { unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim() };
+    };
+    const a = read(answer);
+    if (!/^\d+(?:\.\d+)?$/.test(a.text)) return -1;
+    const n = Number(a.text);
+    const N = String.raw`(\d+(?:\.\d+)?)`;
+    const holds = (label) => {
+      const l = read(label);
+      if (a.unit && l.unit && a.unit !== l.unit) return false;
+      let m;
+      if ((m = l.text.match(new RegExp(`^(?:between )?${N} ?(?:-|to|and) ?${N}$`)))) return n >= +m[1] && n <= +m[2];
+      if ((m = l.text.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return n >= +m[1];
+      if ((m = l.text.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return n > +m[1];
+      if ((m = l.text.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return n < +m[1];
+      if ((m = l.text.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return n <= +m[1];
+      return l.text === a.text;
+    };
+    const hits = labels.flatMap((l, i) => (holds(l) ? [i] : []));
+    return hits.length === 1 ? hits[0] : -1;
+  }
+
   /**
    * The index of the one option a dropdown answer means: exact text, then the pickOptions rule, then the long-label
    * match (first 80 characters). A plain prefix put "No" on "None of the above" (#644). Same rule as pickOne in fillPlan.ts (#695).
@@ -353,6 +380,9 @@
     if (named >= 0) return named;
     const [hit] = pickOptions(answer, labels);
     if (hit != null) return labels.indexOf(hit);
+    // "7 years" is the option "6-9 years" (#2282).
+    const ranged = inRange(answer, labels);
+    if (ranged >= 0) return ranged;
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
   }
 

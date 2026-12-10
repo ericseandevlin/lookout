@@ -111,9 +111,43 @@ export const sameOption = (answer: string, options: string[]): string | undefine
     options.find((o) => normChoice(o) === a) ??
     options.find((o) => !!compactChoice(o) && compactChoice(o) === compactChoice(answer)) ??
     // "USA" is the option "United States", "NY" is "New York" (#2032).
-    (place ? options.find((o) => placeOf(o) === place) : undefined)
+    (place ? options.find((o) => placeOf(o) === place) : undefined) ??
+    // "7" is the option "6-9 years" (#2282).
+    options[inRange(answer, options)]
   );
 };
+
+/**
+ * The one option whose range holds a plain number answer: "7 years" is "6-9 years", "12" is "10+ years" or "10 or more
+ * years", "0.5" is "Less than 1 year" (#2282). The units must agree when both name one, so "2 weeks" is never "1-2
+ * months", and only one option may hold it: "10" on a list with "6-10" and "10+" picks nothing. "12" is still never "1-2"
+ * (#1549). fill.js carries the same rule.
+ */
+export function inRange(answer: string, labels: string[]): number {
+  const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?)\b/;
+  const read = (t: string) => {
+    const s = normChoice(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "");
+    const u = s.match(UNIT)?.[1];
+    return { unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim() };
+  };
+  const a = read(answer);
+  if (!/^\d+(?:\.\d+)?$/.test(a.text)) return -1;
+  const n = Number(a.text);
+  const N = String.raw`(\d+(?:\.\d+)?)`;
+  const holds = (label: string) => {
+    const l = read(label);
+    if (a.unit && l.unit && a.unit !== l.unit) return false;
+    let m: RegExpMatchArray | null;
+    if ((m = l.text.match(new RegExp(`^(?:between )?${N} ?(?:-|to|and) ?${N}$`)))) return n >= +m[1] && n <= +m[2];
+    if ((m = l.text.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return n >= +m[1];
+    if ((m = l.text.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return n > +m[1];
+    if ((m = l.text.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return n < +m[1];
+    if ((m = l.text.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return n <= +m[1];
+    return l.text === a.text;
+  };
+  const hits = labels.flatMap((l, i) => (holds(l) ? [i] : []));
+  return hits.length === 1 ? hits[0] : -1;
+}
 
 /**
  * Which option labels to tick on a "select any that apply" question (#165). One answer per line.
@@ -149,6 +183,9 @@ export function pickOne(answer: string, labels: string[]): number {
   if (named >= 0) return named;
   const [hit] = pickOptions(answer, labels);
   if (hit != null) return labels.indexOf(hit);
+  // "7 years" is the option "6-9 years" (#2282).
+  const ranged = inRange(answer, labels);
+  if (ranged >= 0) return ranged;
   const same = (x: string, y: string) => !!x && !!y && (x === y || x.startsWith(y.slice(0, 80)) || y.startsWith(x.slice(0, 80)));
   return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && same(norm(l), a));
 }
