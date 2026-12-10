@@ -126,16 +126,33 @@ export const sameOption = (answer: string, options: string[]): string | undefine
 export function inRange(answer: string, labels: string[]): number {
   const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?)\b/;
   // Pay bands: "$150,000", "$125k" and "150000 USD" are plain numbers, so "$150,000" is "$150,000 - $199,999" (#2322).
-  const money = (t: string) =>
-    t
-      .replace(/\b(?:usd|us\$)\s?|\s?\busd\b|\$\s?/g, "")
+  // Pounds, euros and Canadian and Australian dollars read the same way, and the currency is kept to compare (#2332).
+  const CURRENCIES: [string, RegExp][] = [
+    ["cad", /\bcad\b\s?|\bca?\$\s?/g],
+    ["aud", /\baud\b\s?|\bau?\$\s?/g],
+    ["gbp", /\bgbp\b\s?|£\s?/g],
+    ["eur", /\beur\b\s?|€\s?/g],
+    ["usd", /\busd\b\s?|(?:\bus)?\$\s?/g],
+  ];
+  const money = (t: string) => {
+    let cur = null as string | null;
+    for (const [code, re] of CURRENCIES)
+      t = t.replace(re, () => {
+        cur ??= code;
+        return "";
+      });
+    // Euros write a dot between thousands and a comma before cents: "€70.000", "70.000,00 €" (#2332).
+    if (cur === "eur") t = t.replace(/(\d)\.(?=\d{3}\b)/g, "$1").replace(/(\d),(?:00|-{1,2})(?!\d)/g, "$1");
+    const text = t
       .replace(/(\d),(?=\d{3}\b)/g, "$1")
       .replace(/(\d+(?:\.\d+)?)\s?k\b/g, (_, d: string) => String(Math.round(Number(d) * 1000)))
       .replace(/(\d)\.0+\b/g, "$1");
+    return { text, cur };
+  };
   const read = (t: string) => {
-    const s = money(normChoice(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, ""));
+    const { text: s, cur } = money(normChoice(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, ""));
     const u = s.match(UNIT)?.[1];
-    return { unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
+    return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
   };
   const a = read(answer);
   if (!/^\d+(?:\.\d+)?$/.test(a.text)) return -1;
@@ -144,6 +161,8 @@ export function inRange(answer: string, labels: string[]): number {
   const holds = (label: string) => {
     const l = read(label);
     if (a.unit && l.unit && a.unit !== l.unit) return false;
+    // "$80,000" never lands on a pound band (#2332).
+    if (a.cur && l.cur && a.cur !== l.cur) return false;
     let m: RegExpMatchArray | null;
     if ((m = l.text.match(new RegExp(`^(?:between )?${N} ?(?:-|to|and) ?${N}$`)))) return n >= +m[1] && n <= +m[2];
     if ((m = l.text.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return n >= +m[1];

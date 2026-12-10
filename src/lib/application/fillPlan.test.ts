@@ -533,6 +533,22 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     // A bound two options share still picks nothing.
     expect(inRange("2", ["2 years or less", "2-4 years"])).toBe(-1);
   });
+  it("reads a pay answer in pounds, euros and other dollars against bands in the same currency (#2332)", () => {
+    const gbp = ["£50,000 - £74,999", "£75,000 - £99,999", "£100,000+"];
+    for (const a of ["£80,000", "80000 GBP", "GBP 80,000", "£80k", "80,000"]) expect(pickOne(a, gbp), a).toBe(1);
+    expect(sameOption("£120,000", gbp)).toBe("£100,000+");
+    const eur = ["Unter 50.000 €", "€50.000 - €69.999", "€70.000 - €89.999", "€90.000+"];
+    for (const a of ["€75.000", "75.000 €", "75.000,00 €", "EUR 75,000", "€75k", "75000 EUR"]) expect(pickOne(a, eur), a).toBe(2);
+    expect(pickOne("C$110,000", ["CA$100,000 - CA$124,999", "CA$125,000+"])).toBe(0);
+    expect(pickOne("130000 CAD", ["C$100k-C$125k", "C$125k+"])).toBe(1);
+    expect(pickOne("A$140,000", ["AUD 120,000 - 149,999", "AUD 150,000+"])).toBe(0);
+    // The currency must agree when both name one.
+    expect(inRange("$80,000", gbp)).toBe(-1);
+    expect(inRange("£80,000", ["$75,000 - $99,999", "$100,000+"])).toBe(-1);
+    expect(inRange("US$80,000", ["C$75,000 - C$99,999", "$75,000 - $99,999"])).toBe(1);
+    // Years and other numbers keep their dots.
+    expect(pickOne("1.5", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(1);
+  });
   it("reads only a plain number: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
     expect(inRange("7+ years", years)).toBe(-1);
     expect(inRange("About seven", years)).toBe(-1);
