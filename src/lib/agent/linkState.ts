@@ -65,7 +65,8 @@ const CLOSED = [
   // "This job advertisement has expired" too (#2157).
   /\b(job|posting|position|listing|vacancy|opportunity|role|advert|advertisement|opening|requisition)( ad| advert| advertisement| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
-  /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you(['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open)) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired)|is no longer (available|active|open))\b/i,
+  // Past tense too: "The position you tried to view has been removed", "The job posting you requested has been taken down" (#2309).
+  /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you((['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open))| (tried|attempted) to (apply (for|to)|access|view|reach|open)| requested) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired|taken down)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
   // available anymore": the job must be the subject, as above (#1864).
   // "The job you're looking for isn't available anymore" too (#2150).

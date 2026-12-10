@@ -384,6 +384,22 @@ describe("more closed wordings (#1251)", () => {
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
+  // Past tense and "requested" (#2309).
+  it.each([
+    "The position you tried to view has been removed.",
+    "The job you tried to access is no longer available.",
+    "The role you attempted to apply for has been filled.",
+    "The job posting you requested has been taken down.",
+    "The page you requested has been removed.",
+  ])("reads %s as closed (#2309)", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("gone");
+  });
+  it.each([
+    "If the job you tried to view has been filled, we will tell you by email. Apply now.",
+    "Send us the role you requested and we will review it. Apply now.",
+  ])("keeps %s open (#2309)", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
   it("leaves a temporarily unavailable page unknown, not closed", () => {
     expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
   });
