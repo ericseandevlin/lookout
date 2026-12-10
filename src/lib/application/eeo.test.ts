@@ -483,3 +483,20 @@ describe("'Two or more races' worded other ways (#2268)", () => {
     expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "Mixed race", "Prefer not to say"])).toBe("Mixed race");
   });
 });
+
+describe("Native American and First Nations are the American Indian or Alaska Native answer (#2280)", () => {
+  const answer = "American Indian or Alaska Native";
+  it("matches the option a list words that way", () => {
+    expect(matchOption(answer, ["Native American", "Asian", "White", "Black"])).toBe("Native American");
+    expect(matchOption(answer, ["First Nations", "Asian", "White"])).toBe("First Nations");
+    expect(matchOption(answer, ["Alaskan Native", "Asian"])).toBe("Alaskan Native");
+  });
+  it("never puts Native Hawaiian on it, nor Native American on a Hawaiian answer", () => {
+    expect(matchOption(answer, ["Native Hawaiian or Other Pacific Islander", "Asian"])).toBeNull();
+    expect(matchOption("Native Hawaiian or Pacific Islander", ["Native American", "Native Hawaiian"])).toBe("Native Hawaiian");
+  });
+  it("an Ethnicity list naming Native American is the race question, not the Hispanic one", () => {
+    const profile = { answers: { race: answer, hispanic: "No" }, exact: {} };
+    expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "Native American", "Prefer not to say"])).toBe("Native American");
+  });
+});

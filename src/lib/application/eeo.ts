@@ -111,7 +111,8 @@ const SYNONYMS: Record<string, RegExp> = {
   "Bisexual or pansexual": /bisexual|pansexual/i,
   Queer: /^queer\b/i,
   Asexual: /asexual/i,
-  "American Indian or Alaska Native": /american indian|alaska|indigenous/i,
+  // "Native American" and "First Nations" too (#2280). "Native Hawaiian" is not one of them.
+  "American Indian or Alaska Native": /american indian|native american|first nations?\b|alaska|indigenous/i,
   Asian: /\basian\b/i,
   "Black or African American": /black|african american|of african descent/i,
   "Hispanic or Latino": /hispanic|latin/i,
@@ -167,7 +168,7 @@ export function matchOption(choice: string, options: string[]): string | null {
 const RACES = new Set(["American Indian or Alaska Native", "Asian", "Black or African American", "Hispanic or Latino", "Middle Eastern or North African", "Native Hawaiian or Pacific Islander", "White", "Two or more races"]);
 
 // Race names other than Hispanic or Latino. A race-worded question whose options name none of them asks only Hispanic ethnicity (#805).
-const RACE_NAME = new RegExp(String.raw`american indian|alaska|indigenous|\basian\b|black|african|middle eastern|hawaiian|pacific islander|\bwhite\b|caucasian|${MULTIRACIAL.source}`, "i");
+const RACE_NAME = new RegExp(String.raw`american indian|native american|first nations?\b|alaska|indigenous|\basian\b|black|african|middle eastern|hawaiian|pacific islander|\bwhite\b|caucasian|${MULTIRACIAL.source}`, "i");
 
 /** classify, plus the options: "Ethnicity" with "Hispanic or Latino" and "Not Hispanic or Latino" is the Hispanic question. */
 function categoryOf(prompt: string, options: string[]): EeoCategory | null {
