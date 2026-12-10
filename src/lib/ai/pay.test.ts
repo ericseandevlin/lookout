@@ -535,6 +535,11 @@ describe("one posted amount (#1725)", () => {
     ["Hourly rate: $45", 93_600],
     ["Pay: $45/hour", 93_600],
     ["Pay rate: $1,500/week", 78_000],
+    // The verb names pay as well as the noun (#2262).
+    ["This role pays $140,000 annually.", 140_000],
+    ["The position is paying $140,000 per year", 140_000],
+    ["You will earn $45 per hour", 93_600],
+    ["Engineers here earn $150,000 a year, plus equity.", 150_000],
   ])("turns %j into a year by its unit", (t, n) => {
     expect(findPay("", t)).toMatchObject({ min: n, max: n });
   });
@@ -555,6 +560,11 @@ describe("one posted amount (#1725)", () => {
     // The ends of a range the reader turned down are not amounts of their own.
     "Salary range: $10 - $12",
     "Base salary $150,000 - $1,000",
+    // The verb is no salary when the money is for something else (#2262).
+    "We pay up to $5,000 in tuition each year",
+    "Earn a $10,000 referral bonus",
+    "The company pays a $1,500 home office stipend",
+    "You will earn $45",
   ])("leaves %j out", (t) => {
     expect(findPay("", t)).toBeNull();
   });
