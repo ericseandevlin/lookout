@@ -465,7 +465,9 @@
   // The number in the unit the question asks: "18 months" for a years question is 1.5. Durations only: same as the worker (#2311).
   // "A year and a half" is 1.5 and "8 years and 6 months" 8.5: same as the worker (#2314).
   // "Since 2016" for a years question is the years from then to today, and a lone year is no count: same as the worker (#2315).
+  // "Less than 1 year" and "Under one month" name no count, like "Less than a year": same as the worker (#2335).
   function numberIn(t, prompt, now = new Date()) {
+    if (/^\W*(?:less than|under|fewer than|below)\s+(?:1|one|an?)\s+(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i.test(String(t || ""))) return "";
     if (!numberAnswer(t)) t = String(t || "").replace(/(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i, (_, u, half) => `${half ? "1.5" : "1"} ${u}`);
     const n = numberAnswer(t);
     const unitOf = (s) => {

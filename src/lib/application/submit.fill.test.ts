@@ -400,6 +400,12 @@ describe("runFill (#385)", () => {
     // "Less than a year" names no number, and money with "a year" is a rate, read as before.
     expect(numberIn("Less than a year", years)).toBe("");
     expect(numberIn("Under a year", years)).toBe("");
+    // Nor does the same bound with a digit or a number word (#2335); a count before it keeps its number.
+    for (const t of ["Less than 1 year", "less than one year", "Under 1 year", "Fewer than 1 year", "Below one year", "Less than 1 yr", "Less than 1 month", "under one week"]) expect(numberIn(t, years), t).toBe("");
+    expect(numberIn("Less than 1 month", "How many months of experience?")).toBe("");
+    expect(numberIn("5 years, less than a year of it in management", years)).toBe("5");
+    expect(numberIn("5 years, less than 1 year in management", years)).toBe("5");
+    expect(numberIn("Less than 2 years", years)).toBe("2");
     expect(numberIn("$120,000 a year", "Expected salary")).toBe("120000");
     expect(numberIn("8 years", years)).toBe("8");
   });
