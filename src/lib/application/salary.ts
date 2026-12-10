@@ -305,6 +305,22 @@ const ASK_CURRENCY: [RegExp, string][] = [
   [/\bbaht\b/i, "THB"],
   [/(?:\bin|\()\s*(?:south african )?rand\b/i, "ZAR"],
   [/\bdirhams?\b/i, "AED"],
+  // Dollars, pesos and kronor named with their country are that country's (#2269): "Singapore dollars" is SGD, not "no
+  // currency" and so a US dollar figure. "NIS" (new Israeli shekel) only in capitals, as it is written.
+  [/\bsingapore(?:an)? dollars?\b/i, "SGD"],
+  [/\bhong kong dollars?\b/i, "HKD"],
+  [/\bnew zealand dollars?\b/i, "NZD"],
+  [/\b(?:new )?taiwan(?:ese)? dollars?\b/i, "TWD"],
+  [/\bNIS\b/, "ILS"],
+  [/\bmexican pesos?\b/i, "MXN"],
+  [/\bcolombian pesos?\b/i, "COP"],
+  [/\bchilean pesos?\b/i, "CLP"],
+  [/\bargentin(?:e|ian) pesos?\b/i, "ARS"],
+  [/\bswedish (?:kronor|krona)\b/i, "SEK"],
+  [/\bnorwegian (?:kroner|krone)\b/i, "NOK"],
+  [/\bdanish (?:kroner|krone)\b/i, "DKK"],
+  [/\bforints?\b/i, "HUF"],
+  [/\bczech (?:korun[ay]|crowns?)\b/i, "CZK"],
   // Kronor, kroner and "kr" are Swedish, Norwegian, Danish or Icelandic, and pesos are several countries': named as written.
   [/\b(?:kronor|kronur|kroner|krona|krone|kr)\b|\bpesos?\b/i, ""],
 ];
