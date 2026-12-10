@@ -344,6 +344,29 @@ describe("isSalaryQuestion", () => {
     "What are you looking for in your next role (team, growth, pay)?",
   ])("does not read %s as a salary ask (#1437)", (q) => expect(isSalaryQuestion(q)).toBe(false));
 
+  it.each([
+    "Comp expectations",
+    "Desired comp",
+    "Total comp expectations",
+    "What's your target comp?",
+    "What are your comp expectations for this role?",
+    "What's your ideal base?",
+    "Target base",
+    "Current comp expectations",
+  ])("reads %s as a salary ask (#2257)", (q) => {
+    expect(isSalaryQuestion(q)).toBe(true);
+    expect(asksOnlyPay(q)).toBe(true);
+  });
+
+  it.each([
+    "What is your current comp?",
+    "Do you expect comp time for weekend on-call?",
+    "Describe your experience administering workers' comp claims.",
+    "What comp plans have you designed for sales teams?",
+    "Comp history",
+    "Does the posted comp range work for you?",
+  ])("does not read %s as a salary ask (#2257)", (q) => expect(isSalaryQuestion(q)).toBe(false));
+
   it("knows salary asks, not salary history", () => {
     expect(isSalaryQuestion("What is your desired base salary?")).toBe(true);
     expect(isSalaryQuestion("What is your base salary expectation?")).toBe(true);
