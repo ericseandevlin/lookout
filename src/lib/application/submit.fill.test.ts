@@ -416,6 +416,22 @@ describe("runFill (#385)", () => {
     expect(numberIn("Since 2016", "", now)).toBe("2016");
   });
 
+  it("reads a closed range of years as end minus start, not to today (#2319)", () => {
+    const years = "How many years of experience do you have with React?";
+    const now = new Date(2026, 11, 10);
+    const answers = ["From 2016 to 2020", "from 2016 until 2019", "Started in 2016, left in 2019", "From March 2016 to September 2019", "From 2016-2020", "Since 2016 through 2018"];
+    expect(answers.map((t) => numberIn(t, years, now))).toEqual(["4", "3", "3", "3.5", "4", "2"]);
+    expect(numberIn("From 2016 to 2020", "How many months of experience?", now)).toBe("48");
+    // Open ranges still run to today, and a range written backwards is no count.
+    expect(numberIn("From 2016 to present", years, now)).toBe("10");
+    expect(numberIn("From 2020 to 2016", years, now)).toBe("");
+    // A calendar year beside another count is no count: blank, not 2016. A count written first keeps its number.
+    expect(numberIn("Since 2016, with a 2 year break", years, now)).toBe("");
+    expect(numberIn("10 years (since 2016)", years, now)).toBe("10");
+    // "2016-2020" alone names no start, so it stays blank as before.
+    expect(["2016-2020", "2016 to 2020"].map((t) => numberIn(t, years, now))).toEqual(["", ""]);
+  });
+
   it("reads a number written in words (#2266)", () => {
     expect(["Eight years", "Ten", "twenty-five", "Twenty five years", "five to ten years", "Fifteen+ years", "zero", "ninety-nine"].map(numberAnswer)).toEqual(["8", "10", "25", "25", "5", "15", "0", "99"]);
     // Hundreds and thousands in words stay unread rather than reading as a small number, and words that hold a number word stay.

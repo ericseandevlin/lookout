@@ -624,12 +624,16 @@ export function numberIn(t: string, prompt: string, now = new Date()) {
   const perYear: Record<string, number> = { y: 1, m: 12, w: 52 };
   // A calendar year is not a count (#2315): "Since 2016" for a years question is the time from then to today, 10 in 2026,
   // and a lone year with no unit leaves the field blank instead of filling 2016. "10 years (since 2016)" keeps its 10.
-  if (asked && n && !given && !/[$€£¥₹]/.test(t)) {
-    const since = t.match(SINCE);
-    const month = since?.[1] ? MONTHS.indexOf(since[1].slice(0, 3).toLowerCase()) : -1;
-    const years = since ? now.getFullYear() - +since[2] + (month >= 0 ? (now.getMonth() - month) / 12 : 0) : -1;
+  // A closed range is end minus start (#2319): "From 2016 to 2020" is 4 and "Started in 2016, left in 2019" 3, not 10.
+  // A calendar year beside another count ("Since 2016, with a 2 year break") is no count either, so the field stays blank.
+  if (asked && n && !/[$€£¥₹]/.test(t)) {
+    const since = given ? null : t.match(SINCE);
+    const until = since ? t.slice(since.index! + since[0].length).match(UNTIL) : null;
+    const month = (m?: string) => (m ? MONTHS.indexOf(m.slice(0, 3).toLowerCase()) : -1);
+    const from = month(since?.[1]), to = until ? month(until[1]) : now.getMonth();
+    const years = since ? (until ? +until[2] : now.getFullYear()) - +since[2] + (from >= 0 && to >= 0 ? (to - from) / 12 : 0) : -1;
     if (years >= 0 && years < 80) return String(Math.round(years * perYear[asked] * 10) / 10);
-    if (/^(?:19|20)\d\d$/.test(n)) return "";
+    if (/^(?:19|20)\d\d$/.test(n) && !COUNT_FIRST.test(t)) return "";
   }
   if (!n || !given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
   // Months after the years count: "8 years and 6 months" is 8.5, not 8 (#2314).
@@ -646,6 +650,8 @@ const YEARS_MONTHS = /^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MON = String.raw`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?`;
 const SINCE = new RegExp(String.raw`\b(?:since|from|start(?:ed|ing)(?: in)?|began(?: in)?|beginning(?: in)?)\s+(?:${MON}\s+)?((?:19|20)\d\d)\b`, "i");
+const UNTIL = new RegExp(String.raw`(?:^\s*[-–—]\s*|\b(?:to|until|till|through|thru|left(?: in)?|end(?:ed|ing)?(?: in)?|stopped(?: in)?)\s+)(?:${MON}\s+)?((?:19|20)\d\d)\b`, "i");
+const COUNT_FIRST = /^\D*\d+\s*(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i;
 const MONTH_WORD = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
 
 /**
