@@ -1040,3 +1040,16 @@ describe("classifyPage: no longer accepted, closing date passed, advertisement e
     expect(classifyPage(200, page(t)).state).toBe("open");
   });
 });
+
+describe("'Role not found' and the other job nouns read as gone (#2281)", () => {
+  it.each(["Role not found", "Vacancy not found", "Opening not found", "Listing not found", "Requisition not found", "Role Not Found | Acme Careers", "Oops! Vacancy not found.\nSee all jobs"])("closes %s", (t) => {
+    expect(classifyPage(200, `Acme Careers. ${t}.\nPrivacy. Terms.`).state).toBe("gone");
+  });
+
+  it.each([
+    "Platform Engineer. Debug role not found errors in our IAM service.",
+    "Support Lead. Help hiring managers when a listing not found in search needs reindexing.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, text).state).toBe("open");
+  });
+});
