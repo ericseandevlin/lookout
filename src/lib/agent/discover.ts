@@ -15,7 +15,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, fingerprint, fullTitle, jobPageUrl, legacyFingerprint, listPage, looseModeFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, fingerprint, fullTitle, jobPageUrl, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -439,7 +439,8 @@ const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${sche
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2056
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2298
+ * ("Greater Boston" keyed as written), then the one from before #2056
  * ("Designer, Growth - Remote" keyed as "Designer"), then the one from before #1915
  * ("Designer - New York" keyed with its place), then the one from before #1914
  * ("The Home Depot" keyed with its "The"), then the one from before #1913
@@ -453,6 +454,7 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   const keys = [
     ...new Set([
       fp,
+      metroAreaFingerprint(f.company, f.title, f.location),
       looseModeFingerprint(f.company, f.title, f.location),
       placedTitleFingerprint(f.company, f.title, f.location),
       withTheFingerprint(f.company, f.title, f.location),

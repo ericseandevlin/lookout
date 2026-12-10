@@ -170,6 +170,20 @@ const spellCity = (l: string) =>
     .replace(/^mt (?=\S)/, "mount ")
     .replace(/^washington d ?c$/, "washington");
 
+// A metro area where the other site writes the city (#2298): LinkedIn's "New York City Metropolitan Area", "Greater Boston",
+// "San Francisco Bay Area" and "Greater Toronto Area" are New York, Boston, San Francisco and Toronto. A leading "Greater"
+// and a trailing "Metropolitan Area", "Metro Area", "Metro", "Area" or "Bay Area" go from the whole folded city, before the
+// spellings above. "Bay Area" alone names no city and stays, and so does a city with nothing left.
+const withoutMetro = (l: string) => {
+  if (l === "bay area") return l;
+  const m = l
+    .replace(/^greater (?=\S)/, "")
+    .replace(/(?<=\S) (?:bay area|(?:metropolitan|metro) area|metropolitan|metro|metroplex|area)$/, "")
+    .trim();
+  return m || l;
+};
+const spellMetroCity = (l: string) => spellCity(withoutMetro(l));
+
 // A title that ends in its own place (#1915): "Senior Product Designer - New York" on the ATS is "Senior Product Designer" in
 // New York on a job board. After a spaced dash, an en or em dash, a bar or a comma, a rest that is the posting's own city
 // (its first part, so "- New York, NY" counts) or a work mode ("Remote", "Hybrid", "Remote US") goes from the title. Any
@@ -204,11 +218,12 @@ const key = (
   fold: boolean,
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
-  city = fold,
+  city: boolean | "metro" = fold && "metro",
   titlePlace: boolean | "loose" = fold,
 ) => {
   const [c, l0] = [bare(company), (fold ? remoteFirst(location) : location).split(",")[0]].map(normPart(fold));
-  const l = city ? spellCity(l0) : l0;
+  // true spells the city as it was keyed before #2298, with a metro area kept; "metro" drops that too.
+  const l = city === "metro" ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
   const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose") : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
@@ -220,6 +235,12 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored until #2298, with a metro area kept as written ("greater boston" for "Greater Boston"). The same as
+ * fingerprint for a city with no metro words. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const metroAreaFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, true, true);
 
 /**
  * The key stored from #1915 until #2056, with any word beside a work mode taken as part of the mode ("Designer, Growth -
