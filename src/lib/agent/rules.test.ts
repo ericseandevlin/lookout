@@ -309,6 +309,29 @@ describe("placesDiffer (#1285)", () => {
     expect(placeId("Sydney, NSW")).toBe("australia");
   });
 
+  it("reads an Indian state code, and a state code beside a country abroad, as that country (#2299)", () => {
+    for (const [a, b] of [
+      ["Bengaluru, KA", "Bengaluru, India"],
+      ["Mumbai, MH", "Mumbai, India"],
+      ["Hyderabad, TG", "Hyderabad, India"],
+      ["Hyderabad, TS", "Hyderabad, Telangana"],
+      ["Noida, UP", "Noida, India"],
+      ["New Delhi, DL", "New Delhi, India"],
+      ["Bengaluru, KA, IN", "Bengaluru, Karnataka, India"],
+      ["Chennai, TN, India", "Chennai, India"],
+      ["Chennai, TN, India", "Chennai, Tamil Nadu"],
+      ["Barcelona, CT, Spain", "Barcelona, Spain"],
+      ["Perth, WA, Australia", "Perth, Western Australia"],
+    ]) expect(placesDiffer(a, b), `${a} | ${b}`).toBe(false);
+    expect(placeId("Chennai, TN, India")).toBe("india");
+    // A US state still differs from India, and a code with no country abroad beside it stays the US state.
+    expect(placesDiffer("Chennai, TN, India", "Nashville, TN")).toBe(true);
+    expect(placesDiffer("Chennai, TN", "Chennai, India")).toBe(true);
+    expect(placesDiffer("Austin, TX, Downtown", "Austin, TX")).toBe(false);
+    expect(placeId("Wilmington, Delaware, Germany")).toBe("us-de");
+    expect(placesDiffer("Bengaluru, KA", "Bengaluru, Germany")).toBe(true);
+  });
+
   it("reads a state or country in parentheses (#1426)", () => {
     expect(placesDiffer("Remote (US)", "Remote (Canada)")).toBe(true);
     expect(placesDiffer("Remote (United States)", "Remote (Canada)")).toBe(true);
