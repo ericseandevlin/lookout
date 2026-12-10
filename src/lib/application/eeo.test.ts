@@ -82,6 +82,16 @@ describe("classify", () => {
     expect(classify("What is your sexual orientation? (e.g. gay, lesbian, bisexual)")).toBe("orientation");
     expect(classify("Protected veteran status")).toBe("veteran");
   });
+
+  it("reads a sexuality or sexual identity question as orientation (#2321)", () => {
+    expect(classify("Which of the following best describes your sexuality?")).toBe("orientation");
+    expect(classify("Sexuality")).toBe("orientation");
+    expect(classify("Sexual identity")).toBe("orientation");
+    expect(classify("How would you describe your sexuality? (e.g. straight, gay, bisexual)")).toBe("orientation");
+    expect(resolve({ answers: { orientation: "Heterosexual or straight" }, exact: {} }, "Which of the following best describes your sexuality?", ["Heterosexual", "Gay", "Bisexual", "Prefer not to say"])).toBe("Heterosexual");
+    // The combined LGBTQ+ question still goes to the person (#909).
+    expect(classify("Do you identify as LGBTQ+?")).toBeNull();
+  });
 });
 
 describe("classify: questions that only sound like EEO (#1512)", () => {

@@ -132,7 +132,7 @@ describe("saved answers", () => {
     expect(list[0].answer).toBe("11211");
   });
   it("matches whole words and never keeps self-identification (#1059)", () => {
-    for (const q of ["What is your ethnicity?", "Ethnicity", "Gender", "Are you a protected veteran?", "Do you identify as Hispanic or Latino?", "Race"])
+    for (const q of ["What is your ethnicity?", "Ethnicity", "Gender", "Are you a protected veteran?", "Do you identify as Hispanic or Latino?", "Race", "Which of the following best describes your sexuality?", "Sexual identity"])
       expect(isCommon(q, "Asian")).toBe(false);
     expect(isCommon("Are you at least 18 years of age?", "Yes")).toBe(true);
     expect(isCommon("How many years of experience do you have?", "10")).toBe(false);

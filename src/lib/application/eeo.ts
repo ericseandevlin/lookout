@@ -47,11 +47,12 @@ export function classify(prompt: string): EeoCategory | null {
   // (#1450). A pronoun aside in parentheses, "Gender (pronouns optional)", still leaves the gender question.
   if (/\bpronouns?\b/.test(p.replace(/\([^)]*\)/g, " "))) return null;
   // "Do you identify as LGBTQ+ (lesbian, gay, bisexual, transgender...)?" asks neither one alone; ask the person (#909).
-  if (/\blgbt|\blesbian|\bgay\b|\bbisexual|\bqueer\b/.test(p) && !/sexual orientation/.test(p)) return null;
+  if (/\blgbt|\blesbian|\bgay\b|\bbisexual|\bqueer\b/.test(p) && !/sexual orientation|\bsexuality\b|\bsexual identity\b/.test(p)) return null;
   // "Transgender" among a gender question's examples, "Gender identity (e.g. woman, man, transgender)", is not the question (#929).
   const asked = p.replace(/\([^)]*\)/g, " ").replace(/\b(e\.g\.|such as|for example)[^?]*/g, " ");
   if (/transgender/.test(asked)) return "transgender";
-  if (/sexual orientation/.test(p)) return "orientation";
+  // "Which best describes your sexuality?" and "Sexual identity" ask orientation too (#2321).
+  if (/sexual orientation|\bsexuality\b|\bsexual identity\b/.test(p)) return "orientation";
   // "Sex assigned at birth", "Birth sex" and "Biological sex" are not gender identity, and "Is your gender identity the
   // same as the sex you were assigned at birth?" is answered Yes or No: the gender answer must never fill them (#1681).
   if (/\bat birth\b|\bbirth sex\b|\bbiological sex\b|\bsex (?:assigned|recorded)\b/.test(p)) return null;
