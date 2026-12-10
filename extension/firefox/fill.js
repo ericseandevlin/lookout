@@ -435,16 +435,23 @@
   }
 
   // The number in the unit the question asks: "18 months" for a years question is 1.5. Durations only: same as the worker (#2311).
+  // "A year and a half" is 1.5 and "8 years and 6 months" 8.5: same as the worker (#2314).
   function numberIn(t, prompt) {
+    if (!numberAnswer(t)) t = String(t || "").replace(/(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i, (_, u, half) => `${half ? "1.5" : "1"} ${u}`);
     const n = numberAnswer(t);
     const unitOf = (s) => {
       const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
       return m ? m[1][0].toLowerCase() : null;
     };
     const asked = unitOf(prompt), given = unitOf(t);
-    if (!n || !asked || !given || asked === given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
+    if (!n || !given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
+    const ym = given === "y" ? t.match(/^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i) : null;
+    const months = ym && Number(numberAnswer(ym[1])) === Number(n) ? numberAnswer(ym[2]) : "";
+    const to = asked || given;
+    if (to === given && !months) return n;
     const perYear = { y: 1, m: 12, w: 52 };
-    return String(Math.round((Number(n) / perYear[given]) * perYear[asked] * 10) / 10);
+    const total = Number(n) + Number(months || 0) / 12;
+    return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
   }
 
   /**

@@ -612,16 +612,27 @@ export const numberAnswer = (t: string) => {
  * money is left as numberAnswer reads it. The extension does the same.
  */
 export function numberIn(t: string, prompt: string) {
+  // "A year", "about a year" and "a year and a half" name a number with no digit: 1 and 1.5. "Less than a year" names none,
+  // and "a year" after money is a rate, which numberAnswer has already read (#2314).
+  if (!numberAnswer(t)) t = String(t || "").replace(A_YEAR, (_, u: string, half: string | undefined) => `${half ? "1.5" : "1"} ${u}`);
   const n = numberAnswer(t);
   const unitOf = (s: string) => {
     const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
     return m ? m[1][0].toLowerCase() : null;
   };
   const asked = unitOf(prompt), given = unitOf(t);
-  if (!n || !asked || !given || asked === given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
+  if (!n || !given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
+  // Months after the years count: "8 years and 6 months" is 8.5, not 8 (#2314).
+  const ym = given === "y" ? t.match(YEARS_MONTHS) : null;
+  const months = ym && Number(numberAnswer(ym[1])) === Number(n) ? numberAnswer(ym[2]) : "";
+  const to = asked ?? given;
+  if (to === given && !months) return n;
   const perYear: Record<string, number> = { y: 1, m: 12, w: 52 };
-  return String(Math.round((Number(n) / perYear[given]) * perYear[asked] * 10) / 10);
+  const total = Number(n) + Number(months || 0) / 12;
+  return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
 }
+const A_YEAR = /(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i;
+const YEARS_MONTHS = /^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i;
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MON = String.raw`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?`;
