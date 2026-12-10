@@ -434,6 +434,19 @@
     return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
   }
 
+  // The number in the unit the question asks: "18 months" for a years question is 1.5. Durations only: same as the worker (#2311).
+  function numberIn(t, prompt) {
+    const n = numberAnswer(t);
+    const unitOf = (s) => {
+      const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
+      return m ? m[1][0].toLowerCase() : null;
+    };
+    const asked = unitOf(prompt), given = unitOf(t);
+    if (!n || !asked || !given || asked === given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
+    const perYear = { y: 1, m: 12, w: 52 };
+    return String(Math.round((Number(n) / perYear[given]) * perYear[asked] * 10) / 10);
+  }
+
   /**
    * A date field keeps only yyyy-mm-dd and drops anything else without a word, so "12/01/2026" or "December 1, 2026"
    * is turned into "2026-12-01" first. "ASAP" or "Two weeks after an offer" counts from today and "2026-02-30" is the
@@ -806,7 +819,7 @@
       if (el.getAttribute("role") === "combobox" || listButton(el) || step.kind === "choice") return await pickFromCombobox(el, step.content);
       // A number field drops "$165,000": fill the first number in the answer, and never call an empty field typed (#1140).
       if (el instanceof HTMLInputElement && el.type === "number") {
-        const n = numberAnswer(step.content);
+        const n = numberIn(step.content, step.prompt);
         if (!n) return { ok: false, how: "number field, answer has no number" };
         setValue(el, n);
         if (el.value === "") return { ok: false, how: "field rejected the answer" };

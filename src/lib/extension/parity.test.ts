@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {}, schema: {} }));
 import { answersBox, checksBox, pickOne, pickOptions, placeName, placeOf } from "@/lib/application/fillPlan";
-import { dateAnswer, numberAnswer } from "@/lib/application/submit";
+import { dateAnswer, numberAnswer, numberIn } from "@/lib/application/submit";
 
 /**
  * fill.js can't import from src, so it carries its own copies of the worker's answer rules (#1541). Each copy is pulled
@@ -29,6 +29,7 @@ function grab(name: string): string {
 
 type Rules = {
   numberAnswer: (t: string) => string;
+  numberIn: (t: string, prompt: string) => string;
   dateAnswer: (t: string) => string;
   pickOne: (a: string, labels: string[]) => number;
   placeOf: (t: string) => string | null;
@@ -37,13 +38,19 @@ type Rules = {
   checksBox: (a: string) => boolean;
   answersBox: (a: string) => boolean;
 };
-const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "pickOne", "numberAnswer", "dateAnswer"];
-const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
+const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "pickOne", "numberAnswer", "numberIn", "dateAnswer"];
+const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, numberIn, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
 
 describe("fill.js answer rules match the worker's (#1541)", () => {
   it("reads the same number", () => {
     for (const t of ["$165,000", "$165k", "165K", "$120-150k", "120 - 150k", "100 to 120k", "$1.5M", "1.2m", "$95.50", "12", "5+ years", "Over a decade", "", "$1,200,000", "150k-180k", "about 2,000 hours", "$120 K", "$120 K - $150 K", "165 thousand", "1.2 million", "5 m", "5 months", "2 Months", "120 TO 150K", "€90.000", "90.000,00 €", "1.250.000", "$2.300K", "150 000 €", "CHF 150'000", "1\u00a0250\u00a0000", "150 000,00 €", "12 3456", "CHF 150’000", "1’250’000", "€ 90.000,-", "90.000,-- EUR", "150 000,- €", "it’s 5 years", "Between 150 and 170k", "150 and 170k", "5 years and 3 months", "1,2 Mio", "1.2 mil", "$1.2MM", "25 lakh", "30L", "25-30 lakh", "1.5 crore", "5 l", "5 mm", "3 miles", "Mid 170s", "Low 200s", "$180s", "high $90s", "late 20s", "1990s", "$120-150,000", "$120 - $150,000", "150 to 180,000", "5 - 10 years", "2 to 3", "5 to 10,000", "Eight years", "twenty-five", "Twenty five years", "five to ten years", "one hundred fifty thousand", "None", "Fifty k", "Two and a half years", "2½ years", "half a year", "a decade", "A dozen years", "half a dozen", "two decades", "half a million", "Dozens of projects", "decades of experience"])
       expect(ext.numberAnswer(t), t).toBe(numberAnswer(t));
+  });
+
+  it("reads the same number in the unit the question asks (#2311)", () => {
+    const prompts = ["How many years of experience do you have with Figma?", "Months of experience", "Notice period (weeks)", "Expected salary per month", "How many hours per week can you work?", ""];
+    for (const t of ["18 months", "6 mos", "2 years", "3 weeks", "1 year", "$12,500 a month", "40 hours a week", "150k per year", "5 years and 3 months", "Eight months"])
+      for (const p of prompts) expect(ext.numberIn(t, p), `${t} | ${p}`).toBe(numberIn(t, p));
   });
 
   it("reads the same date", () => {

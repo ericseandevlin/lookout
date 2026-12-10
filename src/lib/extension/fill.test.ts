@@ -1078,6 +1078,12 @@ describe("extension probe and submit watch", () => {
       expect(p.value("#y")).toBe(want);
     });
 
+  it('a years field answered "18 months" gets 1.5, not 18 (#2311)', async () => {
+    const p = page(`<label for="y">Years of experience</label><input id="y" type="number" step="any">`);
+    await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "18 months", required: true }] });
+    expect(p.value("#y")).toBe("1.5");
+  });
+
   it("a number field with no number in the answer is not filled (#1140)", async () => {
     const p = page(`<label for="y">Years of experience</label><input id="y" type="number">`);
     const log = await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "Open to discuss", required: true }] });

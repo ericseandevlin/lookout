@@ -193,7 +193,7 @@ const close = vi.fn(async () => {});
 const launch = vi.fn(async () => ({ newContext: async () => ({ newPage: async () => page }), close }));
 vi.mock("playwright-core", () => ({ chromium: { launch } }));
 
-const { dateAnswer, numberAnswer, runFill, startFill } = await import("./submit");
+const { dateAnswer, numberAnswer, numberIn, runFill, startFill } = await import("./submit");
 
 let dataDir: string;
 let userId: string;
@@ -372,6 +372,23 @@ describe("runFill (#385)", () => {
     expect(["$120-150,000", "$120 - $150,000", "150 to 180,000", "$90-100,000"].map(numberAnswer)).toEqual(["120000", "120000", "150000", "90000"]);
     // A plain count range, or one whose thousands would land outside the range's top half, stays as it is.
     expect(["5 - 10 years", "2 to 3", "1 - 5,000", "$120,000 - $150,000", "2 to 1,500"].map(numberAnswer)).toEqual(["5", "2", "1", "120000", "2"]);
+  });
+
+  it("a number field gets the number in the unit its question asks (#2311)", async () => {
+    const id = await seed("approved", [{ kind: "answer", prompt: "How many years of experience do you have with Figma?", content: "18 months" }]);
+    page = fakePage([{ kind: "control", label: "How many years of experience do you have with Figma?", type: "number" }]);
+    const r = await runFill(id, "test");
+    expect(r.log[0]).toMatchObject({ ok: true, how: "typed" });
+    expect(page.did).toContain("fill How many years of experience do you have with Figma?=1.5");
+    const years = "Years of experience";
+    expect(["18 months", "6 mos", "3 weeks", "Eight months", "7 years", "7"].map((t) => numberIn(t, years))).toEqual(["1.5", "0.5", "0.1", "0.7", "7", "7"]);
+    expect(["2 years", "6 weeks"].map((t) => numberIn(t, "How many months of experience?"))).toEqual(["24", "1.4"]);
+    expect(numberIn("1 month", "Notice period (weeks)")).toBe("4.3");
+    // Rates and money stay as read: the question or the answer is per a period, not a length of time.
+    expect(numberIn("$12,500 a month", "Expected salary per year")).toBe("12500");
+    expect(numberIn("40 hours a week", "How many hours per month?")).toBe("40");
+    expect(numberIn("8000 per month", "Salary for the first year")).toBe("8000");
+    expect(numberIn("18 months", "")).toBe("18");
   });
 
   it("reads a number written in words (#2266)", () => {
