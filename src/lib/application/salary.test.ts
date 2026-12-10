@@ -1075,3 +1075,32 @@ describe("askCurrency: lakhs, LPA, crores and Rs. are rupees (#2159)", () => {
     expect(askCurrency(q)).not.toBe("INR");
   });
 });
+
+describe("askCurrency: dollars, pesos and kronor named with their country (#2269)", () => {
+  it.each([
+    ["Salary expectations (Singapore dollars)", "SGD"],
+    ["Expected salary in Hong Kong dollars", "HKD"],
+    ["Desired salary in New Zealand dollars", "NZD"],
+    ["Expected monthly salary (New Taiwan dollars)", "TWD"],
+    ["Salary in NIS", "ILS"],
+    ["Expected salary in Mexican pesos", "MXN"],
+    ["Expected salary in Colombian pesos", "COP"],
+    ["Salary expectations in Swedish kronor", "SEK"],
+    ["Desired salary in Norwegian kroner", "NOK"],
+    ["Salary (Danish kroner)", "DKK"],
+    ["Expected salary in Hungarian forints", "HUF"],
+    ["Expected salary in Czech koruna", "CZK"],
+  ])("%s is %s", (q, code) => {
+    expect(askCurrency(q)).toBe(code);
+  });
+  it("still reads US dollars and plain pesos as before", () => {
+    expect(askCurrency("Expected salary (US dollars)")).toBe("USD");
+    expect(askCurrency("Expected salary in pesos")).toBe("PESOS");
+    expect(askCurrency("Salary in this position")).toBeNull();
+  });
+  it("leaves a Singapore dollar question blank instead of filling the US dollar target", () => {
+    const r = suggestSalary({ floor: "150000", target: "180000", asksIn: askCurrency("Salary expectations (Singapore dollars)") });
+    expect(r?.amount).toBeNull();
+    expect(r?.question).toMatch(/SGD/);
+  });
+});
