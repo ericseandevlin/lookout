@@ -15,6 +15,16 @@ export class AiBusyError extends Error {
   override name = "AiBusyError";
 }
 
+/**
+ * How long to wait before asking a busy model host again (#2307): its Retry-After in seconds when it sends one, capped
+ * at 8s so a person pressing a button isn't left waiting long; else 2s, then 4s.
+ */
+export function busyWaitMs(retryAfter: string | null, retry: number): number {
+  const s = retryAfter?.trim();
+  return /^\d+(\.\d+)?$/.test(s ?? "") ? Math.min(Number(s) * 1000, 8000) : 2000 * 2 ** retry;
+}
+const BUSY_RETRIES = 2;
+
 function charge(u: Usage, cfg: AiConfig, input: number, output: number) {
   u.input += input;
   u.output += output;
@@ -116,6 +126,7 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
   let thinkingOff = !reasoningMandatory.has(modelKey);
   let maxTokens = thinkingOff ? (req.maxTokens ?? 8000) : Math.max(req.maxTokens ?? 8000, 8000);
   let cutOff = false;
+  let busy = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(`${cfg.baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
@@ -160,7 +171,16 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
         mode = "object";
         continue;
       }
-      if (res.status === 429 || res.status === 503 || res.status === 529) throw new AiBusyError(`${req.name}: model API ${res.status}: ${body}`);
+      if (res.status === 429 || res.status === 503 || res.status === 529) {
+        // "Temporarily rate-limited upstream, retry shortly" usually clears in seconds: wait and ask again before
+        // telling the person the AI is busy. A wait is not a try at the answer (#2307).
+        if (busy < BUSY_RETRIES) {
+          await new Promise((r) => setTimeout(r, busyWaitMs(res.headers.get("retry-after"), busy++)));
+          attempt--;
+          continue;
+        }
+        throw new AiBusyError(`${req.name}: model API ${res.status}: ${body}`);
+      }
       throw new Error(`${req.name}: model API ${res.status}: ${body}`);
     }
     const data = (await res.json()) as {

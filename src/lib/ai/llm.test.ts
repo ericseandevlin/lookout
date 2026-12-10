@@ -10,7 +10,7 @@ describe("extractJson", () => {
 
 import { afterEach, vi } from "vitest";
 import { z } from "zod";
-import { AiConfigError, completeJSON, emptyUsage, testModel } from "./llm";
+import { AiConfigError, busyWaitMs, completeJSON, emptyUsage, testModel } from "./llm";
 import type { AiConfig } from "@/lib/config";
 
 const cfg: AiConfig = { provider: "openai", baseUrl: "https://llm.example/v1", model: "m", apiKey: "k", priceIn: 1, priceOut: 2, jsonMode: "schema", privacy: "strict" };
@@ -155,10 +155,49 @@ describe("testModel (Admin > AI settings, Test)", () => {
   });
 
   it("names a rate limit or overload as AiBusyError, so routes say the AI is busy (#1662)", async () => {
-    for (const status of [429, 503, 529]) {
-      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("rate-limited upstream", { status })));
-      await expect(testModel(cfg)).rejects.toMatchObject({ name: "AiBusyError" });
+    vi.useFakeTimers();
+    try {
+      for (const status of [429, 503, 529]) {
+        const f = vi.fn().mockImplementation(async () => new Response("rate-limited upstream", { status }));
+        vi.stubGlobal("fetch", f);
+        const done = expect(testModel(cfg)).rejects.toMatchObject({ name: "AiBusyError" });
+        await vi.runAllTimersAsync();
+        await done;
+        // Asked twice more before giving up (#2307).
+        expect(f).toHaveBeenCalledTimes(3);
+      }
+    } finally {
+      vi.useRealTimers();
     }
+  });
+
+  it("waits and asks a busy host again, and the waits are not tries at the answer (#2307)", async () => {
+    vi.useFakeTimers();
+    try {
+      const busy = () => new Response("temporarily rate-limited upstream", { status: 429 });
+      const bad = () => reply("not json");
+      // Two busy answers between two bad replies and a good one: every try at the answer is still there.
+      const f = vi.fn().mockResolvedValueOnce(busy()).mockResolvedValueOnce(bad()).mockResolvedValueOnce(busy()).mockResolvedValueOnce(bad()).mockResolvedValueOnce(reply('{"ok":true}'));
+      vi.stubGlobal("fetch", f);
+      const out = completeJSON({ name: "t", schema: z.object({ ok: z.boolean() }), system: "s", user: "u", usage: emptyUsage(), cfg });
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(f).toHaveBeenCalledTimes(1);
+      await vi.runAllTimersAsync();
+      expect(await out).toEqual({ ok: true });
+      expect(f).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits as long as Retry-After says, up to 8 seconds (#2307)", () => {
+    expect(busyWaitMs("3", 0)).toBe(3000);
+    expect(busyWaitMs("0.5", 1)).toBe(500);
+    expect(busyWaitMs("120", 0)).toBe(8000);
+    expect(busyWaitMs(null, 0)).toBe(2000);
+    expect(busyWaitMs(null, 1)).toBe(4000);
+    // An HTTP date or junk falls back to the plain wait.
+    expect(busyWaitMs("Wed, 21 Oct 2026 07:28:00 GMT", 0)).toBe(2000);
   });
 });
 
