@@ -67,6 +67,8 @@ export function looseDates(md: string, source: string): string[] {
 
 const OPEN_END = /\b(present|current|now|today|ongoing|(?:to|till|til|until)\s+(?:date|now|present))\b/i;
 const roleDates = (l: string) => l.match(/^(#{3,4}\s.*\|\s*)([^|]*\d{4}[^|]*)$/);
+// The company or title a role line starts with, as compared: "### Acme | NYC | 2021 - present" is "acme".
+const roleName = (l: string) => l.replace(/^#{3,4}\s+/, "").split("|")[0].trim().toLowerCase();
 
 /**
  * A role the master resume runs to "present" still runs to present in a draft (walkthrough 12-08). Told today's month, the
@@ -74,12 +76,15 @@ const roleDates = (l: string) => l.match(/^(#{3,4}\s.*\|\s*)([^|]*\d{4}[^|]*)$/)
  * that starts where an open-ended master role starts and ends this month or this year gets the master's own word back.
  */
 export function keepPresent(master: string, draft: string, now = new Date()): string {
-  const open: { start: When; word: string }[] = [];
+  const open: { start: When; word: string; name: string }[] = [];
+  const closed: { dates: string; name: string }[] = [];
   for (const l of master.split("\n")) {
     const m = roleDates(l);
-    const w = m?.[2].match(OPEN_END);
-    const first = m ? whens(m[2])[0] : undefined;
-    if (w && first && first !== "now") open.push({ start: first, word: w[0] });
+    if (!m) continue;
+    const w = m[2].match(OPEN_END);
+    const first = whens(m[2])[0];
+    if (w && first && first !== "now") open.push({ start: first, word: w[0], name: roleName(l) });
+    else if (!w) closed.push({ dates: m[2], name: roleName(l) });
   }
   if (!open.length) return draft;
   const y = now.getUTCFullYear();
@@ -92,7 +97,14 @@ export function keepPresent(master: string, draft: string, now = new Date()): st
       const ws = whens(m[2]);
       const end = ws[ws.length - 1];
       if (ws.length < 2 || end === "now" || end.y !== y || (end.m !== null && end.m !== mo)) return l;
-      const hit = open.find((o) => same(o.start, ws[0]));
+      // A closed master role with these dates may be the one this line is (#2274): "Beta | 2021 - 2026" beside "Acme | 2021 -
+      // present". By name when one matches; when none does and a closed role has these dates, the line is left as it is.
+      const name = roleName(l);
+      const starts = open.filter((o) => same(o.start, ws[0]));
+      const ended = closed.filter((c) => sameDates(m[2], c.dates));
+      const hit = ended.some((c) => c.name === name)
+        ? undefined
+        : (starts.find((o) => o.name === name) ?? (ended.length ? undefined : starts[0]));
       // The last dash or word between the two dates: "2021 – Dec 2026", "2021 to Dec 2026" (#2263).
       const sep = [...m[2].matchAll(/\s*(?:[–—-]|\b(?:to|through|thru|until|till)\b)\s*/gi)].at(-1);
       if (!hit || !sep) return l;
