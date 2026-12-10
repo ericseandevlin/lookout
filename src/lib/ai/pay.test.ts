@@ -864,3 +864,20 @@ describe("a labeled range in thousands with a k and no currency (#2246)", () => 
     expect(findPay(us, text("Pay range: 2019 - 2024"))).toBeNull();
   });
 });
+
+describe("a range with the period after each end (#2288)", () => {
+  const page = (line: string) => `<p>${line}</p>`;
+  it.each([
+    ["Pay: $120,000 per annum to $140,000 per annum", 120000, 140000, "USD"],
+    ["Pay: $120,000 annually to $140,000 annually", 120000, 140000, "USD"],
+    ["Pay: $120,000 yearly - $140,000 yearly", 120000, 140000, "USD"],
+    ["Pay: $120,000 USD per year to $140,000 USD per year", 120000, 140000, "USD"],
+    ["Pay: $150,000 CAD per year - $170,000 CAD per year", 150000, 170000, "CAD"],
+    ["Pay: $50 hourly to $60 hourly", 104000, 124800, "USD"],
+  ])("reads %j as both ends", (line, min, max, currency) => expect(findPay(page(line))).toMatchObject({ min, max, currency }));
+
+  it("ranges that already read stay the same", () => {
+    expect(findPay(page("Pay: $120,000 per year to $140,000 per year"))).toMatchObject({ min: 120000, max: 140000 });
+    expect(findPay(page("Pay: $60 an hour - $75 an hour"))).toMatchObject({ min: 124800, max: 156000 });
+  });
+});
