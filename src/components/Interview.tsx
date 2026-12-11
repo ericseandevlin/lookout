@@ -165,6 +165,19 @@ export function Interview({ app }: { app?: string }) {
 
   const cur = data?.current;
   const ask = cur && !softStop;
+  // A busy model leaves a note and no question; the note says "try again in a minute", so give a way to (2026-12-11).
+  const stuck = !!data && !cur && !!data.note;
+  const retry = async () => {
+    setBusy("answer");
+    setErr(null);
+    try {
+      setData(await api<InterviewView>(app ? `/api/interview?app=${app}` : "/api/interview"));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't load the interview");
+    } finally {
+      setBusy(null);
+    }
+  };
   const earlierRows = early.open ? early.turns : [];
 
   return (
@@ -226,12 +239,19 @@ export function Interview({ app }: { app?: string }) {
             )}
           </div>
 
-          {(ask || (cur && softStop) || err) && (
+          {(ask || (cur && softStop) || stuck || err) && (
             <div style={{ borderTop: `1.5px solid ${color.border}`, padding: "14px 20px 16px", display: "flex", flexDirection: "column", gap: 10, background: "#fff" }}>
               {err && <div role="alert" style={{ fontSize: font.lg, color: color.brick }}>{err}</div>}
               {cur && softStop && (
                 <div>
                   <button onClick={keepGoing} style={btn("solid")}>Keep going</button>
+                </div>
+              )}
+              {stuck && (
+                <div>
+                  <button onClick={retry} disabled={!!busy} style={btn("solid")}>
+                    {busy ? "Trying…" : "Try again"}
+                  </button>
                 </div>
               )}
               {ask && (
