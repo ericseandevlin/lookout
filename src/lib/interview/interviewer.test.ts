@@ -140,6 +140,12 @@ describe("the recruiter's stance (#1485)", () => {
     expect(INTERVIEW_SYSTEM).toContain("seasoned executive recruiter");
     // A result with numbers and no names is shareable: too careful a lock keeps it out of drafts (#1531).
     expect(INTERVIEW_SYSTEM).toContain("A result with numbers and no names is not confidential");
+    // An unnamed client and a public permit are not confidential: both facts of a plant-permit story were locked (2026-12-11).
+    expect(INTERVIEW_SYSTEM).toContain("A client described without its name");
+    expect(INTERVIEW_SYSTEM).toContain("public permits, regulators and agencies");
+    // Asked who sees the answers, it said "the summary you write for them" and "interview prep" (2026-12-10, 12-11).
+    expect(INTERVIEW_SYSTEM).toContain("No employer sees anything unless they send an application");
+    expect(INTERVIEW_SYSTEM).toContain("writes no interview prep");
     expect(INTERVIEW_SYSTEM).toContain('Never make the whole question "Have you done X?"');
     expect(isYesNoQuestion("Have you led production for large events?")).toBe(true);
     expect(isYesNoQuestion("Did you manage the budget?")).toBe(true);
