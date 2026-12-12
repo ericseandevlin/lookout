@@ -84,6 +84,14 @@ export const asksToStop = (answer: string | null | undefined) => {
 };
 
 export const STOP_NOTE = "Stopped. Your answers are saved. Come back any time and it picks up here.";
+export const DONE_NOTE = `That's every gap ${BRAND.name} sees for now. It asks again when new finds come in.`;
+
+/**
+ * The button under a note with no question (walkthrough 12-12): after "can we stop?" it is Keep going, after every gap
+ * is asked there is none, and only a note that says something failed gets Try again.
+ */
+export const noteAction = (note: string | null | undefined): "keep" | "retry" | null =>
+  !note ? null : note === STOP_NOTE ? "keep" : note === DONE_NOTE ? null : "retry";
 
 /**
  * Past turns: a "can we stop?" answer shows Lookout's stop reply under it when something came after, so a reload

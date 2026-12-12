@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { InterviewView, ViewFact, ViewTurn } from "@/lib/interview/session";
-import { STOP_NOTE, showsStopNote } from "@/lib/interview/rules";
+import { STOP_NOTE, noteAction, showsStopNote } from "@/lib/interview/rules";
 import { Composer, QuestionBubble, Said, Thinking } from "./chat";
 import { PageHead, ProfileTabs } from "./Profile";
 import { btn } from "./Settings";
@@ -166,7 +166,9 @@ export function Interview({ app }: { app?: string }) {
   const cur = data?.current;
   const ask = cur && !softStop;
   // A busy model leaves a note and no question; the note says "try again in a minute", so give a way to (2026-12-11).
-  const stuck = !!data && !cur && !!data.note;
+  // A note with no question: Keep going after a stop, Try again after a failure, nothing when every gap is asked.
+  const after = data && !cur ? noteAction(data.note) : null;
+  const stuck = after === "retry" || (!data && !!err);
   const retry = async () => {
     setBusy("answer");
     setErr(null);
@@ -239,7 +241,7 @@ export function Interview({ app }: { app?: string }) {
             )}
           </div>
 
-          {(ask || (cur && softStop) || stuck || err) && (
+          {(ask || (cur && softStop) || stuck || after === "keep" || err) && (
             <div style={{ borderTop: `1.5px solid ${color.border}`, padding: "14px 20px 16px", display: "flex", flexDirection: "column", gap: 10, background: "#fff" }}>
               {err && <div role="alert" style={{ fontSize: font.lg, color: color.brick }}>{err}</div>}
               {cur && softStop && (
@@ -251,6 +253,13 @@ export function Interview({ app }: { app?: string }) {
                 <div>
                   <button onClick={retry} disabled={!!busy} style={btn("solid")}>
                     {busy ? "Trying…" : "Try again"}
+                  </button>
+                </div>
+              )}
+              {after === "keep" && (
+                <div>
+                  <button onClick={retry} disabled={!!busy} style={btn("solid")}>
+                    {busy ? "Getting your next question…" : "Keep going"}
                   </button>
                 </div>
               )}
