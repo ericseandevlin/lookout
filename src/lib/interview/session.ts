@@ -11,7 +11,7 @@ import { getActiveSearch } from "@/lib/searches";
 import type { FactKind, TurnOutcome } from "@/lib/db/schema";
 import { closedTopics, dropApplyingClaim, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksWhatIsKnown, InterviewTurnOut, isYesNoQuestion, nameFinds, namesTopic, plainQuestion, trueFindCount, shortWhy, STORY_ASK, STORY_FOLLOW_UP, type InterviewInput } from "./interviewer";
 import { backKeywords, declineKeywords, keywordQuestion, keywordsBacked, missingKeywords, storyQuestion, termsOf } from "./keywords";
-import { STOP_NOTE, asksToStop, factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey, withPlace } from "./rules";
+import { DONE_NOTE, STOP_NOTE, asksToStop, factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey, withPlace } from "./rules";
 import { isAnswered, readSetupAnswer, setupFact, setupQuestionText, SETUP_WHY } from "./setup";
 import { BRAND } from "@/lib/brand";
 
@@ -29,7 +29,7 @@ export const MAX_FOLLOW_UPS = 2;
 /** The finds a question can come from: the 5 highest-match finds not marked Nope or Not a fit. */
 export const TOP_FINDS = 5;
 
-export const DONE_NOTE = `That's every gap ${BRAND.name} sees for now. It asks again when new finds come in.`;
+export { DONE_NOTE } from "./rules";
 export { STOP_NOTE } from "./rules";
 
 /** A sitting ends after this long with no answer; the next visit starts a new one. */
