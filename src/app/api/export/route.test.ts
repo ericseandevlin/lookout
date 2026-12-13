@@ -12,6 +12,7 @@ import {
   vi,
 } from "vitest";
 import * as schema from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 // An in-process Postgres with the real migrations, standing in for the app database.
 const pg = new PGlite();
@@ -136,6 +137,24 @@ describe("GET /api/export (#468)", () => {
       "find.pinned",
     ]);
     expect(Date.parse(data.exportedAt)).not.toBeNaN();
+  });
+
+  it("holds what Lookout knows, the interview and applications, private facts marked", async () => {
+    const [turn] = await db.insert(schema.interviewTurns).values({ userId: alice.id, topic: "close", question: "How do you run the close?", answer: "Five days, four people" }).returning();
+    await db.insert(schema.profileFacts).values([
+      { userId: alice.id, text: "Runs a five-day close", kind: "result", source: "interview", turnId: turn.id },
+      { userId: alice.id, text: "Has a sick parent", kind: "background", source: "interview", shareable: false },
+    ]);
+    await db.insert(schema.interviewTurns).values({ userId: bob.id, topic: "bob", question: "Bob question?", answer: "Bob answer" });
+    const [o] = await db.select().from(schema.opportunities).where(eq(schema.opportunities.company, "Acme"));
+    await db.insert(schema.applications).values({ userId: alice.id, opportunityId: o.id, status: "needs_review" });
+    const data = await (await get()).json();
+    expect(data.facts.map((f: { text: string; shareable: boolean }) => [f.text, f.shareable]).sort()).toEqual([
+      ["Has a sick parent", false],
+      ["Runs a five-day close", true],
+    ]);
+    expect(data.interview.map((t: { question: string; answer: string }) => [t.question, t.answer])).toEqual([["How do you run the close?", "Five days, four people"]]);
+    expect(data.applications).toEqual([expect.objectContaining({ opportunityId: o.id, status: "needs_review" })]);
   });
 
   it("holds every search, not only the one on the board", async () => {

@@ -79,7 +79,8 @@ export function setupFact(q: Question, a: ProfileAnswers): { text: string; kind:
   }
   if (q.kind === "modes") {
     const modes = Array.isArray(a[q.modesKey]) ? (a[q.modesKey] as string[]) : [];
-    const area = str(a[q.areaKey]);
+    // "Charlotte NC;;; Raleigh,," reads "Charlotte NC, Raleigh" (walkthrough 2026-12-13): stray separators never reach a fact.
+    const area = str(a[q.areaKey]).split(/\s*[;,]+\s*/).filter(Boolean).join(", ");
     if (!modes.length && !area) return null;
     return { text: [modes.length && `Works ${modes.join(" or ").toLowerCase()}`, area && `in ${area}`].filter(Boolean).join(" "), kind: "next_role" };
   }
