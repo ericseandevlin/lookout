@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseTemplate } from "@/lib/blanks";
 import { BONUS_KEY, answeredCount, job, kindOf, kinds, parseMoney, payProblem, rfp, tidyPay } from ".";
 
 describe("job brief", () => {
@@ -275,5 +276,17 @@ describe("tidyPay (#1662)", () => {
     expect(tidyPay("95k")).toBe("$95,000");
     expect(tidyPay("$120K")).toBe("$120,000");
     expect(tidyPay(" 92.5k ")).toBe("$92,500");
+  });
+});
+
+describe("job starters fit any field (walkthrough 2026-12-11, Eric's call 2026-12-13)", () => {
+  const starters = job.questions.flatMap((q) => ("starters" in q && q.starters ? q.starters.options : []));
+  it("has no business-only chip or starter", () => {
+    const words = starters.map((o) => `${o.label} ${o.text}`).join(" ");
+    for (const w of ["P&L", "revenue", "brand", "client", "the business", "Cut costs"]) expect(words).not.toContain(w);
+  });
+
+  it("gives every fill-in starter a required blank", () => {
+    for (const o of starters) if (o.text.includes("{")) expect(parseTemplate(o.text).some((c) => !c.optional && c.parts.some((p) => "blank" in p))).toBe(true);
   });
 });

@@ -66,7 +66,7 @@ const QUESTIONS: { q: string; opts: string[]; pick: number[] }[] = [
   { q: "What's the next role, and what would make it a real step up?", opts: ["Bigger title", "Larger team", "Own the strategy", "More pay"], pick: [1, 2] },
   { q: "What comp would you walk away from, and what would make you jump?", opts: ["Floor $140,000", "Would jump for $175,000"], pick: [0, 1] },
   { q: "Where and how do you want to work?", opts: ["On-site", "Hybrid", "Remote"], pick: [1] },
-  { q: "What's the win you'd lead with in an interview?", opts: ["Grew revenue", "Cut costs", "Built a team", "Turned it around"], pick: [0] },
+  { q: "What's the win you'd lead with in an interview?", opts: ["Improved a number", "Saved time or money", "Built a team", "Fixed a problem"], pick: [0] },
   { q: "What's off the table?", opts: ["Relocating", "Lots of travel", "Agencies", "Nights and weekends"], pick: [0, 3] },
 ];
 
