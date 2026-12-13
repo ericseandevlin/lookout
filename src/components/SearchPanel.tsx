@@ -125,7 +125,7 @@ function Live({ run }: { run: RunInfo }) {
   );
 }
 
-function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunInfo; onDismiss: () => void; onRetry: () => void; retrying: boolean; retryError: string | null }) {
+export function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunInfo; onDismiss: () => void; onRetry: () => void; retrying: boolean; retryError: string | null }) {
   const failed = run.status === "failed";
   // The person's own daily cap (#990): nothing to retry until it resets.
   const capped = failed && run.error === USER_CAP_MESSAGE;
@@ -144,10 +144,11 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
   return (
     <Shell>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+        {/* A failure is announced (walkthrough 2026-12-13). A link that was read but isn't a posting did finish: "Link checked". */}
+        <div role={failed ? "alert" : undefined} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {failed ? <XIcon stroke={color.orange} /> : <CheckIcon size={15} stroke={color.orange} />}
-            <Eyebrow>{failed ? "Didn't finish" : run.trigger === "url" && !run.added ? "Link checked" : addedCopy(run.added, run.trigger === "url" && run.added > 0).eyebrow}</Eyebrow>
+            <Eyebrow>{run.trigger === "url" && !run.added ? "Link checked" : failed ? "Didn't finish" : addedCopy(run.added, run.trigger === "url" && run.added > 0).eyebrow}</Eyebrow>
           </div>
           <Title>{title}</Title>
           <Body>{body}</Body>

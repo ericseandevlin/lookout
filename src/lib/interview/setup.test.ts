@@ -112,6 +112,8 @@ describe("setupFact", () => {
   it("turns saved modes and area into a fact", () => {
     expect(setupFact(where, { modes: ["Hybrid", "Remote"], area: "NYC" })).toEqual({ text: "Works hybrid or remote in NYC", kind: "next_role" });
     expect(setupFact(where, { modes: [], area: "NYC" })).toEqual({ text: "in NYC", kind: "next_role" });
+    expect(setupFact(where, { modes: ["Hybrid"], area: "Charlotte NC;;; Raleigh,," })).toEqual({ text: "Works hybrid in Charlotte NC, Raleigh", kind: "next_role" });
+    expect(setupFact(where, { modes: ["Hybrid"], area: "Charlotte, NC" })?.text).toBe("Works hybrid in Charlotte, NC");
   });
 
   it("returns null when no modes or area are saved, and ignores modes that aren't a list", () => {
