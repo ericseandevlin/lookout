@@ -18,5 +18,7 @@ export function nextStep(o: { answered: number; total: number; resume: string | 
   if (o.running) return { text: "Your first search is running. Finds show up on your board as they come in.", kind: null };
   // A search that ran and added nothing is not a first search (2026-12-01 walkthrough): its report says what happened.
   if (o.searched) return { text: `No finds yet. ${BRAND.name} looks again on your schedule.`, kind: "search" };
+  // The board's own panel offers "Start first search" on top, so the empty table says nothing more (#1662).
+  if (o.here === "finds") return null;
   return { text: `You're set. Run your first search now; after that ${BRAND.name} searches on your schedule.`, kind: "search" };
 }

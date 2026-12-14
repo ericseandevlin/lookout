@@ -344,6 +344,29 @@ describe("isSalaryQuestion", () => {
     "What are you looking for in your next role (team, growth, pay)?",
   ])("does not read %s as a salary ask (#1437)", (q) => expect(isSalaryQuestion(q)).toBe(false));
 
+  it.each([
+    "Comp expectations",
+    "Desired comp",
+    "Total comp expectations",
+    "What's your target comp?",
+    "What are your comp expectations for this role?",
+    "What's your ideal base?",
+    "Target base",
+    "Current comp expectations",
+  ])("reads %s as a salary ask (#2257)", (q) => {
+    expect(isSalaryQuestion(q)).toBe(true);
+    expect(asksOnlyPay(q)).toBe(true);
+  });
+
+  it.each([
+    "What is your current comp?",
+    "Do you expect comp time for weekend on-call?",
+    "Describe your experience administering workers' comp claims.",
+    "What comp plans have you designed for sales teams?",
+    "Comp history",
+    "Does the posted comp range work for you?",
+  ])("does not read %s as a salary ask (#2257)", (q) => expect(isSalaryQuestion(q)).toBe(false));
+
   it("knows salary asks, not salary history", () => {
     expect(isSalaryQuestion("What is your desired base salary?")).toBe(true);
     expect(isSalaryQuestion("What is your base salary expectation?")).toBe(true);
@@ -1050,5 +1073,68 @@ describe("askCurrency: lakhs, LPA, crores and Rs. are rupees (#2159)", () => {
 
   it.each(["Desired salary (USD)", "Years of experience with HR systems", "Expected salary"])("%s is not INR", (q) => {
     expect(askCurrency(q)).not.toBe("INR");
+  });
+});
+
+describe("askCurrency: dollars, pesos and kronor named with their country (#2269)", () => {
+  it.each([
+    ["Salary expectations (Singapore dollars)", "SGD"],
+    ["Expected salary in Hong Kong dollars", "HKD"],
+    ["Desired salary in New Zealand dollars", "NZD"],
+    ["Expected monthly salary (New Taiwan dollars)", "TWD"],
+    ["Salary in NIS", "ILS"],
+    ["Expected salary in Mexican pesos", "MXN"],
+    ["Expected salary in Colombian pesos", "COP"],
+    ["Salary expectations in Swedish kronor", "SEK"],
+    ["Desired salary in Norwegian kroner", "NOK"],
+    ["Salary (Danish kroner)", "DKK"],
+    ["Expected salary in Hungarian forints", "HUF"],
+    ["Expected salary in Czech koruna", "CZK"],
+  ])("%s is %s", (q, code) => {
+    expect(askCurrency(q)).toBe(code);
+  });
+  it("still reads US dollars and plain pesos as before", () => {
+    expect(askCurrency("Expected salary (US dollars)")).toBe("USD");
+    expect(askCurrency("Expected salary in pesos")).toBe("PESOS");
+    expect(askCurrency("Salary in this position")).toBeNull();
+  });
+  it("leaves a Singapore dollar question blank instead of filling the US dollar target", () => {
+    const r = suggestSalary({ floor: "150000", target: "180000", asksIn: askCurrency("Salary expectations (Singapore dollars)") });
+    expect(r?.amount).toBeNull();
+    expect(r?.question).toMatch(/SGD/);
+  });
+});
+
+describe("askCurrency: won, rupiah, riyals, shillings and other currencies named in words (#2313)", () => {
+  it.each([
+    ["Expected salary in Korean won", "KRW"],
+    ["Expected salary (South Korean won)", "KRW"],
+    ["Salary expectations in Indonesian rupiah", "IDR"],
+    ["Desired salary in Saudi riyals", "SAR"],
+    ["Expected salary in Qatari riyal", "QAR"],
+    ["Salary expectations in Kenyan shillings", "KES"],
+    ["Expected salary in Vietnamese dong", "VND"],
+    ["Expected salary in Ukrainian hryvnia", "UAH"],
+    ["Expected salary in Romanian lei", "RON"],
+    ["Expected salary in Bulgarian lev", "BGN"],
+    ["Expected salary in Ghanaian cedi", "GHS"],
+    ["Expected salary in Peruvian soles", "PEN"],
+    ["Expected salary in Egyptian pounds", "EGP"],
+    ["Expected salary in Pakistani rupees", "PKR"],
+    ["Expected salary in Sri Lankan rupees", "LKR"],
+    ["Expected salary in Moroccan dirhams", "MAD"],
+  ])("%s is %s", (q, code) => {
+    expect(askCurrency(q)).toBe(code);
+  });
+  it("still reads pounds, rupees and dirhams alone as before", () => {
+    expect(askCurrency("Expected salary in pounds")).toBe("GBP");
+    expect(askCurrency("Expected salary in Indian rupees")).toBe("INR");
+    expect(askCurrency("Expected salary in dirhams")).toBe("AED");
+    expect(askCurrency("Expected salary (USD or Korean won)")).toBe("USD");
+  });
+  it("leaves a Korean won question blank instead of filling the US dollar target", () => {
+    const r = suggestSalary({ floor: "150000", target: "180000", asksIn: askCurrency("Expected salary in Korean won") });
+    expect(r?.amount).toBeNull();
+    expect(r?.question).toMatch(/KRW/);
   });
 });

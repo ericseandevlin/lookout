@@ -28,7 +28,10 @@ export function toggleItem(items: string[], item: string, common: string[]) {
   return next
     .map((x, i) => {
       const c = common.find((o) => same(o, x));
-      if (!c) return x;
+      // A typed sentence that ends in "." loses it before the comma: "work, no relocation", not "work., no relocation"
+      // (2026-12-11 walkthrough). The list splits on commas, so a sentence join would stop the chip coming off again.
+      const t = i < next.length - 1 ? x.replace(/\s*\.+$/, "") : x;
+      if (!c) return t;
       return i === 0 ? c : c.charAt(0).toLowerCase() + c.slice(1);
     })
     .join(", ");

@@ -47,11 +47,12 @@ export function classify(prompt: string): EeoCategory | null {
   // (#1450). A pronoun aside in parentheses, "Gender (pronouns optional)", still leaves the gender question.
   if (/\bpronouns?\b/.test(p.replace(/\([^)]*\)/g, " "))) return null;
   // "Do you identify as LGBTQ+ (lesbian, gay, bisexual, transgender...)?" asks neither one alone; ask the person (#909).
-  if (/\blgbt|\blesbian|\bgay\b|\bbisexual|\bqueer\b/.test(p) && !/sexual orientation/.test(p)) return null;
+  if (/\blgbt|\blesbian|\bgay\b|\bbisexual|\bqueer\b/.test(p) && !/sexual orientation|\bsexuality\b|\bsexual identity\b/.test(p)) return null;
   // "Transgender" among a gender question's examples, "Gender identity (e.g. woman, man, transgender)", is not the question (#929).
   const asked = p.replace(/\([^)]*\)/g, " ").replace(/\b(e\.g\.|such as|for example)[^?]*/g, " ");
   if (/transgender/.test(asked)) return "transgender";
-  if (/sexual orientation/.test(p)) return "orientation";
+  // "Which best describes your sexuality?" and "Sexual identity" ask orientation too (#2321).
+  if (/sexual orientation|\bsexuality\b|\bsexual identity\b/.test(p)) return "orientation";
   // "Sex assigned at birth", "Birth sex" and "Biological sex" are not gender identity, and "Is your gender identity the
   // same as the sex you were assigned at birth?" is answered Yes or No: the gender answer must never fill them (#1681).
   if (/\bat birth\b|\bbirth sex\b|\bbiological sex\b|\bsex (?:assigned|recorded)\b/.test(p)) return null;
@@ -96,11 +97,14 @@ function topic(t: string): EeoCategory | null | undefined {
 const DECLINES =
   /decline|don.?t (wish|want)|do not (wish|want)|prefer not|(not to|to not) (answer|disclose|say|self)|choose not|rather not|wish not|\bno answer\b|\bopt.?out\b|undisclosed|^not (specified|declared|disclosed)\b/i;
 
+const MULTIRACIAL = /two or more|multi[\s-]?racial|multiple (races|ethnic)|\bbi[\s-]?racial\b|more than one (race|ethnicity)|\bmixed[\s-]+(race|ethnicity|heritage)\b|\bmixed or multiple\b/i;
+
 /** How each profile choice shows up in form options. Order matters: the first option that matches wins. */
 const SYNONYMS: Record<string, RegExp> = {
   // "Cisgender woman" and "Cis Man" are the same answer; "Transgender man" never is (#816).
-  Woman: /^(cis(gender)?[\s-]*)?(woman|female)\b/i,
-  Man: /^(cis(gender)?[\s-]*)?(man|male)\b/i,
+  // A list may say "Women" and "Men" (#2258). Anchored at the start, so "Men" never matches "Women".
+  Woman: /^(cis(gender)?[\s-]*)?(wom[ae]n|female)\b/i,
+  Man: /^(cis(gender)?[\s-]*)?(m[ae]n|male)\b/i,
   "Non-binary": /non.?binary|genderqueer/i,
   "Heterosexual or straight": /heterosexual|straight/i,
   Gay: /^gay\b/i,
@@ -108,19 +112,26 @@ const SYNONYMS: Record<string, RegExp> = {
   "Bisexual or pansexual": /bisexual|pansexual/i,
   Queer: /^queer\b/i,
   Asexual: /asexual/i,
-  "American Indian or Alaska Native": /american indian|alaska|indigenous/i,
-  Asian: /\basian\b/i,
+  // "Native American" and "First Nations" too (#2280). "Native Hawaiian" is not one of them.
+  "American Indian or Alaska Native": /american indian|native american|first nations?\b|alaska|indigenous/i,
+  // Not "Southwest Asian and North African", the SWANA group (#2294).
+  Asian: /(?<!south[\s-]?west )\basian\b/i,
   "Black or African American": /black|african american|of african descent/i,
   "Hispanic or Latino": /hispanic|latin/i,
-  "Middle Eastern or North African": /middle eastern|north african/i,
+  // "MENA" and "SWANA" alone too (#2294).
+  "Middle Eastern or North African": /middle eastern|north african|\b(?:mena|swana)\b/i,
   "Native Hawaiian or Pacific Islander": /hawaiian|pacific islander/i,
   White: /^white\b|caucasian/i,
-  "Two or more races": /two or more|multiracial|multiple races/i,
+  // "Mixed race", "Multi-racial", "Biracial", "More than one race" and the UK's "Mixed or multiple ethnic groups" too (#2268).
+  "Two or more races": MULTIRACIAL,
   // "Non-Veteran" and "Nonveteran" too, but not "Non-Protected Veteran" (#1736).
-  "Not a veteran": /\bnot\b[^.]*veteran|^no\b|i am not|^\s*non[\s-]*veteran\b/i,
+  // "Never served in the military" and "I have never served" too (#2293).
+  "Not a veteran": /\bnot\b[^.]*veteran|^no\b|i am not|^\s*non[\s-]*veteran\b|\bnever served\b/i,
   Veteran: /^yes|i am a veteran|identify as one or more|protected veteran/i,
-  No: /^no\b|do not have|don.?t have|^not (hispanic|latin)|^non[\s-]*(hispanic|latin)/i,
-  Yes: /^yes\b|i have a|^(hispanic|latin)/i,
+  // "I do not identify as transgender" is No and "I identify as transgender" is Yes (#2292). "I identify as cisgender" is
+  // neither: Yes needs the word transgender or trans after it.
+  No: /^no\b|do not have|don.?t have|^not (hispanic|latin)|^non[\s-]*(hispanic|latin)|\b(?:do not|don.?t) (?:self-)?identify as\b/i,
+  Yes: /^yes\b|i have a|^(hispanic|latin)|^(?:i (?:self-)?identify as (?:an? )?)?trans(?:gender)?\b/i,
 };
 
 // Options worded as a sentence, "I identify as a woman" or "I am Asian": the answer is what follows (#1432).
@@ -163,7 +174,7 @@ export function matchOption(choice: string, options: string[]): string | null {
 const RACES = new Set(["American Indian or Alaska Native", "Asian", "Black or African American", "Hispanic or Latino", "Middle Eastern or North African", "Native Hawaiian or Pacific Islander", "White", "Two or more races"]);
 
 // Race names other than Hispanic or Latino. A race-worded question whose options name none of them asks only Hispanic ethnicity (#805).
-const RACE_NAME = /american indian|alaska|indigenous|\basian\b|black|african|middle eastern|hawaiian|pacific islander|\bwhite\b|caucasian|two or more|multiracial|multiple races/i;
+const RACE_NAME = new RegExp(String.raw`american indian|native american|first nations?\b|alaska|indigenous|\basian\b|black|african|middle eastern|\bmena\b|\bswana\b|hawaiian|pacific islander|\bwhite\b|caucasian|${MULTIRACIAL.source}`, "i");
 
 /** classify, plus the options: "Ethnicity" with "Hispanic or Latino" and "Not Hispanic or Latino" is the Hispanic question. */
 function categoryOf(prompt: string, options: string[]): EeoCategory | null {

@@ -350,7 +350,8 @@ describe("a question back that went unanswered (#2010)", () => {
     expect(v.current?.followUp).toBe(true);
     // The reason the first question was asked, then the question again.
     expect(v.current?.question).toMatch(/^Asked by .+ finds\. What did you build with AI-assisted prototyping yourself\?$/);
-    expect(completeJSON.mock.calls[1][0].user).toContain("Their newest answer is a question back to you");
+    expect(completeJSON.mock.calls[1][0].user).toContain("Their newest message is a question back to you");
+    expect(completeJSON.mock.calls[1][0].user).toContain("start with the answer to what they asked");
     // The thread is on screen: the first question and the question back.
     expect(v.turns.map((t) => t.answer)).toContain("What is this in reference to?");
   });
@@ -411,6 +412,17 @@ describe("the walkthrough faults (#1531)", () => {
     expect(v.current?.question).toBe("Tell me about design systems.");
     const retry = completeJSON.mock.calls.at(-1)![0];
     expect(retry.user).toContain('they already told you: "Led a team of 3 designers on the booking product"');
+  });
+
+  it("asks a refused topic as a story when the retry asks the same number again (#1662)", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    await db.insert(schema.materials).values({ userId: user.id, kind: "resume", extracted: { text: "Operations Manager\nP&L for a site budget of $24M" } });
+    const numberAsk = { backs: [], facts: [], next: { type: "new_topic" as const, topic: "multi-site P&L ownership", question: "How big a budget have you owned?", why: "Two finds ask for it.", closest: "P&L for a site budget of $24M" } };
+    // A new person gets the first try plus two retries; all three ask the number again.
+    replies = [numberAsk, numberAsk, numberAsk];
+    const v = await openInterview(user.id);
+    expect(v.note).toBeNull();
+    expect(v.current?.question).toBe("Tell me about your work on multi-site P&L ownership: where it was, your part, and what changed.");
   });
 
   it("keeps a question whose closest line is not really in the resume", async () => {

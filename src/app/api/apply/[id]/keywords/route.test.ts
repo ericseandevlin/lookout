@@ -103,6 +103,14 @@ describe("POST /api/apply/[id]/keywords changes (#551)", () => {
     expect(redraftResume).toHaveBeenCalledWith(a.id);
   });
 
+  it("takes the go back when the resume can't be written, so it can be pressed again (#1662)", async () => {
+    const a = await application(alice);
+    redraftResume.mockRejectedValueOnce(Object.assign(new Error("apply-resume: model API 429"), { name: "AiBusyError" }));
+    const res = await send(a.id, { action: "approve" });
+    expect(res.status).toBe(503);
+    expect((await report(a.id)).keywordsApproved).toBeUndefined();
+  });
+
   it("removes, restores and adds terms, and any change clears the go", async () => {
     const a = await application(alice);
     await send(a.id, { action: "approve" });

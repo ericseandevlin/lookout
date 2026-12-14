@@ -79,11 +79,19 @@ export const asksToStop = (answer: string | null | undefined) => {
   return (
     a.length > 0 &&
     a.length <= 160 &&
-    /\b(?:(?:can|could) we|let'?s|i'?d like to|i want to|i need to|i have to|i gotta|please)\s+(?:stop|pause|end|finish|wrap(?: it)? up|take a break)\b|\b(?:enough|done|stop|that'?s it|that'?s all)\s+for\s+(?:today|now|tonight)\b|\bcall it a (?:day|night)\b|\bpick (?:this|it) up (?:later|tomorrow)\b/i.test(a)
+    /\b(?:(?:can|could) we|let'?s|i'?d like to|i want to|i need to|i have to|i gotta|please)\s+(?:stop|pause|end|finish|wrap(?: it)? up|take a break)\b|\b(?:enough|done|stop|that'?s it|that'?s all)\s+for\s+(?:today|now|tonight)\b|\bcall it a (?:day|night)\b|\b(?:pick (?:this|it) up|come back to (?:this|it)|continue|finish (?:this|it)|do (?:this|the rest))\s+(?:later|tomorrow|another (?:day|time)|some other (?:day|time)|next time)\b/i.test(a)
   );
 };
 
 export const STOP_NOTE = "Stopped. Your answers are saved. Come back any time and it picks up here.";
+export const DONE_NOTE = `That's every gap ${BRAND.name} sees for now. It asks again when new finds come in.`;
+
+/**
+ * The button under a note with no question (walkthrough 12-12): after "can we stop?" it is Keep going, after every gap
+ * is asked there is none, and only a note that says something failed gets Try again.
+ */
+export const noteAction = (note: string | null | undefined): "keep" | "retry" | null =>
+  !note ? null : note === STOP_NOTE ? "keep" : note === DONE_NOTE ? null : "retry";
 
 /**
  * Past turns: a "can we stop?" answer shows Lookout's stop reply under it when something came after, so a reload

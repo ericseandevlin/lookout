@@ -1,8 +1,9 @@
 import { TERMS_VERSION } from "@/lib/legal";
 import { H, LEGAL_CONTACT as CONTACT, LegalPage } from "@/components/LegalPage";
 import { BRAND } from "@/lib/brand";
+import { INDEXABLE } from "@/lib/seo";
 
-export const metadata = { title: `Terms · ${BRAND.name}` };
+export const metadata = { title: `Terms · ${BRAND.name}`, robots: INDEXABLE };
 export const dynamic = "force-dynamic";
 
 /**

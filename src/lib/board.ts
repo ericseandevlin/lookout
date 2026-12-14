@@ -168,3 +168,8 @@ export const initialsOf = (name: string) =>
   name.trim().split(/\s+/).filter(Boolean).map((w) => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join("").toUpperCase() || "?";
 
 export const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/**
+ * The board's "Updated Dec 5". The date waits for the browser (now is null while the page hydrates): the server's day is
+ * UTC, so a search after 7pm in New York read "Dec 6" there and "Dec 5" in the browser, and React threw error 418 (#1662).
+ */
+export const updatedLabel = (lastRunAt: string, now: number | null) => (now == null ? "Updated" : `Updated ${shortDate(lastRunAt)}`);

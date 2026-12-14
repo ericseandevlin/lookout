@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { InterviewView, ViewFact, ViewTurn } from "@/lib/interview/session";
-import { STOP_NOTE, showsStopNote } from "@/lib/interview/rules";
+import { STOP_NOTE, noteAction, showsStopNote } from "@/lib/interview/rules";
 import { Composer, QuestionBubble, Said, Thinking } from "./chat";
 import { PageHead, ProfileTabs } from "./Profile";
 import { btn } from "./Settings";
@@ -165,6 +165,21 @@ export function Interview({ app }: { app?: string }) {
 
   const cur = data?.current;
   const ask = cur && !softStop;
+  // A busy model leaves a note and no question; the note says "try again in a minute", so give a way to (2026-12-11).
+  // A note with no question: Keep going after a stop, Try again after a failure, nothing when every gap is asked.
+  const after = data && !cur ? noteAction(data.note) : null;
+  const stuck = after === "retry" || (!data && !!err);
+  const retry = async () => {
+    setBusy("answer");
+    setErr(null);
+    try {
+      setData(await api<InterviewView>(app ? `/api/interview?app=${app}` : "/api/interview"));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't load the interview");
+    } finally {
+      setBusy(null);
+    }
+  };
   const earlierRows = early.open ? early.turns : [];
 
   return (
@@ -226,12 +241,26 @@ export function Interview({ app }: { app?: string }) {
             )}
           </div>
 
-          {(ask || (cur && softStop) || err) && (
+          {(ask || (cur && softStop) || stuck || after === "keep" || err) && (
             <div style={{ borderTop: `1.5px solid ${color.border}`, padding: "14px 20px 16px", display: "flex", flexDirection: "column", gap: 10, background: "#fff" }}>
               {err && <div role="alert" style={{ fontSize: font.lg, color: color.brick }}>{err}</div>}
               {cur && softStop && (
                 <div>
                   <button onClick={keepGoing} style={btn("solid")}>Keep going</button>
+                </div>
+              )}
+              {stuck && (
+                <div>
+                  <button onClick={retry} disabled={!!busy} style={btn("solid")}>
+                    {busy ? "Trying…" : "Try again"}
+                  </button>
+                </div>
+              )}
+              {after === "keep" && (
+                <div>
+                  <button onClick={retry} disabled={!!busy} style={btn("solid")}>
+                    {busy ? "Getting your next question…" : "Keep going"}
+                  </button>
                 </div>
               )}
               {ask && (
@@ -247,7 +276,7 @@ export function Interview({ app }: { app?: string }) {
           <div style={{ ...card, display: "flex", flexDirection: "column", gap: 8 }}>
             <h2 style={{ margin: 0, fontSize: font.base, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", color: color.t2 }}>Saved from today</h2>
             <div style={{ fontSize: font.xl, fontWeight: 700 }}>{plural(data?.sitting.facts ?? 0, "fact")} saved</div>
-            {!!data?.sitting.private && <div style={{ fontSize: font.base, color: color.t2 }}>{data.sitting.private} kept private</div>}
+            {!!data?.sitting.private && <div style={{ fontSize: font.base, color: color.t2 }}>{data.sitting.private === data.sitting.facts ? (data.sitting.private === 1 ? "It is private" : "All private") : `${data.sitting.private} of them private`}</div>}
           </div>
           {data && (
             <div style={{ ...card, display: "flex", flexDirection: "column", gap: 10, fontSize: font.base, lineHeight: 1.45 }}>
@@ -322,7 +351,7 @@ function Saved({ facts }: { facts: ViewFact[] }) {
         style={{ border: 0, background: "transparent", padding: "4px 2px", display: "flex", alignItems: "center", gap: 6, fontSize: font.lg, color: color.t2, cursor: "pointer" }}
       >
         Saved {facts.length} {facts.length === 1 ? "fact" : "facts"}
-        {kept > 0 && `, ${kept} kept private`}
+        {kept > 0 && (kept === facts.length ? (kept === 1 ? ", private" : ", all private") : `, ${kept} of them private`)}
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s ease" }}>
           <path d="m6 9 6 6 6-6" />
         </svg>

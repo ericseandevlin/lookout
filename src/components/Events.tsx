@@ -30,18 +30,19 @@ export function Events() {
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [searching, setSearching] = useState(false);
   // A search that ended while this page was open: an empty list then means it found none.
-  const wasSearching = useRef(false);
+  const wasSearching = useRef<boolean | null>(null);
   const [searched, setSearched] = useState(false);
 
   const load = useCallback(
     () =>
-      api<{ events: NetworkingEvent[]; prefs: Prefs; suggestions: string[]; searching: boolean }>("/api/networking-events")
+      api<{ events: NetworkingEvent[]; prefs: Prefs; suggestions: string[]; searching: boolean; searched?: boolean }>("/api/networking-events")
       .then((r) => {
         setEvents(r.events);
         setPrefs(r.prefs);
         setSuggestions(r.suggestions ?? []);
         setSearching(r.searching);
         if (wasSearching.current && !r.searching) setSearched(true);
+        else if (wasSearching.current === null) setSearched(!!r.searched && !r.searching);
         wasSearching.current = r.searching;
         return r;
       }),
@@ -84,6 +85,7 @@ export function Events() {
     if (!prefs) return;
     const interests = joinInterests(list);
     if (interests.length > 300) return setMsg({ text: "That's the most it can hold. Remove one first.", ok: false });
+    setSearched(false);
     save({ ...prefs, interests }, interests ? "Saved. Your next search looks for events too." : "Event search is off.");
   };
   const toggle = (t: string) => setInterests(has(t) ? chosen.filter((c) => c.toLowerCase() !== t.toLowerCase()) : [...chosen, t]);

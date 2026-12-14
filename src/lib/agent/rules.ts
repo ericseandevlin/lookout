@@ -170,6 +170,26 @@ const spellCity = (l: string) =>
     .replace(/^mt (?=\S)/, "mount ")
     .replace(/^washington d ?c$/, "washington");
 
+// A metro area where the other site writes the city (#2298): LinkedIn's "New York City Metropolitan Area", "Greater Boston",
+// "San Francisco Bay Area" and "Greater Toronto Area" are New York, Boston, San Francisco and Toronto. A leading "Greater"
+// and a trailing "Metropolitan Area", "Metro Area", "Metro", "Area" or "Bay Area" go from the whole folded city, before the
+// spellings above. "Bay Area" alone names no city and stays, and so does a city with nothing left.
+const withoutMetro = (l: string) => {
+  if (l === "bay area") return l;
+  const m = l
+    .replace(/^greater (?=\S)/, "")
+    .replace(/(?<=\S) (?:bay area|(?:metropolitan|metro) area|metropolitan|metro|metroplex|area)$/, "")
+    .trim();
+  return m || l;
+};
+const spellMetroCity = (l: string) => spellCity(withoutMetro(l));
+
+// A work mode written before the place (#2302): "Hybrid - New York, NY", "On-site: Austin, TX" and "Hybrid in New York" are
+// New York and Austin, as "New York, NY (Hybrid)" already is. Only with a dash, colon, bar or "in" after it, so a place
+// that starts with one of these words stays. Remote stays with remoteFirst, which keeps the country it names.
+const LEADING_MODE = /^\s*(?:hybrid|on[\s-]?site|in[\s-]?office)(?:\s*[-–—:|]\s*|\s+in\s+)(?=\S)/i;
+const withoutLeadingMode = (location: string) => location.replace(LEADING_MODE, "");
+
 // A title that ends in its own place (#1915): "Senior Product Designer - New York" on the ATS is "Senior Product Designer" in
 // New York on a job board. After a spaced dash, an en or em dash, a bar or a comma, a rest that is the posting's own city
 // (its first part, so "- New York, NY" counts) or a work mode ("Remote", "Hybrid", "Remote US") goes from the title. Any
@@ -204,11 +224,14 @@ const key = (
   fold: boolean,
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
-  city = fold,
+  city: boolean | "metro" | "mode" = fold && "mode",
   titlePlace: boolean | "loose" = fold,
 ) => {
-  const [c, l0] = [bare(company), (fold ? remoteFirst(location) : location).split(",")[0]].map(normPart(fold));
-  const l = city ? spellCity(l0) : l0;
+  const place = city === "mode" ? withoutLeadingMode(location) : location;
+  const [c, l0] = [bare(company), (fold ? remoteFirst(place) : place).split(",")[0]].map(normPart(fold));
+  // true spells the city as it was keyed before #2298, with a metro area kept; "metro" drops that too, and "mode" also
+  // drops a work mode written before the place (#2302).
+  const l = city === "metro" || city === "mode" ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
   const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose") : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
@@ -220,6 +243,19 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored from #2298 until #2302, with a work mode before the place kept ("hybrid new york" for "Hybrid - New
+ * York, NY"). The same as fingerprint for a location without one. baseKey looks it up so a posting saved under it is
+ * matched, not saved again.
+ */
+export const leadingModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "metro", true);
+
+/**
+ * The key stored until #2298, with a metro area kept as written ("greater boston" for "Greater Boston"). The same as
+ * fingerprint for a city with no metro words. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const metroAreaFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, true, true);
 
 /**
  * The key stored from #1915 until #2056, with any word beside a work mode taken as part of the mode ("Designer, Growth -
@@ -364,7 +400,7 @@ const SUBDIVISION: Record<string, string> = Object.fromEntries(
     [
       ["australia", ["new south wales", "nsw", "victoria", "vic", "queensland", "qld", "western australia", "south australia", "tasmania", "australian capital territory", "northern territory"]],
       ["germany", ["bavaria", "bayern", "berlin", "hamburg", "hesse", "hessen", "baden wurttemberg", "baden wuerttemberg", "north rhine westphalia", "nordrhein westfalen", "lower saxony", "niedersachsen", "saxony", "sachsen", "brandenburg", "schleswig holstein", "rhineland palatinate", "rheinland pfalz", "thuringia", "thuringen", "bremen"]],
-      ["india", ["karnataka", "maharashtra", "tamil nadu", "telangana", "delhi", "nct of delhi", "haryana", "uttar pradesh", "west bengal", "gujarat", "kerala", "andhra pradesh", "rajasthan"]],
+      ["india", ["karnataka", "maharashtra", "tamil nadu", "telangana", "delhi", "nct of delhi", "haryana", "uttar pradesh", "west bengal", "gujarat", "kerala", "andhra pradesh", "rajasthan", "ka", "mh", "tg", "ts", "dl", "up", "wb", "gj", "kl", "ap", "rj"]],
       ["spain", ["catalonia", "catalunya", "cataluna", "community of madrid", "comunidad de madrid", "andalusia", "andalucia", "valencian community", "comunidad valenciana", "basque country", "pais vasco"]],
       ["netherlands", ["north holland", "noord holland", "south holland", "zuid holland", "north brabant", "noord brabant"]],
       ["france", ["ile de france", "auvergne rhone alpes", "provence alpes cote d azur", "occitanie", "nouvelle aquitaine", "hauts de france"]],
@@ -378,6 +414,9 @@ const SUBDIVISION: Record<string, string> = Object.fromEntries(
     ] as const
   ).flatMap(([country, names]) => names.map((n) => [n, country])),
 );
+
+// Every country name region() reads outside the US and Canada, so a state code beside one is known to be that country's.
+const ABROAD = new Set([...Object.values(COUNTRY_NAME), ...Object.values(ISO_CLASH).flat(), ...Object.values(SUBDIVISION)].map((n) => n.replace(/^the (?=\S)/, "")));
 
 /**
  * "Remote - US", "US Remote", "USA (Remote)" and "Remote – United States" as "Remote, US", the way "Remote, US" and
@@ -462,6 +501,9 @@ export function region(raw: string) {
       other = SUBDIVISION[n] ?? COUNTRY_NAME[n] ?? n;
     }
   }
+  // A state code beside a country outside the US and Canada is that country's own state: "Chennai, TN, India" is Tamil
+  // Nadu, not Tennessee, and "Barcelona, CT, Spain" is Catalonia (#2299). A state written out ("Delaware") stays a state.
+  if (code && !country && other && ABROAD.has(other)) return { state: null, country: other, code: null };
   return { state, country: country ?? state?.slice(0, 2) ?? other, code: country ? null : code };
 }
 

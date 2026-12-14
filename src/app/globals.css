@@ -57,6 +57,9 @@ div.board-search:has(input:focus-visible), .focus-box:has(input:focus-visible) {
 .h-danger:hover { background: #fbedea !important; color: var(--brick) !important; }
 .h-danger-solid:hover { background: var(--brick-hover) !important; }
 .h-soft:hover { background: var(--surface) !important; color: var(--ink) !important; }
+/* Auto-apply off: the queue reads as paused. Rows still open, so focus brings one back (#1948). */
+.aa-queue[data-off] { opacity: .5; filter: grayscale(1); transition: opacity .2s ease, filter .2s ease; }
+.aa-queue[data-off]:focus-within { opacity: 1; filter: none; }
 .h-link:hover { color: var(--brick) !important; text-decoration: underline !important; }
 .f-brick:focus { border-color: var(--brick) !important; background: #fff; }
 

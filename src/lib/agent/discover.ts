@@ -15,7 +15,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, fingerprint, fullTitle, jobPageUrl, legacyFingerprint, listPage, looseModeFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, fingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -315,7 +315,7 @@ const Scored = z.object({
   description: z.string().describe("Two plain sentences on the role"),
   score: z.number().int().min(1).max(5).describe("Fit: 5 = bullseye, 4 = strong with one gap, 3 = sideways, 2 = weak, 1 = poor"),
   reasons_match: z.array(z.string()).describe("Up to 4 short, specific reasons it fits, addressed to the candidate as 'you'"),
-  reasons_gap: z.array(z.string()).describe("Up to 3 short, specific reasons it may not fit"),
+  reasons_gap: z.array(z.string()).describe("Up to 3 short, specific reasons it may not fit. Each one counts against the fit; never something the posting does not ask for (#1662)"),
   location_fit: z.boolean().describe("True if location and work mode fit the stated preferences (or none were given)"),
   dealbreaker: z.boolean().describe("True only if it clearly hits something the candidate ruled out"),
 });
@@ -439,7 +439,9 @@ const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${sche
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2056
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2302
+ * ("Hybrid - New York, NY" keyed with its mode), then the one from before #2298
+ * ("Greater Boston" keyed as written), then the one from before #2056
  * ("Designer, Growth - Remote" keyed as "Designer"), then the one from before #1915
  * ("Designer - New York" keyed with its place), then the one from before #1914
  * ("The Home Depot" keyed with its "The"), then the one from before #1913
@@ -453,6 +455,8 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   const keys = [
     ...new Set([
       fp,
+      leadingModeFingerprint(f.company, f.title, f.location),
+      metroAreaFingerprint(f.company, f.title, f.location),
       looseModeFingerprint(f.company, f.title, f.location),
       placedTitleFingerprint(f.company, f.title, f.location),
       withTheFingerprint(f.company, f.title, f.location),

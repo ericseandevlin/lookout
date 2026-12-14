@@ -218,7 +218,7 @@ export function parseGreenhouse(json: unknown): Omit<ScanResult, "ats" | "route"
 }
 
 const EEO = /eeo|equal employment|demographic|voluntary|self.?identif/i;
-const EEO_FIELD = /^(gender|race|ethnicity|veteran status|disability status|sexual orientation|pronouns?)\b/i;
+const EEO_FIELD = /^(gender|race|ethnicity|veteran status|disability status|sexual orientation|sexuality|sexual identity|pronouns?)\b/i;
 
 /**
  * Greenhouse's two EEO formats: demographic_questions (custom wording, answer_options) and compliance

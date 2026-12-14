@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { ANSWERS_SYSTEM, RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -68,6 +68,15 @@ describe("withLinkedin (#736)", () => {
 describe("keywords", () => {
   it("matches whole words, ignoring case and punctuation", () => {
     expect(hasKeyword("Led design systems at scale.", "Design Systems")).toBe(true);
+    // A compound hyphenated on one side and closed on the other (#2278).
+    expect(hasKeyword("Built ecommerce flows", "e-commerce")).toBe(true);
+    expect(hasKeyword("Built e-commerce flows", "ecommerce")).toBe(true);
+    expect(hasKeyword("Frontend engineering", "front-end")).toBe(true);
+    expect(hasKeyword("Led back-end work", "Backend")).toBe(true);
+    expect(hasKeyword("Built e-commerce flows", "commerce")).toBe(true);
+    expect(hasKeyword("Owned go-to-market", "Go")).toBe(false);
+    expect(hasKeyword("Led C-suite reviews", "C")).toBe(false);
+    expect(hasKeyword("Built frontends", "front-end")).toBe(false);
     expect(hasKeyword("Built in React/TypeScript", "TypeScript")).toBe(true);
     expect(hasKeyword("Reactive programming", "React")).toBe(false);
     expect(hasKeyword("C# and .NET", "C#")).toBe(true);
@@ -265,6 +274,20 @@ describe("checkAnswer", () => {
     expect(d.content).toBe("");
   });
 
+  it("never fills a choice the model picked while asking or saying it can't tell (#1662)", () => {
+    const heard = { index: 5, kind: "answer" as const, prompt: "How did you hear about this opportunity?", required: true, options: ["Employee Referral", "Company website", "LinkedIn", "Other"] };
+    const guess = checkAnswer(heard, { index: 5, content: "Employee Referral", sources: [], question: "", note: "I can't tell how you heard of this role, so please confirm the right option." });
+    expect(guess.content).toBe("");
+    expect(guess.question).toMatch(/Employee Referral, Company website, LinkedIn, Other/);
+    const sponsor = checkAnswer(sel, { index: 3, content: "No", sources: [], question: "", note: "Your materials don't address sponsorship, so please confirm." });
+    expect(sponsor).toMatchObject({ content: "", question: expect.stringMatching(/sponsorship/) });
+    const asked = checkAnswer(sel, { index: 3, content: "No", sources: [], question: "Will you need sponsorship?", note: "" });
+    expect(asked).toMatchObject({ content: "", question: "Will you need sponsorship?" });
+    // A sure answer with a plain note still goes in.
+    expect(checkAnswer(sel, { index: 3, content: "No", sources: ["profile"], question: "", note: "Your profile says you are a US citizen." }).content).toBe("No");
+    expect(checkAnswer(sel, { index: 3, content: "No", sources: [], question: "", note: "Your materials show no prior work with this company." }).content).toBe("No");
+  });
+
   it("turns a made-up option into a question", () => {
     const d = checkAnswer(sel, { index: 3, content: "Not at this time", sources: [], question: "", note: "" });
     expect(d.content).toBe("");
@@ -318,6 +341,18 @@ describe("newNumbers: the same number spelled another way (#1148)", () => {
     expect(newNumbers("Managed a $5MM budget", "Managed a $5M budget")).toEqual([]);
     expect(newNumbers("Managed a $5MM budget", "Managed a $6MM budget")).toEqual(["$6m"]);
   });
+  it("dollars and USD in words are the $ sign (#2276)", () => {
+    expect(newNumbers("Closed a $3M deal.", "Closed a 3 million dollar deal.")).toEqual([]);
+    expect(newNumbers("Saved $300K.", "Saved 300,000 dollars.")).toEqual([]);
+    expect(newNumbers("Budget of USD 2M.", "Budget of $2M.")).toEqual([]);
+    expect(newNumbers("A 2 million USD budget.", "A $2M budget.")).toEqual([]);
+    expect(newNumbers("Saved 1.2 million dollars.", "Saved $1.2M.")).toEqual([]);
+    expect(newNumbers("Raised US$4M.", "Raised $4M.")).toEqual([]);
+    expect(newNumbers("Grew to $5M USD.", "Grew to $5M.")).toEqual([]);
+    // A currency the master never named is still new, and so is another amount.
+    expect(newNumbers("Saved 1.2M in costs.", "Saved $1.2M in costs.")).toEqual(["$1.2m"]);
+    expect(newNumbers("Closed a $3M deal.", "Closed a 4 million dollar deal.")).toEqual(["$4m"]);
+  });
   it("a bigger claim is still new", () => {
     expect(newNumbers("Managed 20 engineers.", "Managed over 20 engineers.")).toEqual(["20+"]);
     expect(newNumbers("Grew to 1,000,000 users.", "Grew to 2M users.")).toEqual(["2m"]);
@@ -358,5 +393,13 @@ describe("the resume never swaps a fact for a keyword (#1662)", () => {
   it("says so in the system prompt, with the tag-on-the-end case", () => {
     expect(RESUME_SYSTEM).toContain("Never swap what a line says the person did for a posting keyword");
     expect(RESUME_SYSTEM).toContain("A keyword never goes on the end of a line as a tag");
+  });
+});
+
+describe("ANSWERS_SYSTEM cover letter (#1662)", () => {
+  it("writes the letter instead of leaving it empty to ask about relocation", () => {
+    // Seen on staging: an on-site posting in another state gave an empty letter with only a relocation question,
+    // and switching strategy asked again after the person had answered in the revise box.
+    expect(ANSWERS_SYSTEM).toContain("never leave the letter empty to ask about them");
   });
 });

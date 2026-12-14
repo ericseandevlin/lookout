@@ -500,7 +500,7 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
     }
     // A number field takes only a number: Playwright throws on "$165,000", so fill its first number (#1140).
     if (/^input:number:/.test(tag)) {
-      const n = numberAnswer(s.content);
+      const n = numberIn(s.content, s.prompt);
       if (!n) return { ok: false, how: "number field, answer has no number" };
       await field.fill(n);
       return { ok: true, how: "typed" };
@@ -561,8 +561,34 @@ const decades = (t: string) =>
 
 const DECIMAL_COMMA = /(?<![\d.,])(\d+),(\d{1,2})(?![\d.,])/g;
 
+// Zero to ninety-nine written out are digits: "Eight years" is 8 and "twenty-five" 25, so a number field isn't left blank
+// (#2266). Not before hundred, thousand, million or grand: "one hundred fifty thousand" never reads as 1.
+const UNIT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TEN_WORDS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const NUMBER_WORD = new RegExp(
+  String.raw`\b(?:(${TEN_WORDS.join("|")})(?:[\s-](${UNIT_WORDS.slice(1, 10).join("|")}))?|(${UNIT_WORDS.join("|")}))\b(?![\s-]+(?:hundred|thousand|million|billion|grand)\b)`,
+  "gi",
+);
+const numberWords = (t: string) =>
+  t.replace(NUMBER_WORD, (_, tens: string | undefined, unit: string | undefined, alone: string | undefined) =>
+    String(tens ? (TEN_WORDS.indexOf(tens.toLowerCase()) + 2) * 10 + (unit ? UNIT_WORDS.indexOf(unit.toLowerCase()) : 0) : UNIT_WORDS.indexOf(alone!.toLowerCase())),
+  );
+
+// Halves, dozens and decades (#2270): "Two and a half years" is 2.5, not 2; "half a year" 0.5, "2½" 2.5; "a dozen" 12, "half a
+// dozen" 6; "a decade" 10 and "two decades" 20. "Dozens of" and "decades of" name no number and stay. Runs after the number
+// words, so "two" is already 2; "half a million" becomes "0.5 million", which the unit reads as 500000.
+const halves = (t: string) =>
+  t
+    .replace(/\bhalf an? dozen\b/gi, "6")
+    .replace(/\b(?:an?|1) dozen\b/gi, "12")
+    .replace(/\b(?:an?|1) decade\b/gi, "10")
+    .replace(/(?<![\d.,])(\d{1,2}) decades\b/gi, (_, n: string) => String(+n * 10))
+    .replace(/(?<![\d.,])(\d+)(?:\s+and\s+an?\s+half\b|\s?½)/gi, "$1.5")
+    .replace(/(?<![\d.,])½/g, "0.5")
+    .replace(/\b(?:one[\s-])?half (?:an?|of an?) (?=[a-z])/gi, "0.5 ");
+
 export const numberAnswer = (t: string) => {
-  t = decades(bigUnits(t));
+  t = decades(bigUnits(halves(numberWords(t))));
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
   t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
@@ -580,8 +606,55 @@ export const numberAnswer = (t: string) => {
   return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
 };
 
+/**
+ * The number for a number field, in the unit its question asks (#2311): "How many years of experience?" answered "18 months"
+ * is 1.5, not 18, and a months question answered "2 years" is 24. Only durations: a rate ("per month", "a year", "/yr") or
+ * money is left as numberAnswer reads it. The extension does the same.
+ */
+export function numberIn(t: string, prompt: string, now = new Date()) {
+  // "A year", "about a year" and "a year and a half" name a number with no digit: 1 and 1.5. "Less than a year" names none,
+  // and "a year" after money is a rate, which numberAnswer has already read (#2314).
+  // "Less than 1 year" and "Under one month" name no count either, like "Less than a year" (#2335).
+  if (UNDER_ONE.test(String(t || ""))) return "";
+  if (!numberAnswer(t)) t = String(t || "").replace(A_YEAR, (_, u: string, half: string | undefined) => `${half ? "1.5" : "1"} ${u}`);
+  const n = numberAnswer(t);
+  const unitOf = (s: string) => {
+    const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
+    return m ? m[1][0].toLowerCase() : null;
+  };
+  const asked = unitOf(prompt), given = unitOf(t);
+  const perYear: Record<string, number> = { y: 1, m: 12, w: 52 };
+  // A calendar year is not a count (#2315): "Since 2016" for a years question is the time from then to today, 10 in 2026,
+  // and a lone year with no unit leaves the field blank instead of filling 2016. "10 years (since 2016)" keeps its 10.
+  // A closed range is end minus start (#2319): "From 2016 to 2020" is 4 and "Started in 2016, left in 2019" 3, not 10.
+  // A calendar year beside another count ("Since 2016, with a 2 year break") is no count either, so the field stays blank.
+  if (asked && n && !/[$€£¥₹]/.test(t)) {
+    const since = given ? null : t.match(SINCE);
+    const until = since ? t.slice(since.index! + since[0].length).match(UNTIL) : null;
+    const month = (m?: string) => (m ? MONTHS.indexOf(m.slice(0, 3).toLowerCase()) : -1);
+    const from = month(since?.[1]), to = until ? month(until[1]) : now.getMonth();
+    const years = since ? (until ? +until[2] : now.getFullYear()) - +since[2] + (from >= 0 && to >= 0 ? (to - from) / 12 : 0) : -1;
+    if (years >= 0 && years < 80) return String(Math.round(years * perYear[asked] * 10) / 10);
+    if (/^(?:19|20)\d\d$/.test(n) && !COUNT_FIRST.test(t)) return "";
+  }
+  if (!n || !given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
+  // Months after the years count: "8 years and 6 months" is 8.5, not 8 (#2314).
+  const ym = given === "y" ? t.match(YEARS_MONTHS) : null;
+  const months = ym && Number(numberAnswer(ym[1])) === Number(n) ? numberAnswer(ym[2]) : "";
+  const to = asked ?? given;
+  if (to === given && !months) return n;
+  const total = Number(n) + Number(months || 0) / 12;
+  return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
+}
+const UNDER_ONE = /^\W*(?:less than|under|fewer than|below)\s+(?:1|one|an?)\s+(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i;
+const A_YEAR = /(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i;
+const YEARS_MONTHS = /^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i;
+
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MON = String.raw`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?`;
+const SINCE = new RegExp(String.raw`\b(?:since|from|start(?:ed|ing)(?: in)?|began(?: in)?|beginning(?: in)?)\s+(?:${MON}\s+)?((?:19|20)\d\d)\b`, "i");
+const UNTIL = new RegExp(String.raw`(?:^\s*[-–—]\s*|\b(?:to|until|till|through|thru|left(?: in)?|end(?:ed|ing)?(?: in)?|stopped(?: in)?)\s+)(?:${MON}\s+)?((?:19|20)\d\d)\b`, "i");
+const COUNT_FIRST = /^\D*\d+\s*(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i;
 const MONTH_WORD = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
 
 /**

@@ -36,11 +36,12 @@ export function StageMenu({ current, onPick, style, mobile, stages = STAGES, end
   );
 }
 
-export function IconBtn({ tip, onClick, style, pressed, children }: { tip: string; onClick: () => void; style: React.CSSProperties; pressed?: boolean; children: React.ReactNode }) {
+/** label names what the button acts on for screen readers ("Archive: Designer at Acme"); tip is the short hover text. */
+export function IconBtn({ tip, label, onClick, style, pressed, children }: { tip: string; label?: string; onClick: () => void; style: React.CSSProperties; pressed?: boolean; children: React.ReactNode }) {
   return (
     <button
       data-tip={tip}
-      aria-label={tip}
+      aria-label={label ?? tip}
       aria-pressed={pressed}
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       style={{ width: 30, height: 30, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, ...style }}

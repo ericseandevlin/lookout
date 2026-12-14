@@ -79,12 +79,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <a href="#main" className="skip-link">
       Skip to content
     </a>
-    <div style={{ display: "flex", minHeight: "100vh" }}>
+    <div style={{ display: "flex", minHeight: "100dvh" }}>
       <aside
         className="desk-only"
         style={{
           width: closed ? 68 : 220, flex: "none", background: color.ink, color: "#fff", display: "flex", flexDirection: "column",
-          padding: `22px ${closed ? 10 : 14}px`, position: "sticky", top: 0, height: "100vh", transition: "width .18s ease", overflow: "hidden",
+          padding: `22px ${closed ? 10 : 14}px`, position: "sticky", top: 0, height: "100dvh", transition: "width .18s ease", overflow: "hidden",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: `0 ${closed ? 0 : 10}px 26px`, flexDirection: closed ? "column" : "row" }}>
@@ -164,12 +164,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
               )}
               </div>
               {isProfile && !closed && profileOpen && (
-                <div id="rail-profile-pages" role="list" aria-label="Search profile pages" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 4 }}>
+                <div id="rail-profile-pages" role="group" aria-label="Search profile pages" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 4 }}>
                   {subpages.map((p) => (
                     <Link
                       key={p.href}
                       href={p.href}
-                      role="listitem"
                       aria-current={p.on ? "page" : undefined}
                       aria-label={p.done === undefined ? p.label : `${p.label}, ${p.done ? "done" : "to do"}`}
                       style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 12px 7px 40px", borderRadius: 10, color: p.on ? "#fff" : "#A89F92", fontSize: font.base, fontWeight: 600, textDecoration: "none", lineHeight: 1.3 }}

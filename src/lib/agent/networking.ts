@@ -107,6 +107,12 @@ export async function searchEventsNow(userId: string) {
 }
 
 /** Whether an events "Search now" is still going. */
+/** Whether an event search has ever finished for them, so an empty list after a reload says "none found" (walkthrough 12-08). */
+export async function eventsEverSearched(userId: string) {
+  const [p] = await db.select({ at: schema.profiles.eventsSearchedAt }).from(schema.profiles).where(eq(schema.profiles.userId, userId));
+  return !!p?.at;
+}
+
 export async function eventSearchRunning(userId: string) {
   const [r] = await db
     .select({ status: schema.runs.status })

@@ -9,9 +9,9 @@ import { masterForDrafts } from "@/lib/application/masterCheck";
 import { kindOf } from "@/lib/kinds";
 import { getActiveSearch } from "@/lib/searches";
 import type { FactKind, TurnOutcome } from "@/lib/db/schema";
-import { closedTopics, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksWhatIsKnown, InterviewTurnOut, isYesNoQuestion, nameFinds, namesTopic, plainQuestion, trueFindCount, shortWhy, STORY_ASK, STORY_FOLLOW_UP, type InterviewInput } from "./interviewer";
-import { backKeywords, declineKeywords, keywordQuestion, keywordsBacked, missingKeywords, termsOf } from "./keywords";
-import { STOP_NOTE, asksToStop, factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey, withPlace } from "./rules";
+import { closedTopics, dropApplyingClaim, FACTS_IN_PROMPT, INTERVIEW_SYSTEM, interviewPrompt, asksWhatIsKnown, InterviewTurnOut, isYesNoQuestion, nameFinds, namesTopic, plainQuestion, trueFindCount, shortWhy, STORY_ASK, STORY_FOLLOW_UP, type InterviewInput } from "./interviewer";
+import { backKeywords, declineKeywords, keywordQuestion, keywordsBacked, missingKeywords, storyQuestion, termsOf } from "./keywords";
+import { DONE_NOTE, STOP_NOTE, asksToStop, factKey, isBareNo, isBareYes, isQuestionBack, lockReason, topicKey, withPlace } from "./rules";
 import { isAnswered, readSetupAnswer, setupFact, setupQuestionText, SETUP_WHY } from "./setup";
 import { BRAND } from "@/lib/brand";
 
@@ -29,7 +29,7 @@ export const MAX_FOLLOW_UPS = 2;
 /** The finds a question can come from: the 5 highest-match finds not marked Nope or Not a fit. */
 export const TOP_FINDS = 5;
 
-export const DONE_NOTE = `That's every gap ${BRAND.name} sees for now. It asks again when new finds come in.`;
+export { DONE_NOTE } from "./rules";
 export { STOP_NOTE } from "./rules";
 
 /** A sitting ends after this long with no answer; the next visit starts a new one. */
@@ -230,6 +230,12 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
       refused.push(retry.next.topic);
       why = w;
     }
+    // A new topic refused only for asking a number the resume gives is still a gap: ask it as a story, so a new
+    // account doesn't open the interview to "That's every gap" (#1662).
+    if (next.type === "done" && n0.type === "new_topic" && n0.topic.trim() && asksWhatIsKnown(n0.question, n0.closest ?? "", known)) {
+      const story = { type: "new_topic" as const, topic: n0.topic, question: storyQuestion(n0.topic), why: n0.why, closest: "" };
+      if (refusal(story) === null) next = story;
+    }
     out = { facts: out.facts, backs: out.backs, next };
   }
   // A question back always gets an answer and the same question again, even when the model won't write it.
@@ -259,7 +265,8 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
     // After a question back, the line that answers it stays in front of the question.
     question: (askedBack ? n.question.trim() : plainQuestion(n.question)).slice(0, 600),
     // With no finds yet, a reason that cites finds is made up; no reason beats a wrong one (#1531).
-    why: (!ctx.finds.length && /\bfinds?\b/i.test(n.why) ? "" : nameFinds(trueFindCount(shortWhy(n.why), ctx.finds.length), ctx.finds)).slice(0, 300),
+    // Without an application's keywords there is no "job you're applying to" (#1662).
+    why: (!ctx.finds.length && /\bfinds?\b/i.test(n.why) ? "" : nameFinds(trueFindCount(shortWhy(focus.length ? n.why : dropApplyingClaim(n.why)), ctx.finds.length), ctx.finds)).slice(0, 300),
     parentId: follow ? answered.root.id : null,
     ...(!answered && { costUsd: addUsd(usage) }),
   });

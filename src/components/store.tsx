@@ -4,14 +4,17 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Answers, AppState, Find, Link, RunInfo, SearchInfo, Settings } from "@/lib/types";
 import { latestOnly, nextPoll } from "@/lib/runState";
 import { anyApplying } from "@/lib/applyLabels";
+import { reach } from "@/lib/offline";
 
 export async function api<T = unknown>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const { json, ...rest } = init ?? {};
-  const res = await fetch(path, {
-    ...rest,
-    headers: json !== undefined ? { "content-type": "application/json", ...(rest.headers ?? {}) } : rest.headers,
-    body: json !== undefined ? JSON.stringify(json) : rest.body,
-  });
+  const res = await reach(
+    fetch(path, {
+      ...rest,
+      headers: json !== undefined ? { "content-type": "application/json", ...(rest.headers ?? {}) } : rest.headers,
+      body: json !== undefined ? JSON.stringify(json) : rest.body,
+    }),
+  );
   if (res.status === 401) {
     window.location.replace(window.location.origin);
     throw new Error("Signed out");

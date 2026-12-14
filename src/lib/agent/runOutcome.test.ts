@@ -25,6 +25,18 @@ describe("doneStep (#862)", () => {
   });
 });
 
+describe("noNewBody for a pasted link already on the board (walkthrough 12-08)", () => {
+  const t = { postings: 1, known: 1, dealbreaker: 0, belowFloor: 0, unscored: 0 };
+  it("points at the list, with no promise to look again", () => {
+    expect(noNewBody(1, t, true)).toBe("It's in the list below.");
+    expect(noNewBody(1, null, true)).toBe("It's in the list below.");
+  });
+  it("still gives the reason when the link was cut, and the search line for a search", () => {
+    expect(noNewBody(1, { ...t, known: 0, dealbreaker: 1 }, true)).toMatch(/added none/);
+    expect(noNewBody(1, t)).toMatch(/look again on your schedule/);
+  });
+});
+
 describe("noNewBody (#862)", () => {
   it("keeps the old line for runs without a tally, or where every posting is known", () => {
     expect(noNewBody(2, null)).toBe("Lookout read 2 matching postings, and they're already on your board. It'll look again on your schedule.");
@@ -86,8 +98,8 @@ describe("dropLine (#1662)", () => {
   it("never says pay only marks a role down: under the floor is cut", () => {
     expect(dropLine({ ...none, belowFloor: 2 })).toBe("Of the job posts: 2 under your pay floor.");
   });
-  it("leaves two or more off on location to their tip, and notes a single one", () => {
-    expect(dropLine({ ...none, offLocation: 3 })).toBe("Of the job posts: 3 off on location.");
+  it("says off on location stays on the board, one or more (2026-12-10 walkthrough)", () => {
+    expect(dropLine({ ...none, offLocation: 3 })).toBe("Of the job posts: 3 off on location, on your board marked down.");
     expect(dropLine({ ...none, offLocation: 1 })).toBe("Of the job posts: 1 off on location, on your board marked down.");
   });
   it("leaves out what a tip under it already says (2026-11-27 walkthrough)", () => {

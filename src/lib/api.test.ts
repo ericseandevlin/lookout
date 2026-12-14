@@ -38,6 +38,14 @@ describe("errorResponse (#201)", () => {
     expect((await read(errorResponse(new SearchConfigError("No search provider.")))).body.error).toBe("No search provider.");
   });
 
+  it("says the AI is busy on a rate limit, not \"Something went wrong\" (#1662)", async () => {
+    const busy = Object.assign(new Error("apply-resume: model API 429: rate-limited upstream"), { name: "AiBusyError" });
+    const r = await read(errorResponse(busy));
+    expect(r.status).toBe(503);
+    expect(r.body.error).toBe("The AI is busy right now. Try again in a minute.");
+    expect(recordError).not.toHaveBeenCalled();
+  });
+
   it("keeps unknown errors generic and logged", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await read(errorResponse(new Error("db password in here")))).toEqual({ status: 500, body: { error: "Something went wrong" } });

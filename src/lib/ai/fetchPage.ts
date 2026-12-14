@@ -6,6 +6,7 @@ import { Agent, fetch } from "undici";
 import { decodeEntities, stripHtml } from "./entities";
 import { findPay, payLine } from "./pay";
 import { BRAND } from "@/lib/brand";
+import { boardFromHtml, boardGuesses, parseGreenhouse } from "@/lib/application/scan";
 
 /**
  * Fetch a public web page safely. Users paste arbitrary links, so this must
@@ -156,6 +157,242 @@ export function workdayToHtml(json: string): string | null {
   }
 }
 
+/**
+ * Workable posting pages are script shells too: the HTML has the title and nothing else (#2209). The posting is public
+ * JSON at apply.workable.com/api/v2/accounts/{account}/jobs/{shortcode}. Returns that address for
+ * apply.workable.com/{account}/j/{shortcode} and the old {account}.workable.com/j/{shortcode}, else null.
+ */
+export function workableApi(rawUrl: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const parts = u.pathname.split("/").filter(Boolean);
+  const host = u.hostname.toLowerCase();
+  let account: string | undefined;
+  let code: string | undefined;
+  if (host === "apply.workable.com" && parts[1] === "j") [account, , code] = parts;
+  else if (/^[a-z0-9-]+\.workable\.com$/.test(host) && !/^(apply|jobs|www)\./.test(host) && parts[0] === "j") [account, code] = [host.split(".")[0], parts[1]];
+  if (!account || account === "api" || !code || !/^[0-9a-z]{6,}$/i.test(code)) return null;
+  return `https://apply.workable.com/api/v2/accounts/${encodeURIComponent(account)}/jobs/${code.toUpperCase()}`;
+}
+
+/** The Workable posting JSON as a small HTML page, like workdayToHtml (#2209). Null if it isn't one. */
+export function workableToHtml(json: string): string | null {
+  try {
+    const j = JSON.parse(json) as Record<string, unknown>;
+    if (!j || typeof j.title !== "string" || typeof j.description !== "string") return null;
+    const place = (l: unknown) => {
+      const p = l as { city?: string; region?: string; country?: string } | null;
+      return p ? [p.city, p.region, p.country].filter(Boolean).join(", ") : "";
+    };
+    const locations = [...new Set([j.location, ...(Array.isArray(j.locations) ? j.locations : [])].map(place).filter(Boolean))];
+    const types: Record<string, string> = { full: "Full time", part: "Part time", contract: "Contract", temporary: "Temporary", internship: "Internship" };
+    const facts = [
+      ["Location", locations.join("; ")],
+      ["Workplace", typeof j.workplace === "string" ? j.workplace.replace(/_/g, " ") : j.remote === true ? "remote" : ""],
+      ["Type", typeof j.type === "string" ? (types[j.type] ?? j.type) : ""],
+      ["Department", Array.isArray(j.department) ? j.department.join(", ") : j.department],
+      ["Posted", typeof j.published === "string" ? j.published.slice(0, 10) : ""],
+      // Only a published posting takes applications.
+      typeof j.state === "string" && j.state !== "published" ? ["Status", "This job is no longer accepting applications."] : null,
+    ].filter((f): f is [string, string] => !!f && typeof f[1] === "string" && !!f[1]);
+    const sections = [
+      j.description,
+      typeof j.requirements === "string" && j.requirements.trim() ? `<h2>Requirements</h2>\n${j.requirements}` : "",
+      typeof j.benefits === "string" && j.benefits.trim() ? `<h2>Benefits</h2>\n${j.benefits}` : "",
+    ].filter(Boolean);
+    return `<title>${esc(j.title)}</title>\n${facts.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("\n")}\n${sections.join("\n")}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Gem posting pages are script shells with only the title (#2235). The posting is public JSON at
+ * api.gem.com/job_board/v0/{board}/job_posts/{id}. Returns that address for jobs.gem.com/{board}/{id}, else null.
+ */
+export function gemApi(rawUrl: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.hostname.toLowerCase() !== "jobs.gem.com") return null;
+  const [board, id] = u.pathname.split("/").filter(Boolean);
+  if (!board || !id || !/^[a-z0-9_-]+$/i.test(board) || !/^[A-Za-z0-9_-]{16,}$/.test(id)) return null;
+  return `https://api.gem.com/job_board/v0/${encodeURIComponent(board)}/job_posts/${id}`;
+}
+
+/** The Gem posting JSON as a small HTML page, like workableToHtml (#2235). Null if it isn't one. */
+export function gemToHtml(json: string): string | null {
+  try {
+    const j = JSON.parse(json) as Record<string, unknown>;
+    if (!j || typeof j.title !== "string" || typeof j.content !== "string") return null;
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    const named = (v: unknown) => str((v as { name?: unknown } | null)?.name);
+    const offices = (Array.isArray(j.offices) ? j.offices : []).map((o) => named((o as { location?: unknown } | null)?.location) || named(o));
+    const words = (v: unknown) => str(v).replace(/_/g, " ");
+    const facts = [
+      ["Location", [...new Set([named(j.location), ...offices].filter(Boolean))].join("; ")],
+      ["Workplace", words(j.location_type)],
+      ["Type", words(j.employment_type)],
+      ["Department", (Array.isArray(j.departments) ? j.departments : []).map(named).filter(Boolean).join(", ")],
+      ["Posted", str(j.first_published_at).slice(0, 10)],
+    ].filter(([, v]) => v);
+    return `<title>${esc(j.title)}</title>\n${facts.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("\n")}\n${j.content}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Oracle Recruiting Cloud posting pages are script shells as well: the HTML holds only "<Company> Candidate Experience
+ * page" (#2219). The posting is public JSON from the site's REST API. Returns that address for
+ * <host>.oraclecloud.com/hcmUI/CandidateExperience/[<locale>/]sites/<site>/job/<id> and .../requisitions/preview/<id>,
+ * apply steps included, else null.
+ */
+export function oracleApi(rawUrl: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || !/(^|\.)oraclecloud\.com$/i.test(u.hostname)) return null;
+  const m = u.pathname.match(
+    /^\/hcmui\/candidateexperience\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?sites\/([a-z0-9_-]+)\/(?:job|requisitions\/(?:preview|job))\/(\d+)(?:\/|$)/i,
+  );
+  if (!m) return null;
+  const [, site, id] = m;
+  return `https://${u.hostname}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%22${id}%22,siteNumber=${site}`;
+}
+
+/** The Oracle posting JSON as a small HTML page, like workdayToHtml (#2219). Null if it holds no posting. */
+export function oracleToHtml(json: string): string | null {
+  try {
+    const j = (JSON.parse(json) as { items?: Record<string, unknown>[] })?.items?.[0];
+    if (!j || typeof j.Title !== "string" || typeof j.ExternalDescriptionStr !== "string") return null;
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    const others = (Array.isArray(j.otherWorkLocations) ? j.otherWorkLocations : [])
+      .map((l) => str((l as { LocationName?: unknown })?.LocationName))
+      .filter(Boolean);
+    const secondary = (Array.isArray(j.secondaryLocations) ? j.secondaryLocations : []).map((l) => str((l as { Name?: unknown })?.Name)).filter(Boolean);
+    const facts = [
+      ["Location", [...new Set([str(j.PrimaryLocation), ...secondary, ...others].filter(Boolean))].join("; ")],
+      ["Workplace", str(j.WorkplaceType)],
+      ["Schedule", str(j.JobSchedule)],
+      ["Category", str(j.Category)],
+      ["Posted", str(j.ExternalPostedStartDate).slice(0, 10)],
+      ["Job ID", str(j.Id)],
+    ];
+    // Employers put pay and other facts in flex fields: { Prompt: "Base Pay/Salary", Value: "Silverthorne,CO $56,520.00-$56,520.00" }.
+    for (const f of Array.isArray(j.requisitionFlexFields) ? j.requisitionFlexFields : []) {
+      const { Prompt, Value } = (f ?? {}) as { Prompt?: unknown; Value?: unknown };
+      if (str(Prompt) && str(Value)) facts.push([str(Prompt), str(Value)]);
+    }
+    const sections = [
+      j.ExternalDescriptionStr,
+      str(j.ExternalResponsibilitiesStr) && `<h2>Responsibilities</h2>\n${j.ExternalResponsibilitiesStr}`,
+      str(j.ExternalQualificationsStr) && `<h2>Qualifications</h2>\n${j.ExternalQualificationsStr}`,
+      str(j.OrganizationDescriptionStr) && `<h2>About the team</h2>\n${j.OrganizationDescriptionStr}`,
+      str(j.CorporateDescriptionStr) && `<h2>About the company</h2>\n${j.CorporateDescriptionStr}`,
+    ].filter(Boolean);
+    return `<title>${esc(j.Title)}</title>\n${facts
+      .filter(([, v]) => v)
+      .map(([k, v]) => `<p>${esc(k)}: ${esc(v)}</p>`)
+      .join("\n")}\n${sections.join("\n")}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A company careers link with ?gh_jid= (#2237): the job id, or null for any other link. Greenhouse's own hosts carry
+ * the board in the path and are read as they are.
+ */
+export function ghJidOf(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:" || /(^|\.)greenhouse\.io$/i.test(u.hostname)) return null;
+    const id = u.searchParams.get("gh_jid");
+    return id && /^\d+$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The boards to ask for a gh_jid link: the one the page embeds, else the names its host suggests, as ghEmbedOrJob does. */
+export function ghJidBoards(rawUrl: string, html: string): string[] {
+  const found = boardFromHtml(html);
+  return found ? [found] : boardGuesses(new URL(rawUrl).hostname);
+}
+
+/** The Greenhouse job JSON as a small page: title, location, pay and the description. Null if it isn't one. */
+export function greenhouseToHtml(json: string): string | null {
+  try {
+    const job = JSON.parse(json) as { title?: unknown };
+    const { postingHtml } = parseGreenhouse(job);
+    return postingHtml && typeof job.title === "string" ? `<title>${esc(job.title)}</title>\n${postingHtml}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the board's job list links to jobs on this host: a board guessed from the host really is this company's (#2242). */
+export function boardListsHost(listJson: string, host: string): boolean {
+  const want = host.toLowerCase().replace(/^www\./, "");
+  // Read as text, not JSON: a big board's list may be cut at MAX_BYTES.
+  for (const m of listJson.matchAll(/"absolute_url"\s*:\s*"(https?:[^"]+)"/g)) {
+    try {
+      if (new URL(m[1].replace(/\\\//g, "/")).hostname.toLowerCase().replace(/^www\./, "") === want) return true;
+    } catch {}
+  }
+  return false;
+}
+
+/** The page carries a job of its own (JobPosting data), so a board's miss doesn't outrank it. */
+const OWN_JOB = /"@type"\s*:\s*\[?\s*"JobPosting"/;
+
+const gone = (status: number) => new FetchError(`The page answered ${status}`, { status });
+
+/**
+ * The job from the page's Greenhouse board, or null. With the page read (html given) and no job on it, a 404 or 410 for
+ * the job throws as gone when the board is surely the company's: the one the page embeds, or a guess whose job list
+ * links back to this host. Stripe answers 200 with its open-roles list for any gh_jid (#2242). Any other guess that
+ * misses proves nothing: a board by that name may be another company's (#1046).
+ */
+async function ghJidPosting(rawUrl: string, id: string, html: string | null): Promise<string | null> {
+  const embedded = html ? boardFromHtml(html) : null;
+  const canClose = html !== null && !OWN_JOB.test(html);
+  for (const board of ghJidBoards(rawUrl, html ?? "")) {
+    const base = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}`;
+    const api = `${base}/jobs/${id}`;
+    try {
+      const posting = greenhouseToHtml((await fetchRaw(`${api}?questions=true&pay_transparency=true`)).html);
+      // The link keeps the board findable: auto-apply reads this page again to find it (boardFromHtml in ghEmbedOrJob).
+      if (posting) return `<link rel="alternate" href="${api}">\n${posting}`;
+    } catch (e) {
+      const status = e instanceof FetchError && (e.status === 404 || e.status === 410) ? e.status : null;
+      if (!canClose || !status) continue;
+      if (embedded || (await boardIsHosts(base, rawUrl))) throw gone(status);
+    }
+  }
+  return null;
+}
+
+async function boardIsHosts(base: string, rawUrl: string): Promise<boolean> {
+  try {
+    return boardListsHost((await fetchRaw(`${base}/jobs`)).html, new URL(rawUrl).hostname);
+  } catch {
+    return false; // no list, no proof
+  }
+}
+
 /** url: where the page landed. redirects: every address a redirect sent it to, in order, the last being url; only when there were any (#1925). */
 export type Fetched = { url: string; html: string; redirects?: string[] };
 
@@ -169,6 +406,48 @@ export async function fetchPage(rawUrl: string): Promise<Fetched> {
       // A posting Workday has removed answers 404 here, while the page itself still answers 200 with an empty shell.
       if (e instanceof FetchError && /answered (404|410)/.test(e.message)) throw e;
     }
+  }
+  // Workable: any failure falls back to the page, whose ?not_found=true redirect is how a closed job shows (#1099).
+  const workable = workableApi(rawUrl);
+  if (workable) {
+    try {
+      const html = workableToHtml((await fetchRaw(workable)).html);
+      if (html) return { url: rawUrl, html };
+    } catch {}
+  }
+  // Oracle: a removed posting answers 200 with no items, so any miss falls back to the page as Workable does (#2219).
+  const oracle = oracleApi(rawUrl);
+  if (oracle) {
+    try {
+      const html = oracleToHtml((await fetchRaw(oracle)).html);
+      if (html) return { url: rawUrl, html };
+    } catch {}
+  }
+  // Gem: a removed posting answers 404; the page shows that too, so any miss falls back to it (#2235).
+  const gem = gemApi(rawUrl);
+  if (gem) {
+    try {
+      const html = gemToHtml((await fetchRaw(gem)).html);
+      if (html) return { url: rawUrl, html };
+    } catch {}
+  }
+  // A company page with ?gh_jid= may build the job in the browser (Stripe shows its open-roles list): read the job from
+  // its Greenhouse board. No board answers: the page as it is, so link checks still see what it shows (#2237), unless
+  // the company's own board says the job is gone (#2242).
+  const ghJid = ghJidOf(rawUrl);
+  if (ghJid) {
+    let page: Fetched;
+    try {
+      page = await fetchRaw(rawUrl);
+    } catch (e) {
+      // Gone is gone. A bot wall or a timeout: the board names from the host may still answer.
+      if (e instanceof FetchError && /answered (404|410)/.test(e.message)) throw e;
+      const posting = await ghJidPosting(rawUrl, ghJid, null);
+      if (posting) return { url: rawUrl, html: posting };
+      throw e;
+    }
+    const posting = await ghJidPosting(rawUrl, ghJid, page.html);
+    return posting ? { ...page, html: posting } : page;
   }
   return fetchRaw(rawUrl);
 }
@@ -329,16 +608,126 @@ export function jobBody(html: string): string | null {
   return inner.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length >= 200 ? inner : null;
 }
 
-export function pageToText(html: string, maxChars = 9000) {
-  const ld: string[] = [];
-  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    // Clean, then cut: cut first, a long description is no longer valid JSON and keeps its HTML (#1387).
-    if (/JobPosting/i.test(m[1])) ld.push(cleanJsonLd(m[1].trim()).slice(0, 6000));
+/**
+ * The job text Greenhouse keeps in the page's embedded Remix data (#2206). Some boards render only the application form
+ * on job-boards.greenhouse.io; the description then lives in loaderData > jobPost (introduction, content, conclusion)
+ * and nowhere in the markup. Returns that HTML when the page has no job__description box of its own, else null.
+ */
+export function greenhouseJobPost(html: string): string | null {
+  if (/\bclass\s*=\s*["'][^"']*\bjob__description\b/i.test(html)) return null;
+  const json = html.match(/window\.__remixContext\s*=\s*(\{[\s\S]*?\});?\s*<\/script>/)?.[1];
+  if (!json) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return null;
   }
+  const loaders = (data as { state?: { loaderData?: Record<string, unknown> } })?.state?.loaderData ?? {};
+  for (const v of Object.values(loaders)) {
+    const post = (v as { jobPost?: Record<string, unknown> } | null)?.jobPost;
+    if (!post || typeof post.content !== "string") continue;
+    // The boards API escapes the HTML ("&lt;p&gt;"); the page usually doesn't. Either way it becomes markup here.
+    const parts = [post.introduction, post.content, post.conclusion]
+      .filter((p): p is string => typeof p === "string" && !!p.trim())
+      .map((p) => (/^\s*&lt;/.test(p) ? decodeEntities(p) : p));
+    const out = parts.join("\n");
+    if (out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length >= 200) return out;
+  }
+  return null;
+}
+
+/** JSON-LD with its JobPosting description taken out, or as it was when it does not parse. */
+function withoutDescription(json: string): string {
+  try {
+    const data = JSON.parse(json);
+    for (const n of [data, ...(data?.["@graph"] ?? [])].flat()) if (n && /JobPosting/i.test(String(n["@type"]))) delete n.description;
+    return JSON.stringify(data);
+  } catch {
+    return json;
+  }
+}
+
+/**
+ * The job text a script-rendered page keeps only in its JobPosting JSON-LD (#2233). Ashby's posting page shows just the
+ * title until its app runs; the description is in the JSON-LD and nowhere in the markup. Returns that HTML when the
+ * visible page has almost no text of its own, else null. STRUCTURED DATA keeps it too, but on one line, which the
+ * boilerplate filter drops whole when one EEO or fraud sentence is in it; as paragraphs only those notices go.
+ */
+export function jsonLdJobText(html: string, visible: string): string | null {
+  if (visible.length >= 300) return null;
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try {
+      data = JSON.parse(m[1].trim());
+    } catch {
+      continue;
+    }
+    const nodes = [data, ...((data as { "@graph"?: unknown[] } | null)?.["@graph"] ?? [])].flat();
+    for (const n of nodes) {
+      const post = n as { "@type"?: unknown; description?: unknown } | null;
+      if (!post || !/JobPosting/i.test(String(post["@type"])) || typeof post.description !== "string") continue;
+      const desc = /^\s*&lt;/.test(post.description) ? decodeEntities(post.description) : post.description;
+      if (desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length >= 200) return desc;
+    }
+  }
+  return null;
+}
+
+/**
+ * Breezy's English words for the placeholders its posting pages ship (translate.breezy.js swaps them in the browser):
+ * work type, level and pay period (#2221). A Breezy placeholder not listed here is a button or footer label and goes.
+ */
+const BREEZY_LABELS: Record<string, string> = {
+  LABEL_POSITION_TYPE_PART_TIME: "Part-Time",
+  LABEL_POSITION_TYPE_FULL_TIME: "Full-Time",
+  LABEL_POSITION_TYPE_CONTRACT: "Contract",
+  LABEL_POSITION_TYPE_TEMPORARY: "Temporary",
+  LABEL_POSITION_TYPE_OTHER: "Other",
+  LABEL_POSITION_TYPE_REMOTE_HYBRID: "Hybrid (Remote and In Person)",
+  LABEL_POSITION_TYPE_REMOTE_WITHIN: "Remote (within locations)",
+  LABEL_POSITION_TYPE_REMOTE_WITHIN_ONE: "Remote (within location)",
+  LABEL_POSITION_TYPE_REMOTE_ANY: "Remote (any location)",
+  LABEL_POSITION_TYPE_REMOTE: "Remote OK",
+  LABEL_POSITION_TYPE_WORLDWIDE: "Remote Worldwide",
+  LABEL_SALARY_PER_YEAR: "year",
+  LABEL_SALARY_PER_MONTH: "month",
+  LABEL_SALARY_PER_BIWEEKLY: "biweekly",
+  LABEL_SALARY_PER_WEEK: "week",
+  LABEL_SALARY_PER_DAY: "day",
+  LABEL_SALARY_PER_HOUR: "hour",
+  LABEL_EXPERIENCE_INTERNSHIP: "Internship",
+  LABEL_EXPERIENCE_ENTRY_LEVEL: "Entry Level",
+  LABEL_EXPERIENCE_ASSOCIATE: "Associate",
+  LABEL_EXPERIENCE_MID_LEVEL: "Mid Level",
+  LABEL_EXPERIENCE_SENIOR_LEVEL: "Senior",
+  LABEL_EXPERIENCE_EXECUTIVE: "Executive",
+  LABEL_MULTIPLE_LOCATIONS: "Multiple Locations",
+};
+
+/** A Breezy page with its %LABEL_...% placeholders in words, so the pay and text readers see "/ hour" and "Remote OK" (#2221). */
+export function breezyLabels(html: string): string {
+  if (!/\/\/assets-cdn\.breezy\.hr\//i.test(html)) return html;
+  return html.replace(/%([A-Za-z]+(?:_[A-Za-z]+)+)%/g, (_m, key: string) => BREEZY_LABELS[key.toUpperCase()] ?? "");
+}
+
+export function pageToText(html: string, maxChars = 9000) {
+  html = breezyLabels(html);
   const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
   const whole = htmlText(html);
   const main = jobBody(html);
-  const text = main ? htmlText(main) : whole;
+  // A form-only Greenhouse page: the job text from its embedded data goes first, the form after it (#2206).
+  const gh = main ? null : greenhouseJobPost(html);
+  // A script-shell page (Ashby): the job text from its JSON-LD, as paragraphs (#2233).
+  const fromLd = main || gh ? null : jsonLdJobText(html, whole);
+  const embedded = gh ?? fromLd;
+  const ld: string[] = [];
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    // Clean, then cut: cut first, a long description is no longer valid JSON and keeps its HTML (#1387).
+    // When TEXT is the JSON-LD description, a second copy here would take half the length cap (#2233).
+    if (/JobPosting/i.test(m[1])) ld.push(cleanJsonLd(fromLd ? withoutDescription(m[1].trim()) : m[1].trim()).slice(0, 6000));
+  }
+  const text = main ? htmlText(main) : embedded ? `${htmlText(embedded)}\n${whole}` : whole;
   // Pay goes right under the title: ATS pages often list it last, where the length cap would cut it off.
   // Read from the whole page: a board's own pay box sits outside the job text.
   const pay = findPay(html, whole);

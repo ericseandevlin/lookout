@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, nameFinds, namesTopic, noDashes, plainQuestion, shortWhy, STORY_RULES, trueFindCount } from "./interviewer";
+import { closedTopics, INTERVIEW_SYSTEM, interviewPrompt, nameFinds, namesTopic, noDashes, plainQuestion, shortWhy, STORY_RULES, trueFindCount, dropApplyingClaim } from "./interviewer";
 import { asksToStop, isBareNo, isBareYes, isQuestionBack } from "./rules";
 
 describe("shortWhy (#1449)", () => {
@@ -140,6 +140,12 @@ describe("the recruiter's stance (#1485)", () => {
     expect(INTERVIEW_SYSTEM).toContain("seasoned executive recruiter");
     // A result with numbers and no names is shareable: too careful a lock keeps it out of drafts (#1531).
     expect(INTERVIEW_SYSTEM).toContain("A result with numbers and no names is not confidential");
+    // An unnamed client and a public permit are not confidential: both facts of a plant-permit story were locked (2026-12-11).
+    expect(INTERVIEW_SYSTEM).toContain("A client described without its name");
+    expect(INTERVIEW_SYSTEM).toContain("public permits, regulators and agencies");
+    // Asked who sees the answers, it said "the summary you write for them" and "interview prep" (2026-12-10, 12-11).
+    expect(INTERVIEW_SYSTEM).toContain("No employer sees anything unless they send an application");
+    expect(INTERVIEW_SYSTEM).toContain("writes no interview prep");
     expect(INTERVIEW_SYSTEM).toContain('Never make the whole question "Have you done X?"');
     expect(isYesNoQuestion("Have you led production for large events?")).toBe(true);
     expect(isYesNoQuestion("Did you manage the budget?")).toBe(true);
@@ -151,10 +157,10 @@ describe("the recruiter's stance (#1485)", () => {
 
 describe("asksToStop (#1662)", () => {
   it("reads a request to end the interview", () => {
-    for (const a of ["ok I think that is enough for today, can we stop here?", "Can we stop?", "let's pause", "That's it for now", "I need to wrap up", "Let's call it a day", "pick this up later"]) expect(asksToStop(a), a).toBe(true);
+    for (const a of ["ok I think that is enough for today, can we stop here?", "Can we stop?", "let's pause", "That's it for now", "I need to wrap up", "Let's call it a day", "pick this up later", "Can we pick this up another day?", "Let's come back to it next time", "can we finish this tomorrow?"]) expect(asksToStop(a), a).toBe(true);
   });
   it("leaves answers about work alone", () => {
-    for (const a of ["I stopped the bleeding on a $2M project.", "We had to end the contract early.", "Done for the quarter: closed the books in 5 days.", "", "x ".repeat(100) + "can we stop?"]) expect(asksToStop(a), a).toBe(false);
+    for (const a of ["I stopped the bleeding on a $2M project.", "We had to end the contract early.", "Done for the quarter: closed the books in 5 days.", "We had to finish it in another week.", "I continue to lead the close.", "", "x ".repeat(100) + "can we stop?"]) expect(asksToStop(a), a).toBe(false);
   });
 });
 
@@ -205,11 +211,14 @@ describe("a question back gets an answer to what was asked (walkthrough 12-04, #
   it("the why speaks to the person, not about them", () => {
     expect(INTERVIEW_SYSTEM).toContain('never "the role they want"');
   });
+  it("a question back is never called an answer or rated (walkthrough 12-08)", () => {
+    expect(INTERVIEW_SYSTEM).toContain("never call their question an answer, and never rate it");
+  });
   it("the turn prompt passes the reason as an answer to why only", () => {
     const q = "Do districts usually want instructional coaches to keep teaching part time, or is it full time coaching?";
     expect(isQuestionBack(q)).toBe(true);
     const p = interviewPrompt({ profile: "", resume: "", finds: [], facts: [], past: [], followUpsLeft: 1, askedBack: true, askedWhy: "Coaching roles center on adult learning", thread: [{ question: "Tell me about a PD you ran.", answer: q }] });
-    expect(p).toContain("answer what they asked in one short sentence (if they ask why, the reason Lookout asked: Coaching roles center on adult learning)");
+    expect(p).toContain("start with the answer to what they asked, in one short sentence (if they ask why, the reason Lookout asked: Coaching roles center on adult learning)");
   });
 });
 
@@ -217,5 +226,15 @@ describe("why for a keyword question (#1662)", () => {
   it("names the job, never our own word \"priority keyword\"", () => {
     expect(INTERVIEW_SYSTEM).toContain(`why is "The job you're applying to asks for <keyword>."`);
     expect(INTERVIEW_SYSTEM).toContain('Never write "priority keyword"');
+  });
+});
+
+describe("dropApplyingClaim (#1662)", () => {
+  it("drops the applying line when there is no application, and keeps the rest", () => {
+    expect(dropApplyingClaim("The job you're applying to asks for leading 8 or more engineers.")).toBe("");
+    expect(dropApplyingClaim("The job you’re applying to asks for owning project budgets. Senior Project Engineer at ms consultants lists water treatment design.")).toBe(
+      "Senior Project Engineer at ms consultants lists water treatment design.",
+    );
+    expect(dropApplyingClaim("Senior Engineer at Acme asks for Revit.")).toBe("Senior Engineer at Acme asks for Revit.");
   });
 });

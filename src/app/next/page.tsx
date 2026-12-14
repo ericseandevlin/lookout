@@ -24,7 +24,7 @@ const tone = { "On staging": [color.greenText, "#E8F2E3"], Building: [color.peac
 export default function NextPage() {
   if (!featureOn("PREVIEW")) notFound();
   return (
-    <main style={{ minHeight: "100vh", background: color.page, color: color.ink, padding: "40px 16px 48px" }}>
+    <main style={{ minHeight: "100dvh", background: color.page, color: color.ink, padding: "40px 16px 48px" }}>
       <div style={{ maxWidth: 980, margin: "0 auto" }}>
         <Link href="/" className="wordmark" style={{ fontSize: font["3xl"], color: color.ink, textDecoration: "none" }}>{BRAND.name}</Link>
         <div style={{ fontSize: font.sm, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: color.brick, marginTop: 48 }}>What&apos;s next</div>

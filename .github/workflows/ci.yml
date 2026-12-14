@@ -51,6 +51,9 @@ jobs:
         if: steps.changes.outputs.code != 'false'
       - run: npm run lint
         if: steps.changes.outputs.code != 'false'
+      # Copy tells and browser-exposed secrets, from docs/vibe-checks.md (#2019).
+      - run: npm run vibe-lint
+        if: steps.changes.outputs.code != 'false'
       # Fails if coverage drops below the floor in vitest.config.mts (#291).
       - run: npm run test:coverage
         if: steps.changes.outputs.code != 'false'

@@ -193,7 +193,7 @@ const close = vi.fn(async () => {});
 const launch = vi.fn(async () => ({ newContext: async () => ({ newPage: async () => page }), close }));
 vi.mock("playwright-core", () => ({ chromium: { launch } }));
 
-const { dateAnswer, numberAnswer, runFill, startFill } = await import("./submit");
+const { dateAnswer, numberAnswer, numberIn, runFill, startFill } = await import("./submit");
 
 let dataDir: string;
 let userId: string;
@@ -372,6 +372,84 @@ describe("runFill (#385)", () => {
     expect(["$120-150,000", "$120 - $150,000", "150 to 180,000", "$90-100,000"].map(numberAnswer)).toEqual(["120000", "120000", "150000", "90000"]);
     // A plain count range, or one whose thousands would land outside the range's top half, stays as it is.
     expect(["5 - 10 years", "2 to 3", "1 - 5,000", "$120,000 - $150,000", "2 to 1,500"].map(numberAnswer)).toEqual(["5", "2", "1", "120000", "2"]);
+  });
+
+  it("a number field gets the number in the unit its question asks (#2311)", async () => {
+    const id = await seed("approved", [{ kind: "answer", prompt: "How many years of experience do you have with Figma?", content: "18 months" }]);
+    page = fakePage([{ kind: "control", label: "How many years of experience do you have with Figma?", type: "number" }]);
+    const r = await runFill(id, "test");
+    expect(r.log[0]).toMatchObject({ ok: true, how: "typed" });
+    expect(page.did).toContain("fill How many years of experience do you have with Figma?=1.5");
+    const years = "Years of experience";
+    expect(["18 months", "6 mos", "3 weeks", "Eight months", "7 years", "7"].map((t) => numberIn(t, years))).toEqual(["1.5", "0.5", "0.1", "0.7", "7", "7"]);
+    expect(["2 years", "6 weeks"].map((t) => numberIn(t, "How many months of experience?"))).toEqual(["24", "1.4"]);
+    expect(numberIn("1 month", "Notice period (weeks)")).toBe("4.3");
+    // Rates and money stay as read: the question or the answer is per a period, not a length of time.
+    expect(numberIn("$12,500 a month", "Expected salary per year")).toBe("12500");
+    expect(numberIn("40 hours a week", "How many hours per month?")).toBe("40");
+    expect(numberIn("8000 per month", "Salary for the first year")).toBe("8000");
+    expect(numberIn("18 months", "")).toBe("18");
+  });
+
+  it('reads "a year", "a year and a half" and years plus months (#2314)', () => {
+    const years = "How many years of experience do you have with React?";
+    expect(["A year and a half", "a year and a half of hands-on work", "A year", "About a year", "Over a year", "8 years and 6 months", "8 years, 6 months", "one year and six months", "8 yrs 6 mos"].map((t) => numberIn(t, years))).toEqual(["1.5", "1.5", "1", "1", "1", "8.5", "8.5", "1.5", "8.5"]);
+    expect(numberIn("8 years and 6 months", "How many months of experience?")).toBe("102");
+    expect(numberIn("A year and a half", "How many months of experience?")).toBe("18");
+    expect(numberIn("8 years and 6 months", "")).toBe("8.5");
+    // "Less than a year" names no number, and money with "a year" is a rate, read as before.
+    expect(numberIn("Less than a year", years)).toBe("");
+    expect(numberIn("Under a year", years)).toBe("");
+    // Nor does the same bound with a digit or a number word (#2335); a count before it keeps its number.
+    for (const t of ["Less than 1 year", "less than one year", "Under 1 year", "Fewer than 1 year", "Below one year", "Less than 1 yr", "Less than 1 month", "under one week"]) expect(numberIn(t, years), t).toBe("");
+    expect(numberIn("Less than 1 month", "How many months of experience?")).toBe("");
+    expect(numberIn("5 years, less than a year of it in management", years)).toBe("5");
+    expect(numberIn("5 years, less than 1 year in management", years)).toBe("5");
+    expect(numberIn("Less than 2 years", years)).toBe("2");
+    expect(numberIn("$120,000 a year", "Expected salary")).toBe("120000");
+    expect(numberIn("8 years", years)).toBe("8");
+  });
+
+  it('reads "Since 2016" as the years from then, never 2016 (#2315)', () => {
+    const years = "How many years of experience do you have with React?";
+    const now = new Date(2026, 11, 10);
+    expect(["Since 2016", "since 2016", "Started in 2016", "From 2016", "Since March 2019"].map((t) => numberIn(t, years, now))).toEqual(["10", "10", "10", "10", "7.8"]);
+    expect(numberIn("Since 2024", "How many months of experience?", now)).toBe("24");
+    expect(numberIn("10 years (since 2016)", years, now)).toBe("10");
+    // A lone year is no count, so the field stays blank. A year with no duration question is read as before.
+    expect(numberIn("2016", years, now)).toBe("");
+    expect(numberIn("Since 2016", "Start (yyyy)", now)).toBe("2016");
+    expect(numberIn("Since 2016", "", now)).toBe("2016");
+  });
+
+  it("reads a closed range of years as end minus start, not to today (#2319)", () => {
+    const years = "How many years of experience do you have with React?";
+    const now = new Date(2026, 11, 10);
+    const answers = ["From 2016 to 2020", "from 2016 until 2019", "Started in 2016, left in 2019", "From March 2016 to September 2019", "From 2016-2020", "Since 2016 through 2018"];
+    expect(answers.map((t) => numberIn(t, years, now))).toEqual(["4", "3", "3", "3.5", "4", "2"]);
+    expect(numberIn("From 2016 to 2020", "How many months of experience?", now)).toBe("48");
+    // Open ranges still run to today, and a range written backwards is no count.
+    expect(numberIn("From 2016 to present", years, now)).toBe("10");
+    expect(numberIn("From 2020 to 2016", years, now)).toBe("");
+    // A calendar year beside another count is no count: blank, not 2016. A count written first keeps its number.
+    expect(numberIn("Since 2016, with a 2 year break", years, now)).toBe("");
+    expect(numberIn("10 years (since 2016)", years, now)).toBe("10");
+    // "2016-2020" alone names no start, so it stays blank as before.
+    expect(["2016-2020", "2016 to 2020"].map((t) => numberIn(t, years, now))).toEqual(["", ""]);
+  });
+
+  it("reads a number written in words (#2266)", () => {
+    expect(["Eight years", "Ten", "twenty-five", "Twenty five years", "five to ten years", "Fifteen+ years", "zero", "ninety-nine"].map(numberAnswer)).toEqual(["8", "10", "25", "25", "5", "15", "0", "99"]);
+    // Hundreds and thousands in words stay unread rather than reading as a small number, and words that hold a number word stay.
+    expect(["one hundred fifty thousand", "Two thousand hours", "None", "Someone", "Open", "Dozens"].map(numberAnswer)).toEqual(["", "", "", "", "", ""]);
+  });
+
+  it("reads halves, dozens and decades (#2270)", () => {
+    expect(["Two and a half years", "2 and a half", "one and a half years", "2½ years", "half a year", "a decade", "Over a decade", "A dozen years", "half a dozen", "two decades", "half a million"].map(numberAnswer)).toEqual([
+      "2.5", "2.5", "1.5", "2.5", "0.5", "10", "10", "12", "6", "20", "500000",
+    ]);
+    // "Dozens of" and "decades of" name no number; a range joined by "and" is unchanged.
+    expect(["Dozens of projects", "decades of experience", "5 years and 3 months", "Between 150 and 170k"].map(numberAnswer)).toEqual(["", "", "5", "150000"]);
   });
 
   it("reads a lone decimal comma as a decimal point (#2118)", () => {

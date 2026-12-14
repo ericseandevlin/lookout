@@ -177,6 +177,26 @@ Design Systems Lead
     }
   });
 
+  it("reads double-digit, multimillion, by a fifth, quintupled and hundred-plus as scale (#2286)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of [
+      "Drove double-digit revenue growth across checkout.",
+      "Delivered triple-digit growth in sign-ups.",
+      "Managed a multimillion-dollar design budget.",
+      "Ran a multi-billion dollar product line.",
+      "Grew retention by a fifth.",
+      "Cut churn by a tenth.",
+      "Quintupled weekly active users.",
+      "Scaled the design system to hundred-plus teams.",
+    ]) {
+      expect(bareOf(line), line).toBe(false);
+    }
+    for (const line of ["Ran a double-blind usability study.", "Built multi-tenant admin tools.", "Led the fifth redesign of onboarding."]) {
+      expect(bareOf(line), line).toBe(true);
+    }
+  });
+
   it("flags vague skill phrases in the skills section", () => {
     expect(f.some((x) => x.what.includes('"Accessibility Concepts"'))).toBe(true);
   });
@@ -433,4 +453,30 @@ describe("recruiterChecks: 'Kindest regards', 'Warmest regards' and 'With best r
       expect(recruiterChecks("cover_letter", letter(so)).map((f) => f.what)).toEqual([]);
     },
   );
+});
+
+describe("recruiterChecks: a name and contact header above the greeting (#2287)", () => {
+  const whats = (text: string) => recruiterChecks("cover_letter", text).map((x) => x.what);
+  const body = "Dear Hiring Manager,\n\nI am writing to apply for the Senior Designer role.\n\nBest regards,\nJane Doe";
+
+  it.each([
+    "# Jane Doe\njane@example.com | 555-1234\n\n",
+    "Jane Doe\njane@example.com\nDecember 10, 2026\n\n",
+    "Jane Doe | jane@example.com | Brooklyn, NY\n",
+  ])("finds the stock opening under %j", (header) => {
+    expect(whats(header + body)).toContain("The opening line is the stock one.");
+  });
+
+  it("doesn't count the header toward length", () => {
+    const para = `${Array.from({ length: 21 }, () => "I led the redesign that cut churn by a third.").join(" ")} I also ran weekly research.`;
+    const letter = (header: string) => `${header}Dear Hiring Manager,\n\n${para}\n\nBest,\nJane`;
+    const len = (t: string) => recruiterChecks("cover_letter", t).find((x) => x.dim === "length")?.what;
+    expect(len(letter(""))).toBeUndefined();
+    expect(len(letter("# Jane Doe\njane@example.com | 555-1234 | linkedin.com/in/janedoe | Brooklyn, NY\n\n"))).toBeUndefined();
+  });
+
+  it("keeps a first paragraph that has a greeting-like line further down", () => {
+    const long = "I am writing to apply for the Senior Designer role at Acme, because your team ships the work I care about most.";
+    expect(whats(`${long}\nHi there, team.\n\nBest,\nJane`)).toContain("The opening line is the stock one.");
+  });
 });

@@ -6,6 +6,7 @@ import type { RunReport } from "@/lib/db/schema";
 import type { RunInfo } from "@/lib/types";
 import { addedCopy, dropLine, noNewBody } from "@/lib/agent/runOutcome";
 import { USER_CAP_MESSAGE } from "@/lib/spend";
+import { Body, Dismiss, Eyebrow, Shell, Title, primaryBtn } from "./Banner";
 import { CheckIcon, XIcon } from "./icons";
 import { useStore } from "./store";
 import { trackClient } from "./track";
@@ -124,7 +125,7 @@ function Live({ run }: { run: RunInfo }) {
   );
 }
 
-function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunInfo; onDismiss: () => void; onRetry: () => void; retrying: boolean; retryError: string | null }) {
+export function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunInfo; onDismiss: () => void; onRetry: () => void; retrying: boolean; retryError: string | null }) {
   const failed = run.status === "failed";
   // The person's own daily cap (#990): nothing to retry until it resets.
   const capped = failed && run.error === USER_CAP_MESSAGE;
@@ -138,15 +139,16 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
     : run.added
       ? addedCopy(run.added, run.trigger === "url").body
       : run.found || run.report?.tally?.known || run.report?.tally?.unscored
-        ? noNewBody(run.found, run.report?.tally)
+        ? noNewBody(run.found, run.report?.tally, run.trigger === "url")
         : "Nothing new matched your profile. It'll look again on your schedule.";
   return (
     <Shell>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+        {/* A failure is announced (walkthrough 2026-12-13). A link that was read but isn't a posting did finish: "Link checked". */}
+        <div role={failed ? "alert" : undefined} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {failed ? <XIcon stroke={color.orange} /> : <CheckIcon size={15} stroke={color.orange} />}
-            <Eyebrow>{failed ? "Didn't finish" : addedCopy(run.added, run.trigger === "url" && run.added > 0).eyebrow}</Eyebrow>
+            <Eyebrow>{run.trigger === "url" && !run.added ? "Link checked" : failed ? "Didn't finish" : addedCopy(run.added, run.trigger === "url" && run.added > 0).eyebrow}</Eyebrow>
           </div>
           <Title>{title}</Title>
           <Body>{body}</Body>
@@ -158,7 +160,7 @@ function Finished({ run, onDismiss, onRetry, retrying, retryError }: { run: RunI
             </div>
           )}
         </div>
-        <button onClick={onDismiss} aria-label="Dismiss" style={{ border: 0, background: "rgba(255,255,255,.1)", color: "#fff", width: 30, height: 30, borderRadius: "50%", cursor: "pointer", fontSize: font.lg, lineHeight: 1, flex: "none" }}>×</button>
+        <Dismiss onClick={onDismiss} label="Dismiss" />
       </div>
     </Shell>
   );
@@ -175,7 +177,7 @@ export function LastReport({ at, added, report, onClose }: { at: string; added: 
           <Title>{added ? `${added} new ${added === 1 ? "find" : "finds"} added` : "No new finds"}</Title>
           <Report r={report} />
         </div>
-        <button onClick={onClose} aria-label="Close report" style={{ border: 0, background: "rgba(255,255,255,.1)", color: "#fff", width: 30, height: 30, borderRadius: "50%", cursor: "pointer", fontSize: font.lg, lineHeight: 1, flex: "none" }}>×</button>
+        <Dismiss onClick={onClose} label="Close report" />
       </div>
     </Shell>
   );
@@ -232,18 +234,3 @@ function Report({ r }: { r: RunReport }) {
     </div>
   );
 }
-
-const primaryBtn: React.CSSProperties = { height: 38, padding: "0 16px", borderRadius: 999, border: 0, background: color.orange, color: color.ink, fontSize: font.base, fontWeight: 600, cursor: "pointer" };
-
-const Shell = ({ children, live }: { children: React.ReactNode; live?: boolean }) => (
-  <div className="setup board-sec lk-in" style={{ background: color.ink, color: "#fff", display: "flex", flexDirection: "column", gap: live ? 14 : 10 }}>{children}</div>
-);
-const Eyebrow = ({ children }: { children: React.ReactNode }) => (
-  <div style={{ fontSize: font.base, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: color.orange }}>{children}</div>
-);
-const Title = ({ children }: { children: React.ReactNode }) => (
-  <div className="setup-title" style={{ fontWeight: 700, letterSpacing: "-0.01em", textWrap: "pretty" }}>{children}</div>
-);
-const Body = ({ children }: { children: React.ReactNode }) => (
-  <div style={{ fontSize: font.base, lineHeight: 1.5, color: "#C9C1B5", maxWidth: 620, textWrap: "pretty" }}>{children}</div>
-);

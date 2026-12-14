@@ -10,6 +10,20 @@ export type Usage = { input: number; output: number; searches: number; usd: numb
 export const emptyUsage = (): Usage => ({ input: 0, output: 0, searches: 0, usd: 0 });
 
 export class AiConfigError extends Error {}
+/** The model host is rate limited or overloaded: a wait, not a crash. Routes say so instead of "Something went wrong" (#1662). */
+export class AiBusyError extends Error {
+  override name = "AiBusyError";
+}
+
+/**
+ * How long to wait before asking a busy model host again (#2307): its Retry-After in seconds when it sends one, capped
+ * at 8s so a person pressing a button isn't left waiting long; else 2s, then 4s.
+ */
+export function busyWaitMs(retryAfter: string | null, retry: number): number {
+  const s = retryAfter?.trim();
+  return /^\d+(\.\d+)?$/.test(s ?? "") ? Math.min(Number(s) * 1000, 8000) : 2000 * 2 ** retry;
+}
+const BUSY_RETRIES = 2;
 
 function charge(u: Usage, cfg: AiConfig, input: number, output: number) {
   u.input += input;
@@ -95,6 +109,9 @@ async function anthropicJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
+/** Models (by endpoint) that answered "reasoning is mandatory" once; later calls send a little thinking first (#2186). */
+const reasoningMandatory = new Set<string>();
+
 async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
   const jsonSchema = z.toJSONSchema(req.schema, { target: "draft-7" }) as Record<string, unknown>;
   const schemaNote = `Reply with JSON only, no prose, matching this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
@@ -103,10 +120,13 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
     { role: "user", content: req.user },
   ];
   let mode = cfg.jsonMode;
-  let maxTokens = req.maxTokens ?? 8000;
-  let cutOff = false;
+  const modelKey = `${cfg.baseUrl}|${cfg.model}`;
   // Some models (Claude Sonnet 5.5 on OpenRouter) refuse a call with thinking off; those get a little thinking instead.
-  let thinkingOff = true;
+  // Once a model has said so, it gets thinking from the first call, so it doesn't fail a round trip each time (#2186).
+  let thinkingOff = !reasoningMandatory.has(modelKey);
+  let maxTokens = thinkingOff ? (req.maxTokens ?? 8000) : Math.max(req.maxTokens ?? 8000, 8000);
+  let cutOff = false;
+  let busy = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(`${cfg.baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
@@ -141,6 +161,7 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
       }
       if (res.status === 400 && thinkingOff && /reasoning is mandatory/i.test(body)) {
         thinkingOff = false;
+        reasoningMandatory.add(modelKey);
         maxTokens = Math.max(maxTokens, 8000);
         attempt--; // not a try at the answer
         continue;
@@ -149,6 +170,16 @@ async function openaiJSON<T extends z.ZodType>(req: JsonReq<T>, cfg: AiConfig) {
       if ((res.status === 400 || res.status === 422) && mode === "schema") {
         mode = "object";
         continue;
+      }
+      if (res.status === 429 || res.status === 503 || res.status === 529) {
+        // "Temporarily rate-limited upstream, retry shortly" usually clears in seconds: wait and ask again before
+        // telling the person the AI is busy. A wait is not a try at the answer (#2307).
+        if (busy < BUSY_RETRIES) {
+          await new Promise((r) => setTimeout(r, busyWaitMs(res.headers.get("retry-after"), busy++)));
+          attempt--;
+          continue;
+        }
+        throw new AiBusyError(`${req.name}: model API ${res.status}: ${body}`);
       }
       throw new Error(`${req.name}: model API ${res.status}: ${body}`);
     }

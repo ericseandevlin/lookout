@@ -83,6 +83,12 @@ describe("draftableFacts", () => {
     expect((await draftableFacts(me)).map((f) => f.text)).toEqual(["Shareable"]);
   });
 
+  it("leaves out the next role: what the person wants never backs a keyword or reads as experience (#1662)", async () => {
+    await fact({ text: "Rewrote the ICU new-graduate orientation" });
+    await fact({ text: "Clinical nurse educator or nursing professional development specialist at a hospital", kind: "next_role", source: "setup" });
+    expect((await draftableFacts(me)).map((f) => f.text)).toEqual(["Rewrote the ICU new-graduate orientation"]);
+  });
+
   it("leaves out another person's facts", async () => {
     await fact({ text: "Theirs" }, other);
     expect(await draftableFacts(me)).toEqual([]);
@@ -176,5 +182,41 @@ describe("deleteFact", () => {
 
   it("answers 404 for a fact that does not exist", async () => {
     await expect(deleteFact(me, "00000000-0000-4000-8000-000000000000")).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+// Walkthrough 12-12: the interview copies a keyword's facts into its experience note. Private, an edit or Delete on
+// What Lookout knows left the old words there, and the next resume used a fact the person had made private.
+describe("keyword notes follow the fact", () => {
+  const note = (story: string) => ({ skill: "nursing ethics", story, updatedAt: "2026-12-12T00:00:00.000Z" });
+  const notes = async () => (await db.select({ n: schema.profiles.skillNotes }).from(schema.profiles).where(eq(schema.profiles.userId, me)))[0].n;
+  const story = "Called an ethics consult within the hour. Sat with the family and the attending. Ran a debrief for the 4 nurses";
+
+  it("takes a fact made private out of the note", async () => {
+    const f = await fact({ text: "Sat with the family and the attending" });
+    await db.insert(schema.profiles).values({ userId: me, skillNotes: [note(story)] });
+    await updateFact(me, f.id, { shareable: false });
+    expect((await notes())[0].story).toBe("Called an ethics consult within the hour. Ran a debrief for the 4 nurses");
+  });
+
+  it("puts edited words in the note", async () => {
+    const f = await fact({ text: "Ran a debrief for the 4 nurses" });
+    await db.insert(schema.profiles).values({ userId: me, skillNotes: [note(story)] });
+    await updateFact(me, f.id, { text: "Ran a 15-minute debrief for the 4 nurses on the pod" });
+    expect((await notes())[0].story).toBe("Called an ethics consult within the hour. Sat with the family and the attending. Ran a 15-minute debrief for the 4 nurses on the pod");
+  });
+
+  it("drops a note left with no story when its only fact is deleted, so the keyword is missing again", async () => {
+    const f = await fact({ text: "Called an ethics consult within the hour" });
+    await db.insert(schema.profiles).values({ userId: me, skillNotes: [note("Called an ethics consult within the hour"), { skill: "BLS", story: "BLS card", updatedAt: "x" }] });
+    await deleteFact(me, f.id);
+    expect((await notes()).map((n) => n.skill)).toEqual(["BLS"]);
+  });
+
+  it("leaves another person's notes alone", async () => {
+    const f = await fact({ text: "Sat with the family and the attending" });
+    await db.insert(schema.profiles).values({ userId: other, skillNotes: [note(story)] });
+    await deleteFact(me, f.id);
+    expect((await db.select({ n: schema.profiles.skillNotes }).from(schema.profiles).where(eq(schema.profiles.userId, other)))[0].n[0].story).toBe(story);
   });
 });

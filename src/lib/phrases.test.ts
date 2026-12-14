@@ -33,4 +33,9 @@ describe("toggleItem (2026-11-27 walkthrough)", () => {
     expect(toggleItem(["Amazon", "no contract roles"], "No contract roles", common)).toBe("Amazon");
     expect(toggleItem(["Amazon"], "No agencies", common)).toBe("Amazon, no agencies");
   });
+  it("drops a typed sentence's period before the comma (2026-12-11 walkthrough)", () => {
+    expect(toggleItem(["No private land development work."], "No agencies", common)).toBe("No private land development work, no agencies");
+    expect(toggleItem(["No private land development work", "no agencies"], "No agencies", common)).toBe("No private land development work");
+    expect(toggleItem(["Amazon."], "No agencies", common)).toBe("Amazon, no agencies");
+  });
 });

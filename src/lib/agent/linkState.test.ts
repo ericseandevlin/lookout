@@ -65,6 +65,22 @@ describe("classifyPage", () => {
   it.each(["This job is no longer available.", "Sorry, this posting has expired.", "Old link? This job has been closed."])("still reads %j as gone (#2154)", (t) => {
     expect(classifyPage(200, t).state).toBe("gone");
   });
+  it.each([
+    "The position was filled internally last year, and has now reopened.",
+    "This role was closed in 2023 and is now open again.",
+    "This position was filled in May but has re-opened.",
+    "The job was removed by mistake and is back open.",
+  ])("leaves a job that reopened open: %j (#2251)", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+  it.each([
+    "This position has been filled.",
+    "This job has been closed and will not be reopened.",
+    "This role was filled; it won't reopen.",
+    "This position has been filled. Similar roles reopen often, so check back.",
+  ])("still reads %j as gone (#2251)", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
   it("reads closed wording with curly apostrophes (#734)", () => {
     expect(classifyPage(200, "The position you’re looking for could not be found.").state).toBe("gone");
     expect(classifyPage(200, "Sorry, the job you’re looking for can’t be found").state).toBe("gone");
@@ -366,6 +382,22 @@ describe("more closed wordings (#1251)", () => {
     "Once this opportunity has been filled, the listing will come down. Apply now.",
     "The opportunity to work from anywhere is no longer available. Apply now.",
   ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  // Past tense and "requested" (#2309).
+  it.each([
+    "The position you tried to view has been removed.",
+    "The job you tried to access is no longer available.",
+    "The role you attempted to apply for has been filled.",
+    "The job posting you requested has been taken down.",
+    "The page you requested has been removed.",
+  ])("reads %s as closed (#2309)", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("gone");
+  });
+  it.each([
+    "If the job you tried to view has been filled, we will tell you by email. Apply now.",
+    "Send us the role you requested and we will review it. Apply now.",
+  ])("keeps %s open (#2309)", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
   it("leaves a temporarily unavailable page unknown, not closed", () => {
@@ -972,6 +1004,30 @@ describe("classifyPage: inactive, deactivated, unlisted and filled wordings (#21
   });
 });
 
+describe("classifyPage: can't find the job, no longer published, taken offline (#2252)", () => {
+  it.each([
+    "We couldn't find the job you were looking for.",
+    "Sorry, we can't find that job.",
+    "Oops! We cannot find the position you're looking for",
+    "We were unable to find the job you requested.",
+    "This job is no longer published.",
+    "This job has been taken offline.",
+    "TITLE: Designer\nThis job posting was taken offline by the employer",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Candidates who can't find the job they want leave. You will fix that.",
+    "We can't find the job title in our system? Tell us and we'll add it.",
+    "If we can't find that job, we post a new one.",
+    "This job is no longer published on LinkedIn; apply here.",
+    "The old site was taken offline last year.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
 describe("classifyPage: no longer accepted, closing date passed, advertisement expired (#2157)", () => {
   const page = (line: string) => `Senior Product Designer\nAcme\n${line}\nSee our other open roles`;
 
@@ -998,5 +1054,18 @@ describe("classifyPage: no longer accepted, closing date passed, advertisement e
     "You will write job advertisements and track when each has expired or closed.",
   ])("leaves %j open", (t) => {
     expect(classifyPage(200, page(t)).state).toBe("open");
+  });
+});
+
+describe("'Role not found' and the other job nouns read as gone (#2281)", () => {
+  it.each(["Role not found", "Vacancy not found", "Opening not found", "Listing not found", "Requisition not found", "Role Not Found | Acme Careers", "Oops! Vacancy not found.\nSee all jobs"])("closes %s", (t) => {
+    expect(classifyPage(200, `Acme Careers. ${t}.\nPrivacy. Terms.`).state).toBe("gone");
+  });
+
+  it.each([
+    "Platform Engineer. Debug role not found errors in our IAM service.",
+    "Support Lead. Help hiring managers when a listing not found in search needs reindexing.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, text).state).toBe("open");
   });
 });
