@@ -105,7 +105,7 @@ export function Landing({ inviteOnly, channel, pages = false }: { inviteOnly: bo
             <div className={s.eyebrow} style={{ color: "#F8A865" }}>Privacy</div>
             <h2 className={s.h2}>How {BRAND.name} treats your data.</h2>
             <div className={s.trust}>
-              <div className={s.trustItem}><b>No passwords</b>Sign in with a one-time link to your email.</div>
+              <div className={s.trustItem}><b>No password needed</b>Sign in with a one-time link to your email, or set a password.</div>
               <div className={s.trustItem}><b>Not for sale</b>{BRAND.name} shows no ads, uses no tracking cookies, and never sells your data.</div>
               <div className={s.trustItem}><b>Leave any time</b>Export your board, or delete everything from Settings.</div>
               <div className={s.trustItem}><b>Open source</b>Read every line on <a href={BRAND.repo}>GitHub</a>.</div>

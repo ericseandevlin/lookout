@@ -52,6 +52,6 @@ export function checkStory(d: Drafted, a: { storyId?: string; storyAsk?: string 
   const q = ask || `Has ${company}'s work, or what it stands for, touched your life?`;
   return {
     ...d,
-    note: [d.note, `None of your stories fits ${company}, so the letter has no personal line. ${q} If so, add it under Personal stories on your profile and redraft the letter.`].filter(Boolean).join(" "),
+    note: [d.note, `None of your stories fits ${company}, so the letter has no personal line. ${q} If so, add it under Personal stories (Search profile, Application answers tab) and redraft the letter.`].filter(Boolean).join(" "),
   };
 }

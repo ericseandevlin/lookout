@@ -334,6 +334,10 @@ Read the resume before you write a reason it may not fit. Never claim a gap the 
  * One failed batch is skipped, but when every batch fails the run fails, so an outage isn't reported as "no matching
  * roles" and counted as today's search (#920).
  */
+/** The progress line for one scoring batch. "of 12" keeps "postings 1 to 4" from reading as a 1-to-4 score (#2349). */
+export const scoringStep = (start: number, size: number, total: number) =>
+  `Scoring ${total === 1 ? "the posting" : size === 1 ? `posting ${start + 1} of ${total}` : `postings ${start + 1} to ${start + size} of ${total}`} against your profile`;
+
 export async function scorePages(ctx: Context, pages: Page[], usage: Usage, report?: Report, strict = false): Promise<ScoredT[]> {
   const out: ScoredT[] = [];
   const batches = Math.ceil(pages.length / BATCH);
@@ -341,7 +345,7 @@ export async function scorePages(ctx: Context, pages: Page[], usage: Usage, repo
   for (let i = 0; i < pages.length; i += BATCH) {
     const batch = pages.slice(i, i + BATCH);
     const n = i / BATCH + 1;
-    await report?.(75 + (20 * (n - 1)) / Math.max(1, batches), `Scoring ${batch.length === 1 ? "the posting" : `postings ${i + 1} to ${i + batch.length}`} against your profile`);
+    await report?.(75 + (20 * (n - 1)) / Math.max(1, batches), scoringStep(i, batch.length, pages.length));
     const body = batch.map((p, j) => `[${j}] URL: ${p.url}\n${p.text}`).join("\n\n=====\n\n");
     try {
       const res = await completeJSON({
