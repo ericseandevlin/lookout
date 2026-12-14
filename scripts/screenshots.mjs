@@ -43,7 +43,7 @@ try {
   await page.waitForURL("**/finds");
   const rows = page.locator('[role="row"]');
   await rows.nth(8).waitFor(); // header + the eight demo finds
-  const firstFind = page.getByRole("button", { name: "Director of Events at Harbor Hall" });
+  const firstFind = page.getByRole("button", { name: "Director of Events at Harbor Hall", exact: true });
   const drawer = page.getByRole("dialog", { name: "Director of Events at Harbor Hall" });
   await settle();
 
@@ -109,7 +109,7 @@ try {
   await page.close();
   const still = await context.newPage();
   await still.goto(new URL("/finds", link).href);
-  await still.getByRole("button", { name: "Director of Events at Harbor Hall" }).click();
+  await still.getByRole("button", { name: "Director of Events at Harbor Hall", exact: true }).click();
   await still.getByRole("dialog", { name: "Director of Events at Harbor Hall" }).waitFor();
   await still.mouse.move(WIDTH - 10, HEIGHT - 10);
   await still.evaluate(() => document.fonts.ready);
