@@ -213,8 +213,15 @@ describe("extension fill: choices", () => {
 
   it("does not match a $ answer to a blank placeholder option (#722)", async () => {
     const p = page(`<label for="s">Desired salary range</label><select id="s"><option value="">  </option><option value="a">$100,000 - $150,000</option><option value="b">$150,000+</option></select>`);
-    const [r] = await p.fill({ steps: [{ prompt: "Desired salary range", kind: "choice", content: "$185,000", options: ["", "$100,000 - $150,000", "$150,000+"] }] });
+    const [r] = await p.fill({ steps: [{ prompt: "Desired salary range", kind: "choice", content: "$95,000", options: ["", "$100,000 - $150,000", "$150,000+"] }] });
     expect(r).toMatchObject({ ok: false, how: "option not in the list" });
+  });
+
+  it("selects the pay band that holds a $ answer (#2322)", async () => {
+    const p = page(`<label for="s">Desired salary range</label><select id="s"><option value="">  </option><option value="a">$100,000 - $150,000</option><option value="b">$150,000+</option></select>`);
+    const [r] = await p.fill({ steps: [{ prompt: "Desired salary range", kind: "choice", content: "$185,000", options: ["", "$100,000 - $150,000", "$150,000+"] }] });
+    expect(r).toMatchObject({ ok: true, how: "selected" });
+    expect(p.value("#s")).toBe("b");
   });
 
   it("selects the <select> option the answer means, not one that only starts with its letters (#644)", async () => {
@@ -1078,9 +1085,29 @@ describe("extension probe and submit watch", () => {
       expect(p.value("#y")).toBe(want);
     });
 
+  it('a years field answered "18 months" gets 1.5, not 18 (#2311)', async () => {
+    const p = page(`<label for="y">Years of experience</label><input id="y" type="number" step="any">`);
+    await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "18 months", required: true }] });
+    expect(p.value("#y")).toBe("1.5");
+  });
+
+  it('a years field answered "Since 2016" never gets 2016 (#2315)', async () => {
+    const p = page(`<label for="y">Years of experience</label><input id="y" type="number" step="any">`);
+    await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "Since 2016", required: true }] });
+    expect(p.value("#y")).toBe(String(new Date().getFullYear() - 2016));
+  });
+
+  it('a years field answered "8 years and 6 months" gets 8.5, and "A year and a half" 1.5 (#2314)', async () => {
+    for (const [content, want] of [["8 years and 6 months", "8.5"], ["A year and a half", "1.5"]]) {
+      const p = page(`<label for="y">Years of experience</label><input id="y" type="number" step="any">`);
+      await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content, required: true }] });
+      expect(p.value("#y")).toBe(want);
+    }
+  });
+
   it("a number field with no number in the answer is not filled (#1140)", async () => {
     const p = page(`<label for="y">Years of experience</label><input id="y" type="number">`);
-    const log = await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "Over a decade", required: true }] });
+    const log = await p.fill({ steps: [{ prompt: "Years of experience", kind: "text", content: "Open to discuss", required: true }] });
     expect(p.value("#y")).toBe("");
     expect(log[0]).toMatchObject({ ok: false, how: "number field, answer has no number" });
   });

@@ -1,8 +1,9 @@
 import { PRIVACY_VERSION } from "@/lib/legal";
 import { H, LEGAL_CONTACT as CONTACT, LegalPage } from "@/components/LegalPage";
 import { BRAND } from "@/lib/brand";
+import { INDEXABLE } from "@/lib/seo";
 
-export const metadata = { title: `Privacy · ${BRAND.name}` };
+export const metadata = { title: `Privacy · ${BRAND.name}`, robots: INDEXABLE };
 export const dynamic = "force-dynamic";
 
 /** Plain-language privacy page. Keep it true: update it whenever what's stored or who sees it changes, and bump PRIVACY_VERSION in lib/legal.ts. */

@@ -10,7 +10,7 @@ describe("extractJson", () => {
 
 import { afterEach, vi } from "vitest";
 import { z } from "zod";
-import { AiConfigError, completeJSON, emptyUsage, testModel } from "./llm";
+import { AiConfigError, busyWaitMs, completeJSON, emptyUsage, testModel } from "./llm";
 import type { AiConfig } from "@/lib/config";
 
 const cfg: AiConfig = { provider: "openai", baseUrl: "https://llm.example/v1", model: "m", apiKey: "k", priceIn: 1, priceOut: 2, jsonMode: "schema", privacy: "strict" };
@@ -80,11 +80,28 @@ describe("completeJSON (OpenAI-compatible)", () => {
     const mandatory = new Response(JSON.stringify({ error: { message: "Reasoning is mandatory for this endpoint and cannot be disabled.", code: 400 } }), { status: 400 });
     const f = vi.fn().mockResolvedValueOnce(mandatory).mockImplementation(async () => reply('{"ok":true}'));
     vi.stubGlobal("fetch", f);
-    const out = await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: { ...cfg, baseUrl: "https://openrouter.ai/api/v1", jsonMode: "schema" } });
+    const out = await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: { ...cfg, baseUrl: "https://openrouter.ai/api/v1", model: "needs-thinking-2012", jsonMode: "schema" } });
     expect(out).toEqual({ ok: true });
     const second = JSON.parse(f.mock.calls[1][1].body);
     expect(second.reasoning).toEqual({ effort: "low" });
     expect(second.response_format.type).toBe("json_schema");
+  });
+
+  it("remembers that a model needs thinking, so later calls don't fail first (#2186)", async () => {
+    const mandatory = new Response(JSON.stringify({ error: { message: "Reasoning is mandatory for this endpoint and cannot be disabled.", code: 400 } }), { status: 400 });
+    const f = vi.fn().mockResolvedValueOnce(mandatory).mockImplementation(async () => reply('{"ok":true}'));
+    vi.stubGlobal("fetch", f);
+    const or = { ...cfg, baseUrl: "https://openrouter.ai/api/v1", model: "needs-thinking-2186" };
+    await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: or });
+    expect(f).toHaveBeenCalledTimes(2);
+    await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: or, maxTokens: 300 });
+    expect(f).toHaveBeenCalledTimes(3);
+    const third = JSON.parse(f.mock.calls[2][1].body);
+    expect(third.reasoning).toEqual({ effort: "low" });
+    expect(third.max_tokens).toBe(8000);
+    // Other models still start with thinking off.
+    await completeJSON({ name: "t", schema, system: "s", user: "u", usage: emptyUsage(), cfg: { ...or, model: "other" } });
+    expect(JSON.parse(f.mock.calls[3][1].body).reasoning).toEqual({ enabled: false });
   });
 
   it("retries a cut-off reply with more room, and says so if it stays cut off (#188)", async () => {
@@ -135,6 +152,52 @@ describe("testModel (Admin > AI settings, Test)", () => {
   it("passes a model API error through to the admin (#478)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("bad key", { status: 401 })));
     await expect(testModel(cfg)).rejects.toThrow(/ping: model API 401: bad key/);
+  });
+
+  it("names a rate limit or overload as AiBusyError, so routes say the AI is busy (#1662)", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const status of [429, 503, 529]) {
+        const f = vi.fn().mockImplementation(async () => new Response("rate-limited upstream", { status }));
+        vi.stubGlobal("fetch", f);
+        const done = expect(testModel(cfg)).rejects.toMatchObject({ name: "AiBusyError" });
+        await vi.runAllTimersAsync();
+        await done;
+        // Asked twice more before giving up (#2307).
+        expect(f).toHaveBeenCalledTimes(3);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits and asks a busy host again, and the waits are not tries at the answer (#2307)", async () => {
+    vi.useFakeTimers();
+    try {
+      const busy = () => new Response("temporarily rate-limited upstream", { status: 429 });
+      const bad = () => reply("not json");
+      // Two busy answers between two bad replies and a good one: every try at the answer is still there.
+      const f = vi.fn().mockResolvedValueOnce(busy()).mockResolvedValueOnce(bad()).mockResolvedValueOnce(busy()).mockResolvedValueOnce(bad()).mockResolvedValueOnce(reply('{"ok":true}'));
+      vi.stubGlobal("fetch", f);
+      const out = completeJSON({ name: "t", schema: z.object({ ok: z.boolean() }), system: "s", user: "u", usage: emptyUsage(), cfg });
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(f).toHaveBeenCalledTimes(1);
+      await vi.runAllTimersAsync();
+      expect(await out).toEqual({ ok: true });
+      expect(f).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits as long as Retry-After says, up to 8 seconds (#2307)", () => {
+    expect(busyWaitMs("3", 0)).toBe(3000);
+    expect(busyWaitMs("0.5", 1)).toBe(500);
+    expect(busyWaitMs("120", 0)).toBe(8000);
+    expect(busyWaitMs(null, 0)).toBe(2000);
+    expect(busyWaitMs(null, 1)).toBe(4000);
+    // An HTTP date or junk falls back to the plain wait.
+    expect(busyWaitMs("Wed, 21 Oct 2026 07:28:00 GMT", 0)).toBe(2000);
   });
 });
 

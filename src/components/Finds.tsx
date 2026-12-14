@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  cellQuiet, cellText, dueDays, isNewFind, postedDays, scoreStyle, shortDate, slugOf, stageChoices, stageStyle,
+  cellQuiet, cellText, dueDays, isNewFind, postedDays, scoreStyle, slugOf, stageChoices, stageStyle, updatedLabel,
 } from "@/lib/board";
 import { kindOf } from "@/lib/kinds";
 import type { Find } from "@/lib/types";
@@ -205,7 +205,7 @@ export function Finds() {
 
   const sub = state.running
     ? state.running === "url" ? "Reading the posting you added…" : `${BRAND.name} is searching for new ${cfg.noun.many}…`
-    : state.lastRunAt ? `Updated ${shortDate(state.lastRunAt)}` : finds.length ? `${tally.all} ${cfg.noun.many}` : "No searches yet";
+    : state.lastRunAt ? updatedLabel(state.lastRunAt, now) : finds.length ? `${tally.all} ${cfg.noun.many}` : "No searches yet";
 
   return (
     <>
@@ -348,10 +348,10 @@ export function Finds() {
                   >
                     <div role="cell" style={{ display: "flex", gap: 6, alignItems: "center", position: "relative" }}>
                       {isNew(f) && <span data-tip="New this week" style={{ position: "absolute", left: -15, top: "50%", marginTop: -4, width: 8, height: 8, borderRadius: "50%", background: "#427D33" }} />}
-                      <IconBtn tip={f.pinned ? "Unpin" : "Pin"} onClick={() => toggle(f, "pinned")} pressed={f.pinned} style={iconState(f.pinned)}>
+                      <IconBtn tip={f.pinned ? "Unpin" : "Pin"} label={`${f.pinned ? "Unpin" : "Pin"}: ${f.role} at ${f.company}`} onClick={() => toggle(f, "pinned")} pressed={f.pinned} style={iconState(f.pinned)}>
                         <PinIcon size={15} sw={f.pinned ? 2.4 : 1.8} />
                       </IconBtn>
-                      <IconBtn tip={f.archived ? "Restore" : "Archive"} onClick={() => toggle(f, "archived")} pressed={f.archived} style={iconState(f.archived)}>
+                      <IconBtn tip={f.archived ? "Restore" : "Archive"} label={`${f.archived ? "Restore" : "Archive"}: ${f.role} at ${f.company}`} onClick={() => toggle(f, "archived")} pressed={f.archived} style={iconState(f.archived)}>
                         <ArchiveIcon size={15} sw={f.archived ? 2.4 : 1.8} />
                       </IconBtn>
                     </div>
@@ -377,6 +377,9 @@ export function Finds() {
                     <div role="cell" style={{ position: "relative", paddingRight: 16 }}>
                       <button
                         data-tip="Change stage"
+                        aria-label={`Stage: ${f.stage}, ${f.role} at ${f.company}`}
+                        aria-haspopup="menu"
+                        aria-expanded={stageMenu === f.id && menuSurface === "desk"}
                         onClick={(e) => toggleStageMenu(e, f.id, "left")}
                         style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 999, fontSize: font.base, fontWeight: 600, border: "1.5px solid rgba(29,26,15,.14)", background: st.bg, color: st.ink, cursor: "pointer", whiteSpace: "nowrap" }}
                       >
@@ -422,7 +425,7 @@ export function Finds() {
                         {cfg.board.columns[2].key === "comp" && <CompCompare f={f} current={currentComp} />}
                       </div>
                       <div style={{ position: "relative", flex: "none" }}>
-                        <button onClick={(e) => toggleStageMenu(e, f.id, "right")} style={{ display: "inline-flex", alignItems: "center", gap: 4, height: 26, padding: "0 8px 0 10px", borderRadius: 999, fontSize: font.base, fontWeight: 600, border: "1.5px solid rgba(29,26,15,.14)", background: st.bg, color: st.ink, cursor: "pointer", whiteSpace: "nowrap" }}>
+                        <button aria-label={`Stage: ${f.stage}, ${f.role} at ${f.company}`} aria-haspopup="menu" aria-expanded={stageMenu === f.id && menuSurface === "mob"} onClick={(e) => toggleStageMenu(e, f.id, "right")} style={{ display: "inline-flex", alignItems: "center", gap: 4, height: 26, padding: "0 8px 0 10px", borderRadius: 999, fontSize: font.base, fontWeight: 600, border: "1.5px solid rgba(29,26,15,.14)", background: st.bg, color: st.ink, cursor: "pointer", whiteSpace: "nowrap" }}>
                           {f.stage}
                           <ChevronDown size={11} />
                         </button>

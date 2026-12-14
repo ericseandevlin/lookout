@@ -111,9 +111,71 @@ export const sameOption = (answer: string, options: string[]): string | undefine
     options.find((o) => normChoice(o) === a) ??
     options.find((o) => !!compactChoice(o) && compactChoice(o) === compactChoice(answer)) ??
     // "USA" is the option "United States", "NY" is "New York" (#2032).
-    (place ? options.find((o) => placeOf(o) === place) : undefined)
+    (place ? options.find((o) => placeOf(o) === place) : undefined) ??
+    // "7" is the option "6-9 years" (#2282).
+    options[inRange(answer, options)]
   );
 };
+
+/**
+ * The one option whose range holds a plain number answer: "7 years" is "6-9 years", "12" is "10+ years" or "10 or more
+ * years", "0.5" is "Less than 1 year" (#2282) or "1 year or less" (#2331). The units must agree when both name one, so "2 weeks" is never "1-2
+ * months", and only one option may hold it: "10" on a list with "6-10" and "10+" picks nothing. "12" is still never "1-2"
+ * (#1549). fill.js carries the same rule.
+ */
+export function inRange(answer: string, labels: string[]): number {
+  const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?)\b/;
+  // Pay bands: "$150,000", "$125k" and "150000 USD" are plain numbers, so "$150,000" is "$150,000 - $199,999" (#2322).
+  // Pounds, euros and Canadian and Australian dollars read the same way, and the currency is kept to compare (#2332).
+  const CURRENCIES: [string, RegExp][] = [
+    ["cad", /\bcad\b\s?|\bca?\$\s?/g],
+    ["aud", /\baud\b\s?|\bau?\$\s?/g],
+    ["gbp", /\bgbp\b\s?|£\s?/g],
+    ["eur", /\beur\b\s?|€\s?/g],
+    ["usd", /\busd\b\s?|(?:\bus)?\$\s?/g],
+  ];
+  const money = (t: string) => {
+    let cur = null as string | null;
+    for (const [code, re] of CURRENCIES)
+      t = t.replace(re, () => {
+        cur ??= code;
+        return "";
+      });
+    // Euros write a dot between thousands and a comma before cents: "€70.000", "70.000,00 €" (#2332).
+    if (cur === "eur") t = t.replace(/(\d)\.(?=\d{3}\b)/g, "$1").replace(/(\d),(?:00|-{1,2})(?!\d)/g, "$1");
+    const text = t
+      .replace(/(\d),(?=\d{3}\b)/g, "$1")
+      .replace(/(\d+(?:\.\d+)?)\s?k\b/g, (_, d: string) => String(Math.round(Number(d) * 1000)))
+      .replace(/(\d)\.0+\b/g, "$1");
+    return { text, cur };
+  };
+  const read = (t: string) => {
+    const { text: s, cur } = money(normChoice(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, ""));
+    const u = s.match(UNIT)?.[1];
+    return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
+  };
+  const a = read(answer);
+  if (!/^\d+(?:\.\d+)?$/.test(a.text)) return -1;
+  const n = Number(a.text);
+  const N = String.raw`(\d+(?:\.\d+)?)`;
+  const holds = (label: string) => {
+    const l = read(label);
+    if (a.unit && l.unit && a.unit !== l.unit) return false;
+    // "$80,000" never lands on a pound band (#2332).
+    if (a.cur && l.cur && a.cur !== l.cur) return false;
+    let m: RegExpMatchArray | null;
+    if ((m = l.text.match(new RegExp(`^(?:between )?${N} ?(?:-|to|and) ?${N}$`)))) return n >= +m[1] && n <= +m[2];
+    if ((m = l.text.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return n >= +m[1];
+    if ((m = l.text.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return n > +m[1];
+    if ((m = l.text.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return n < +m[1];
+    if ((m = l.text.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return n <= +m[1];
+    // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
+    if ((m = l.text.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return n <= +m[1];
+    return l.text === a.text;
+  };
+  const hits = labels.flatMap((l, i) => (holds(l) ? [i] : []));
+  return hits.length === 1 ? hits[0] : -1;
+}
 
 /**
  * Which option labels to tick on a "select any that apply" question (#165). One answer per line.
@@ -149,6 +211,9 @@ export function pickOne(answer: string, labels: string[]): number {
   if (named >= 0) return named;
   const [hit] = pickOptions(answer, labels);
   if (hit != null) return labels.indexOf(hit);
+  // "7 years" is the option "6-9 years" (#2282).
+  const ranged = inRange(answer, labels);
+  if (ranged >= 0) return ranged;
   const same = (x: string, y: string) => !!x && !!y && (x === y || x.startsWith(y.slice(0, 80)) || y.startsWith(x.slice(0, 80)));
   return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && same(norm(l), a));
 }
@@ -172,9 +237,10 @@ export function pickOne(answer: string, labels: string[]): number {
  * "Thanks again for applying" count (#1875).
  * "Your application is submitted", "is now submitted" and "Your submission is received" count, but not "is not submitted",
  * "Make sure your application is submitted" or "is submitted only after the last step" (#1886).
+ * Nor "Make sure your application has been submitted", "Check that your application was received" (#2250).
  * extension/firefox/fill.js and background.js carry the same pattern.
  */
-export const CONFIRMATION = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?<!\b(?:could(?:n['’]t| not)|can(?:['’]t|not)|(?:unable|failed) to)\s+(?:confirm|verify|tell|determine|check|ensure|guarantee)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you)(?: (?:so (?:very )?much|very much|again))? for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) is (?:now )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+(?:unsuccessfully|only|once|when|after|until|if)\b)|application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$))|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)application (?:for|to|with) [^.!?\n]{1,80}? (?:is|has been|was) (?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<=(?:^|[.!?\n])\s*)you applied (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?(?=\s*(?:[.!\n]|$))|\byour application is (?:now )?on its way\b|(?:^|\n)\s*applied!(?=\s*(?:\n|$)))/i;
+export const CONFIRMATION = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?<!\b(?:could(?:n['’]t| not)|can(?:['’]t|not)|(?:unable|failed) to)\s+(?:confirm|verify|tell|determine|check|ensure|guarantee)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you)(?: (?:so (?:very )?much|very much|again))? for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) is (?:now )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+(?:unsuccessfully|only|once|when|after|until|if)\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$))|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)application (?:for|to|with) [^.!?\n]{1,80}? (?:is|has been|was) (?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<=(?:^|[.!?\n])\s*)you applied (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?(?=\s*(?:[.!\n]|$))|\byour application is (?:now )?on its way\b|(?:^|\n)\s*applied!(?=\s*(?:\n|$)))/i;
 
 /**
  * Whether an answer reads as one for a checkbox at all: a yes, a no or nothing. A text answer ("https://linkedin.com/in/...")

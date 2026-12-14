@@ -1,5 +1,5 @@
 /* Landing page (#600). Colors match src/lib/tokens.ts and globals.css. */
-.page { background: #EFEEEC; color: #1D1A0F; min-height: 100vh; overflow-x: hidden; }
+.page { background: #EFEEEC; color: #1D1A0F; min-height: 100dvh; overflow-x: hidden; }
 .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
 .nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; gap: 16px; }
 .navLinks { display: flex; align-items: center; gap: 22px; font-size: var(--text-md); font-weight: 600; }

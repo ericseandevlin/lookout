@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, pickOne, pickOptions, placeName, placeOf, planFill, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, inRange, pickOne, pickOptions, placeName, placeOf, planFill, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -143,7 +143,9 @@ describe("checksBox (#669)", () => {
 
 describe("blank options (#722)", () => {
   it("never prefix-match an answer that starts with a symbol", () => {
-    expect(pickOne("$185,000", ["  ", "$100,000 - $150,000", "$150,000+"])).toBe(-1);
+    expect(pickOne("$95,000", ["  ", "$100,000 - $150,000", "$150,000+"])).toBe(-1);
+    // The band that holds it is still picked, by range, never by prefix (#2322).
+    expect(pickOne("$185,000", ["  ", "$100,000 - $150,000", "$150,000+"])).toBe(2);
     expect(pickOptions("(none)", [" ", "Figma"])).toEqual([]);
     expect(pickOne("$150,000+", ["", "$150,000+"])).toBe(1);
     // #1255
@@ -183,8 +185,9 @@ describe("pickOne (#695)", () => {
     expect(pickOne("No", ["None", "Yes"])).toBe(-1);
   });
   it("never joins two numbers into one: '12' is not the '1-2' range (#1549)", () => {
-    expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years", "10+ years"])).toBe(-1);
-    expect(sameOption("12", ["0-1", "1-2", "3-5", "6-10", "10+"])).toBeUndefined();
+    // Never "1-2 years"; "10+ years" holds it (#2282).
+    expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years", "10+ years"])).toBe(4);
+    expect(sameOption("12", ["0-1", "1-2", "3-5", "6-10", "10+"])).toBe("10+");
     expect(sameOption("12 weeks", ["Immediately", "1-2 weeks", "1 month"])).toBeUndefined();
     expect(sameOption("15", ["1.5", "2"])).toBeUndefined();
     expect(pickOptions("15 years", ["1-5 years", "6-10 years", "11-15 years", "15+ years"])).not.toContain("1-5 years");
@@ -285,6 +288,9 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Your application is received.",
       "Your submission is received",
       "Your application is successfully submitted.",
+      // #2250: still sent
+      "Your application has been submitted. Make sure to check your email.",
+      "Thanks! Your application to Acme was received.",
       // #1992
       "Your application to Acme is complete.",
       "Thanks! Your application for Product Designer has been completed.",
@@ -387,6 +393,13 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Make sure your application is submitted by Friday.",
       "Please check that your application is received.",
       "Your application is submitted only after the last step.",
+      // #2250
+      "Please make sure your application has been submitted before closing this window.",
+      "Check that your application was received.",
+      "Verify your application has been submitted.",
+      "Ensure that your application has been received.",
+      "To confirm your application was submitted, check your email.",
+      "Make sure your application to Acme has been submitted.",
       // #1992
       "Make sure your application to Acme is complete.",
       "Please check that your application for this role is complete.",
@@ -471,5 +484,74 @@ describe("country and state short forms (#2032)", () => {
     expect(placeName("DC")).toBe("District of Columbia");
     expect(placeName("Paris")).toBeNull();
     expect(placeOf("ny")).toBeNull();
+  });
+});
+
+describe("a number answer picks the range that holds it (#2282)", () => {
+  const years = ["0-2 years", "3-5 years", "6-9 years", "10+ years"];
+  it("picks the one range on a dropdown", () => {
+    expect(pickOne("7 years", years)).toBe(2);
+    expect(pickOne("7", years)).toBe(2);
+    expect(pickOne("12", years)).toBe(3);
+    expect(pickOne("12", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years", "10 or more years"])).toBe(4);
+    expect(pickOne("0.5", ["Less than 1 year", "1-2 years", "3-5 years"])).toBe(0);
+    expect(pickOne("11", ["1 to 5 years", "6 to 10 years", "More than 10 years"])).toBe(2);
+    expect(pickOne("7 years of experience", ["1 to 5 years", "6 to 10 years", "More than 10 years"])).toBe(1);
+  });
+  it("keeps a saved or drafted number in the form's spelling", () => {
+    expect(sameOption("7", ["0-2", "3-5", "6-9", "10+"])).toBe("6-9");
+  });
+  it("needs the units to agree and only one range to hold it", () => {
+    expect(pickOne("2 weeks", ["Immediately", "1-2 weeks", "1 month"])).toBe(1);
+    expect(pickOne("2 weeks", ["Immediately", "1-2 months", "3 months"])).toBe(-1);
+    expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
+    expect(inRange("2.5", years)).toBe(-1);
+  });
+  it("reads a pay answer against pay bands (#2322)", () => {
+    const bands = ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999", "$200,000 or more"];
+    for (const a of ["$150,000", "150000", "150,000", "$150k", "$150,000 per year", "$150,000.00", "$150k/yr", "USD 150,000", "150000 USD"]) expect(pickOne(a, bands), a).toBe(2);
+    expect(pickOne("$95,000", bands)).toBe(0);
+    expect(pickOne("$250,000", bands)).toBe(3);
+    expect(sameOption("$160,000", bands)).toBe("$150,000 - $199,999");
+    const k = ["$100k-$125k", "$125k-$150k", "$150k-$175k", "$175k+"];
+    expect(pickOne("$160,000", k)).toBe(2);
+    expect(pickOne("$190k", k)).toBe(3);
+    // A boundary two bands share picks nothing, as for years.
+    expect(inRange("$150,000", k)).toBe(-1);
+    expect(pickOne("$60/hour", ["$40-$50/hr", "$51-$70/hr", "$71+/hr"])).toBe(1);
+    expect(pickOne("$60/hour", ["$100k-$125k", "$125k+"])).toBe(-1);
+  });
+  it("reads a bound written after the number: '1 year or less', '$100,000 and under' (#2331)", () => {
+    expect(pickOne("0.5", ["1 year or less", "2-4 years", "5+ years"])).toBe(0);
+    expect(pickOne("1", ["2 years or fewer", "3-5 years", "6+ years"])).toBe(0);
+    expect(pickOne("2", ["2 years or fewer", "3-5 years", "6+ years"])).toBe(0);
+    expect(pickOne("4 years", ["2 years or fewer", "3-5 years", "6+ years"])).toBe(1);
+    expect(pickOne("$80,000", ["$100,000 or less", "$100,001 - $150,000", "$150,001 and above"])).toBe(0);
+    expect(pickOne("$90k", ["$100,000 and under", "$100,001 - $150,000"])).toBe(0);
+    expect(pickOne("1", ["1 year or below", "2 or more years"])).toBe(0);
+    expect(sameOption("0", ["1 year or less", "2-4 years"])).toBe("1 year or less");
+    // A bound two options share still picks nothing.
+    expect(inRange("2", ["2 years or less", "2-4 years"])).toBe(-1);
+  });
+  it("reads a pay answer in pounds, euros and other dollars against bands in the same currency (#2332)", () => {
+    const gbp = ["£50,000 - £74,999", "£75,000 - £99,999", "£100,000+"];
+    for (const a of ["£80,000", "80000 GBP", "GBP 80,000", "£80k", "80,000"]) expect(pickOne(a, gbp), a).toBe(1);
+    expect(sameOption("£120,000", gbp)).toBe("£100,000+");
+    const eur = ["Unter 50.000 €", "€50.000 - €69.999", "€70.000 - €89.999", "€90.000+"];
+    for (const a of ["€75.000", "75.000 €", "75.000,00 €", "EUR 75,000", "€75k", "75000 EUR"]) expect(pickOne(a, eur), a).toBe(2);
+    expect(pickOne("C$110,000", ["CA$100,000 - CA$124,999", "CA$125,000+"])).toBe(0);
+    expect(pickOne("130000 CAD", ["C$100k-C$125k", "C$125k+"])).toBe(1);
+    expect(pickOne("A$140,000", ["AUD 120,000 - 149,999", "AUD 150,000+"])).toBe(0);
+    // The currency must agree when both name one.
+    expect(inRange("$80,000", gbp)).toBe(-1);
+    expect(inRange("£80,000", ["$75,000 - $99,999", "$100,000+"])).toBe(-1);
+    expect(inRange("US$80,000", ["C$75,000 - C$99,999", "$75,000 - $99,999"])).toBe(1);
+    // Years and other numbers keep their dots.
+    expect(pickOne("1.5", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(1);
+  });
+  it("reads only a plain number: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
+    expect(inRange("7+ years", years)).toBe(-1);
+    expect(inRange("About seven", years)).toBe(-1);
+    expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years"])).toBe(-1);
   });
 });

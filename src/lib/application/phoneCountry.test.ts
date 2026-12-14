@@ -7,7 +7,7 @@ describe("phoneCountry (#1794)", () => {
     ["+49 30 123456", "Germany"],
     ["0041 44 668 18 00", "Switzerland"],
     ["+353 1 234 5678", "Ireland"],
-    ["+852 2123 4567", "Hong Kong"],
+    ["+852 2123 4567", "Hong Kong SAR China"],
     ["+86 10 1234 5678", "China"],
     ["+(61) 2 9876 5432", "Australia"],
     ["+1 415 555 0100", "United States"],
@@ -63,5 +63,34 @@ describe("more dial codes (#1876)", () => {
   it("no code is the start of another, so the longest match is the only one", () => {
     const codes = Object.keys(DIAL);
     for (const a of codes) for (const b of codes) if (a !== b) expect(b.startsWith(a), `${a} starts ${b}`).toBe(false);
+  });
+});
+
+describe("Greenhouse's names and the rest of the codes (#2256)", () => {
+  it.each([
+    ["+420 222 123 456", "Czechia"],
+    ["+387 33 123 456", "Bosnia & Herzegovina"],
+    ["+852 2123 4567", "Hong Kong SAR China"],
+    ["+853 2812 3456", "Macao SAR China"],
+    ["+970 2 123 4567", "Palestinian Territories"],
+    ["+243 81 234 5678", "Congo - Kinshasa"],
+    ["+242 06 123 4567", "Congo - Brazzaville"],
+    ["+225 07 12 34 56 78", "Côte d’Ivoire"],
+    ["+262 692 12 34 56", "Réunion"],
+    ["+590 690 12 34 56", "Guadeloupe"],
+    ["+599 9 123 4567", "Curaçao"],
+    ["+670 7723 4567", "Timor-Leste"],
+    ["+689 87 12 34 56", "French Polynesia"],
+    ["+850 2 123 4567", "North Korea"],
+  ])("%s dials from %s", (phone, country) => {
+    expect(phoneCountry(phone)).toBe(country);
+  });
+
+  it("each name picks Greenhouse's option, and never a longer one", () => {
+    expect(countryOption("Hong Kong SAR China").test("Hong Kong SAR China")).toBe(true);
+    expect(countryOption("Bosnia & Herzegovina").test("Bosnia & Herzegovina +387")).toBe(true);
+    expect(countryOption("Congo - Kinshasa").test("Congo - Brazzaville")).toBe(false);
+    expect(countryOption("Myanmar").test("Myanmar (Burma)")).toBe(true);
+    expect(countryOption("Samoa").test("American Samoa")).toBe(false);
   });
 });

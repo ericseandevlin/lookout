@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {}, schema: {} }));
 import { answersBox, checksBox, pickOne, pickOptions, placeName, placeOf } from "@/lib/application/fillPlan";
-import { dateAnswer, numberAnswer } from "@/lib/application/submit";
+import { dateAnswer, numberAnswer, numberIn } from "@/lib/application/submit";
 
 /**
  * fill.js can't import from src, so it carries its own copies of the worker's answer rules (#1541). Each copy is pulled
@@ -29,6 +29,7 @@ function grab(name: string): string {
 
 type Rules = {
   numberAnswer: (t: string) => string;
+  numberIn: (t: string, prompt: string) => string;
   dateAnswer: (t: string) => string;
   pickOne: (a: string, labels: string[]) => number;
   placeOf: (t: string) => string | null;
@@ -37,13 +38,19 @@ type Rules = {
   checksBox: (a: string) => boolean;
   answersBox: (a: string) => boolean;
 };
-const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "pickOne", "numberAnswer", "dateAnswer"];
-const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
+const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "pickOne", "numberAnswer", "numberIn", "dateAnswer"];
+const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, numberIn, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
 
 describe("fill.js answer rules match the worker's (#1541)", () => {
   it("reads the same number", () => {
-    for (const t of ["$165,000", "$165k", "165K", "$120-150k", "120 - 150k", "100 to 120k", "$1.5M", "1.2m", "$95.50", "12", "5+ years", "Over a decade", "", "$1,200,000", "150k-180k", "about 2,000 hours", "$120 K", "$120 K - $150 K", "165 thousand", "1.2 million", "5 m", "5 months", "2 Months", "120 TO 150K", "€90.000", "90.000,00 €", "1.250.000", "$2.300K", "150 000 €", "CHF 150'000", "1\u00a0250\u00a0000", "150 000,00 €", "12 3456", "CHF 150’000", "1’250’000", "€ 90.000,-", "90.000,-- EUR", "150 000,- €", "it’s 5 years", "Between 150 and 170k", "150 and 170k", "5 years and 3 months", "1,2 Mio", "1.2 mil", "$1.2MM", "25 lakh", "30L", "25-30 lakh", "1.5 crore", "5 l", "5 mm", "3 miles", "Mid 170s", "Low 200s", "$180s", "high $90s", "late 20s", "1990s", "$120-150,000", "$120 - $150,000", "150 to 180,000", "5 - 10 years", "2 to 3", "5 to 10,000"])
+    for (const t of ["$165,000", "$165k", "165K", "$120-150k", "120 - 150k", "100 to 120k", "$1.5M", "1.2m", "$95.50", "12", "5+ years", "Over a decade", "", "$1,200,000", "150k-180k", "about 2,000 hours", "$120 K", "$120 K - $150 K", "165 thousand", "1.2 million", "5 m", "5 months", "2 Months", "120 TO 150K", "€90.000", "90.000,00 €", "1.250.000", "$2.300K", "150 000 €", "CHF 150'000", "1\u00a0250\u00a0000", "150 000,00 €", "12 3456", "CHF 150’000", "1’250’000", "€ 90.000,-", "90.000,-- EUR", "150 000,- €", "it’s 5 years", "Between 150 and 170k", "150 and 170k", "5 years and 3 months", "1,2 Mio", "1.2 mil", "$1.2MM", "25 lakh", "30L", "25-30 lakh", "1.5 crore", "5 l", "5 mm", "3 miles", "Mid 170s", "Low 200s", "$180s", "high $90s", "late 20s", "1990s", "$120-150,000", "$120 - $150,000", "150 to 180,000", "5 - 10 years", "2 to 3", "5 to 10,000", "Eight years", "twenty-five", "Twenty five years", "five to ten years", "one hundred fifty thousand", "None", "Fifty k", "Two and a half years", "2½ years", "half a year", "a decade", "A dozen years", "half a dozen", "two decades", "half a million", "Dozens of projects", "decades of experience"])
       expect(ext.numberAnswer(t), t).toBe(numberAnswer(t));
+  });
+
+  it("reads the same number in the unit the question asks (#2311)", () => {
+    const prompts = ["How many years of experience do you have with Figma?", "Months of experience", "Notice period (weeks)", "Expected salary per month", "How many hours per week can you work?", ""];
+    for (const t of ["18 months", "6 mos", "2 years", "3 weeks", "1 year", "$12,500 a month", "40 hours a week", "150k per year", "5 years and 3 months", "Eight months", "A year and a half", "About a year", "Less than a year", "8 years, 6 months", "one year and six months", "8 yrs 6 mos", "half a year", "$5,000 a month", "a month and a half", "Since 2016", "Since March 2019", "Started in 2016", "10 years (since 2016)", "2016", "From 2016 to 2020", "from 2016 until 2019", "Started in 2016, left in 2019", "From March 2016 to September 2019", "From 2016-2020", "From 2020 to 2016", "Since 2016, with a 2 year break", "Less than 1 year", "less than one year", "Under 1 month", "5 years, less than 1 year in management"])
+      for (const p of prompts) expect(ext.numberIn(t, p), `${t} | ${p}`).toBe(numberIn(t, p));
   });
 
   it("reads the same date", () => {
@@ -153,8 +160,19 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["USA", "UK", "Canada"],
       ["New Jersey", "New York", "Nevada", "Indiana", "District of Columbia"],
       ["NY", "NJ", "IN", "DC"],
+      ["0-2 years", "3-5 years", "6-9 years", "10 or more years"],
+      ["Less than 1 year", "1 to 5 years", "6 to 10 years", "More than 10 years"],
+      ["Immediately", "1-2 weeks", "1 month", "Up to 3 months"],
+      ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999", "$200,000 or more"],
+      ["$100k-$125k", "$125k-$150k", "$150k-$175k", "$175k+"],
+      ["$40-$50 per hour", "$51-$70 per hour", "$71+ per hour"],
+      ["1 year or less", "2-4 years", "5+ years"],
+      ["$100,000 or less", "$100,001 - $150,000", "$150,001 and above"],
+      ["£50,000 - £74,999", "£75,000 - £99,999", "£100,000+"],
+      ["€50.000 - €69.999", "€70.000 - €89.999", "€90.000+"],
+      ["C$100k-C$125k", "CA$125,000+", "$100,000 - $149,999"],
     ];
-    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", ""];
+    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", "7", "7 years", "0.5", "10", "11 years of experience", "2 weeks", "2 months", "7+ years", "$150,000", "150000", "$160k", "$160,000 per year", "USD 95,000", "$60/hour", "$60", "1", "$80,000", "3", "£80,000", "80000 GBP", "€75.000", "75.000,00 €", "EUR 75,000", "C$110,000", "130000 CAD", "US$120,000", "1.5", ""];
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 

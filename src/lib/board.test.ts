@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { attrNum, attrStr, cellQuiet, cellText, compText, daysUntil, dueText, initialsOf, isNewFind, postedDays, postedText, scoreStyle, slugOf, stageChoices, stageStyle, valueText } from "./board";
+import { attrNum, attrStr, cellQuiet, cellText, compText, daysUntil, dueText, initialsOf, isNewFind, postedDays, postedText, scoreStyle, slugOf, stageChoices, stageStyle, valueText, updatedLabel } from "./board";
 import type { Find } from "./types";
 import { color } from "@/lib/tokens";
 
@@ -203,5 +203,12 @@ describe("stageChoices (#1662)", () => {
   it("keeps it with Auto-apply, or for a find already in it", () => {
     expect(stageChoices(job, true, "Applied")).toEqual({ stages: job, dividerAfter: 4 });
     expect(stageChoices(job, false, "Auto-applying").stages).toContain("Auto-applying");
+  });
+});
+
+describe("updatedLabel (#1662)", () => {
+  it("leaves the date out until the browser has the time, so server and browser render the same text", () => {
+    expect(updatedLabel("2026-12-06T00:30:00Z", null)).toBe("Updated");
+    expect(updatedLabel("2026-12-06T12:00:00Z", Date.now())).toBe("Updated Dec 6");
   });
 });

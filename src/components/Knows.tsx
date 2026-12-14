@@ -214,7 +214,7 @@ function Row({ f, onPatch, onDelete }: { f: Fact; onPatch: (p: { text?: string; 
               <textarea id={`fact-${f.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} maxLength={1000} autoFocus style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: `1.5px solid ${color.border}`, fontSize: font.base, lineHeight: 1.45, resize: "vertical" }} />
             </>
           ) : (
-            <div style={{ fontSize: font.md, lineHeight: 1.45, fontWeight: 500 }}>{f.text}</div>
+            <div style={{ fontSize: font.md, lineHeight: 1.45, fontWeight: 500, whiteSpace: "pre-line" }}>{f.text}</div>
           )}
           <div style={{ fontSize: font.sm, color: color.t2, lineHeight: 1.45 }}>
             {sourceLine(f)}{" "}

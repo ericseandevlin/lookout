@@ -34,7 +34,9 @@ export function doneStep(t: Pick<RunTally, "postings" | "known" | "dealbreaker" 
 }
 
 /** The search panel's line under "No new finds this time", when the search read postings but added none. */
-export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" | "dealbreaker" | "belowFloor" | "unscored"> | null | undefined): string {
+export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" | "dealbreaker" | "belowFloor" | "unscored"> | null | undefined, byLink = false): string {
+  // A pasted link that is already on the board: no search ran, so nothing "looks again" (walkthrough 12-08).
+  if (byLink && (t ? t.known > 0 && allKnown(t) : found > 0)) return "It's in the list below.";
   // Nothing scored at all: say that, not "read 0 matching postings" (#1456).
   if (!found && t?.unscored) return `${BRAND.name} couldn't score ${plural(t.unscored, "posting")} this time${t.known ? `, and ${t.known} ${t.known === 1 ? "is" : "are"} already on your board` : ""}. It'll read ${t.unscored === 1 ? "it" : "them"} again on your schedule.`;
   // Results already on the board are skipped before reading: nothing was read, all of it is there (#1125).
@@ -48,8 +50,8 @@ export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" 
 
 /**
  * Where the job posts dropped out, in one line, or "" (#1662). Under the floor is cut from the board (#740), so the
- * line no longer says pay "only marks a role down". Two or more off on location get their own tip, so only one
- * gets the "still on your board" note here.
+ * line no longer says pay "only marks a role down". Off on location always says it is still on the board: the tip
+ * that says so for two or more can be cut by the two-tip limit, and the line then read as left off (2026-12-10 walkthrough).
  */
 export function dropLine(t: Pick<RunTally, "known" | "dealbreaker" | "belowFloor" | "offLocation">, tips: { href?: string }[] = []): string {
   // A tip under the line already says it, with a link to change it: say it once (2026-11-27 walkthrough).
@@ -58,7 +60,7 @@ export function dropLine(t: Pick<RunTally, "known" | "dealbreaker" | "belowFloor
     t.known && `${t.known} already on your board`,
     t.dealbreaker && !tipFor("#q-q5") && `${t.dealbreaker} hit a dealbreaker`,
     t.belowFloor && !tipFor("#q-comp") && `${t.belowFloor} under your pay floor`,
-    t.offLocation && !tipFor("#q-where") && !tipFor("#q-geo") && `${t.offLocation} off on location${t.offLocation === 1 ? ", on your board marked down" : ""}`,
+    t.offLocation && !tipFor("#q-where") && !tipFor("#q-geo") && `${t.offLocation} off on location, on your board marked down`,
   ].filter(Boolean) as string[];
   return outs.length ? `Of the job posts: ${outs.join(" · ")}.` : "";
 }

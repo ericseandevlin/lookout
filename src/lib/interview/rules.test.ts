@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factKey, factsBlock, isNothing, LOCK, lockReason, showsStopNote, topicKey, withPlace } from "./rules";
+import { DONE_NOTE, factKey, factsBlock, isNothing, LOCK, lockReason, noteAction, showsStopNote, STOP_NOTE, topicKey, withPlace } from "./rules";
 import { readSetupAnswer, setupFact } from "./setup";
 
 describe("lockReason", () => {
@@ -173,5 +173,15 @@ describe("isNothing", () => {
     const r = readSetupAnswer(q, "nothing for now");
     expect(r.answers).toEqual({ q5: "nothing for now" });
     expect(r.fact).toBeNull();
+  });
+});
+
+describe("noteAction", () => {
+  // Walkthrough 12-12: after "can we do the rest another time?" the only button said Try again, as if it had failed.
+  it("is Keep going after a stop, nothing when every gap is asked, and Try again only after a failure", () => {
+    expect(noteAction(STOP_NOTE)).toBe("keep");
+    expect(noteAction(DONE_NOTE)).toBeNull();
+    expect(noteAction("Lookout couldn't pick the next question just now. Try again in a minute.")).toBe("retry");
+    expect(noteAction(null)).toBeNull();
   });
 });

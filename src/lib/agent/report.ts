@@ -38,7 +38,7 @@ export function buildTips(
     );
   }
   if (job && t.dealbreaker > 0 && a("q5")) {
-    tips.push({ text: `${plural(t.dealbreaker, "role")} hit your dealbreakers and ${t.dealbreaker === 1 ? "was" : "were"} left off. If “${clip(a("q5"), 60)}” is stricter than you mean, loosen it.`, href: "/profile#q-q5", label: "Edit dealbreakers" });
+    tips.push({ text: `${plural(t.dealbreaker, "role")} hit your dealbreakers and ${t.dealbreaker === 1 ? "was" : "were"} left off. If “${clip(a("q5").replace(/[.;,]?[ \t]*\n+\s*/g, "; "), 60)}” is stricter than you mean, loosen it.`, href: "/profile#q-q5", label: "Edit dealbreakers" });
   }
   if (t.belowFloor > 0) {
     tips.push(

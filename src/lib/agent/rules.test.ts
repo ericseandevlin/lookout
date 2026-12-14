@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, legacyFingerprint, looseModeFingerprint, listPage, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -215,6 +215,64 @@ describe("dedupe keys", () => {
     expect(looseModeFingerprint("Acme", "Senior Product Designer, Growth - Remote", "Remote")).toBe(k("Senior Product Designer"));
     expect(looseModeFingerprint("Acme", "Senior Product Designer - Remote", "Remote")).toBe(k("Senior Product Designer - Remote"));
   });
+  it("keys a metro area like its city (#2298)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const [metro, city] of [
+      ["New York City Metropolitan Area", "New York, NY"],
+      ["New York Metropolitan Area", "New York, NY"],
+      ["Greater Boston", "Boston, MA"],
+      ["Greater Seattle Area", "Seattle, WA"],
+      ["San Francisco Bay Area", "San Francisco, CA"],
+      ["Los Angeles Metropolitan Area", "Los Angeles, CA"],
+      ["Boston Metro", "Boston, MA"],
+      ["Atlanta Metro Area", "Atlanta, GA"],
+      ["Dallas Metroplex", "Dallas, TX"],
+      ["Greater Toronto Area, Canada", "Toronto, ON"],
+      ["Greater St. Louis", "Saint Louis, MO"],
+    ])
+      expect(k(metro), metro).toBe(k(city));
+    // A title that ends in its city still drops it beside a metro area.
+    expect(fingerprint("Acme", "Designer - New York", "New York City Metropolitan Area")).toBe(fingerprint("Acme", "Designer", "New York, NY"));
+    // Only whole words at the ends: other cities and a bare "Bay Area" or "Greater" stay as they are.
+    expect(k("Bay Area")).not.toBe(k("Bay"));
+    expect(k("Greater")).not.toBe(k(""));
+    expect(k("Greater Boston")).not.toBe(k("Greater Manchester"));
+    expect(k("Metropolis, IL")).not.toBe(k("Polis, IL"));
+    expect(k("Areaville")).not.toBe(k("Ville"));
+    // The key from before #2298 keeps the metro area, and is the same as the new one for a city without it.
+    expect(metroAreaFingerprint("Acme", "Designer", "Greater Boston")).not.toBe(fingerprint("Acme", "Designer", "Greater Boston"));
+    expect(metroAreaFingerprint("The Home Depot", "Designer - NYC", "NYC")).toBe(fingerprint("The Home Depot", "Designer - NYC", "NYC"));
+    // The keys before it are frozen too.
+    for (const old of [looseModeFingerprint, placedTitleFingerprint, withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint])
+      expect(old("Acme", "Designer", "Greater Boston")).not.toBe(fingerprint("Acme", "Designer", "Greater Boston"));
+  });
+  it("keys a work mode written before the place like the place alone (#2302)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const [moded, plain] of [
+      ["Hybrid - New York, NY", "New York, NY"],
+      ["Hybrid – New York, NY", "New York, NY"],
+      ["Hybrid: Boston, MA", "Boston, MA"],
+      ["Hybrid | Boston, MA", "Boston, MA"],
+      ["On-site - Austin, TX", "Austin, TX"],
+      ["Onsite - Austin, TX", "Austin, TX"],
+      ["On Site: Austin, TX", "Austin, TX"],
+      ["In-office - Chicago, IL", "Chicago, IL"],
+      ["Hybrid in New York", "New York, NY"],
+      ["hybrid in NYC", "New York, NY"],
+      ["Hybrid - Greater Boston", "Boston, MA"],
+    ])
+      expect(k(moded), moded).toBe(k(plain));
+    // A place that starts with one of the words, or a mode with nothing after it, stays as it is; Remote keeps its country.
+    expect(k("Hybrid")).not.toBe(k(""));
+    expect(k("Onsite Village, NY")).not.toBe(k("Village, NY"));
+    expect(k("Remote - US")).toBe(k("Remote, US"));
+    // The key from before #2302 keeps the mode, and is the same as the new one for a location without it.
+    expect(leadingModeFingerprint("Acme", "Designer", "Hybrid - New York, NY")).not.toBe(fingerprint("Acme", "Designer", "Hybrid - New York, NY"));
+    expect(leadingModeFingerprint("Acme", "Designer", "Greater Boston")).toBe(fingerprint("Acme", "Designer", "Greater Boston"));
+    // The keys before it are frozen too.
+    for (const old of [metroAreaFingerprint, looseModeFingerprint, placedTitleFingerprint, withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint])
+      expect(old("Acme", "Designer", "Hybrid - Paris")).not.toBe(fingerprint("Acme", "Designer", "Hybrid - Paris"));
+  });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));
     expect(fingerprint("メルカリ", "ガイド", "東京")).not.toBe(fingerprint("メルカリ", "カイト", "東京"));
@@ -307,6 +365,29 @@ describe("placesDiffer (#1285)", () => {
     expect(placesDiffer("Melbourne, Victoria", "Melbourne, FL")).toBe(true);
     expect(placesDiffer("Remote (Bavaria)", "Remote (US)")).toBe(true);
     expect(placeId("Sydney, NSW")).toBe("australia");
+  });
+
+  it("reads an Indian state code, and a state code beside a country abroad, as that country (#2299)", () => {
+    for (const [a, b] of [
+      ["Bengaluru, KA", "Bengaluru, India"],
+      ["Mumbai, MH", "Mumbai, India"],
+      ["Hyderabad, TG", "Hyderabad, India"],
+      ["Hyderabad, TS", "Hyderabad, Telangana"],
+      ["Noida, UP", "Noida, India"],
+      ["New Delhi, DL", "New Delhi, India"],
+      ["Bengaluru, KA, IN", "Bengaluru, Karnataka, India"],
+      ["Chennai, TN, India", "Chennai, India"],
+      ["Chennai, TN, India", "Chennai, Tamil Nadu"],
+      ["Barcelona, CT, Spain", "Barcelona, Spain"],
+      ["Perth, WA, Australia", "Perth, Western Australia"],
+    ]) expect(placesDiffer(a, b), `${a} | ${b}`).toBe(false);
+    expect(placeId("Chennai, TN, India")).toBe("india");
+    // A US state still differs from India, and a code with no country abroad beside it stays the US state.
+    expect(placesDiffer("Chennai, TN, India", "Nashville, TN")).toBe(true);
+    expect(placesDiffer("Chennai, TN", "Chennai, India")).toBe(true);
+    expect(placesDiffer("Austin, TX, Downtown", "Austin, TX")).toBe(false);
+    expect(placeId("Wilmington, Delaware, Germany")).toBe("us-de");
+    expect(placesDiffer("Bengaluru, KA", "Bengaluru, Germany")).toBe(true);
   });
 
   it("reads a state or country in parentheses (#1426)", () => {

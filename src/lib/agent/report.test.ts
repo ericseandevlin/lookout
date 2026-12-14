@@ -49,6 +49,12 @@ describe("buildTips", () => {
     expect(tips[1].text).not.toContain("marked down");
   });
 
+  it("quotes a dealbreaker answer on several lines with a separator between them (#1662)", () => {
+    const answers = { ...profile.answers, q5: "No relocation\nNo contract roles.\n\nNo small firms" };
+    const tip = buildTips(run({ postings: 6, dealbreaker: 1 }), { ...profile, answers }).find((t) => t.href === "/profile#q-q5");
+    expect(tip?.text).toContain("“No relocation; No contract roles; No small firms”");
+  });
+
   it("caps at two tips and never links the same field twice", () => {
     const tips = buildTips(run({ postings: 9, belowFloor: 3, offLocation: 3 }, { results: 0 }), { ...profile, answers: { q1: "PM" }, hasResume: false });
     expect(tips).toHaveLength(2);

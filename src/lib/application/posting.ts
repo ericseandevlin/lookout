@@ -81,7 +81,7 @@ export const isJunkKeyword = (term: string, posting?: string) => {
 
 export type Trap = { text: string; words: string[]; hidden: boolean };
 
-const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*(0+(\.0*)?|\.0+)(px|pt|em|rem|%)?\s*(;|"|'|!)|font-size\s*:\s*1px|opacity\s*:\s*0(\.0*)?\s*(;|"|')|(?<![\w-])color\s*:\s*(#fff(fff)?\b|white\b|rgba?\(\s*255\s*,\s*255\s*,\s*255)|(?<![\w-])(left|top|text-indent)\s*:\s*-\d{3,}|height\s*:\s*0(px)?\s*;[^"']*overflow\s*:\s*hidden|clip\s*:\s*rect\(0/i;
+const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*(0+(\.0*)?|\.0+)(px|pt|em|rem|%)?\s*(;|"|'|!)|font-size\s*:\s*1px|opacity\s*:\s*0(\.0*)?\s*(;|"|')|(?<![\w-])color\s*:\s*(#fff(fff)?\b|white\b|rgba?\(\s*255\s*,\s*255\s*,\s*255)|(?<![\w-])(left|top|text-indent)\s*:\s*-\d{3,}|height\s*:\s*0(px)?\s*;[^"']*overflow\s*:\s*hidden/i;
 
 /**
  * The same checks read one declaration at a time, so "!important" and the order of declarations don't matter (#971):
@@ -101,6 +101,11 @@ function hiddenByDeclarations(value: string) {
   const tiny = (v?: string) => zero(v) || (px(v) ?? 2) <= 1;
   // Far off screen by a margin or right/bottom offset; a small negative margin is layout, not hiding (#620).
   const offScreen = ["margin-left", "margin-top", "margin-right", "margin-bottom", "right", "bottom"].some((k) => (px(d.get(k)) ?? 0) <= -1000);
+  // A clip that leaves 1px or less either way: "rect(0 0 0 0)" or the screen-reader "rect(1px, 1px, 1px, 1px)". A clip that
+  // only starts at 0, "rect(0, 300px, 200px, 0)", shows its box (#2217).
+  const clip = d.get("clip")?.match(/^rect\(\s*(-?[\d.]+)(?:px)?[\s,]+(-?[\d.]+)(?:px)?[\s,]+(-?[\d.]+)(?:px)?[\s,]+(-?[\d.]+)(?:px)?\s*\)$/);
+  const clipped = !!clip && (Number(clip[2]) - Number(clip[4]) <= 1 || Number(clip[3]) - Number(clip[1]) <= 1);
+  const ink = color ? parseColor(color) : null;
   return (
     d.get("display") === "none" ||
     d.get("visibility") === "hidden" ||
@@ -113,23 +118,64 @@ function hiddenByDeclarations(value: string) {
     color === "transparent" ||
     (!!color && /^rgba\((.*,){3}\s*0(\.0*)?\s*\)$/.test(color)) ||
     (!!color && WHITE.test(color)) ||
+    // Near-white text, and text nearly as see-through as "opacity:0.01" (#2217).
+    (!!color && nearWhite(color)) ||
+    (!!ink && ink[3] < 0.05) ||
     // "transform:scale(0)" and "clip-path:inset(50%)" draw nothing (#1720).
     /\bscale[xy]?\(\s*0(\.0*)?\s*[,)]/.test(d.get("transform") ?? "") ||
     Number(d.get("clip-path")?.match(/^inset\(\s*(\d+(?:\.\d+)?)%/)?.[1] ?? 0) >= 50 ||
     offScreen ||
+    clipped ||
     ((zero(d.get("height")) || zero(d.get("max-height"))) && d.get("overflow") === "hidden") ||
     // The 1px box screen-reader text uses: no one sees it (#1720).
     (tiny(d.get("width")) && tiny(d.get("height")) && d.get("overflow") === "hidden")
   );
 }
 
+/**
+ * Text too close to white to read on a white page: relative luminance above 0.9, so #f5f5f5, #fefefe and snow, while
+ * #eee and #999 show (#2217). Opaque only; a see-through color is judged by its alpha.
+ */
+function nearWhite(color: string): boolean {
+  const c = parseColor(color);
+  if (!c || c[3] < 0.95) return false;
+  const [r, g, b] = c.slice(0, 3).map((v) => {
+    const x = Math.min(255, Math.max(0, v)) / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.9;
+}
+
 // White in the forms HIDDEN_STYLE's #fff and rgb(255, 255, 255) miss: "rgb(255 255 255)", "hsl(0, 0%, 100%)", "#ffffffff" (#1720).
 const WHITE = /^(?:#f{4}|#f{8}|rgba?\(\s*255\s*,?\s*255\s*,?\s*255\s*(?:[,/][^)]*)?\)|hsla?\(\s*[\d.]+(?:deg)?\s*,?\s*[\d.]+%\s*,?\s*100%\s*(?:[,/][^)]*)?\))$/;
+
+// Entities a style can be spelled with: punctuation CSS uses, plus quotes and spaces. Unknown names stay as written.
+const STYLE_ENTITIES: Record<string, string> = {
+  colon: ":", semi: ";", lpar: "(", rpar: ")", comma: ",", period: ".", excl: "!", num: "#", percnt: "%", sol: "/",
+  ast: "*", midast: "*", bsol: "\\", hyphen: "-", dash: "-", amp: "&", quot: "'", apos: "'", nbsp: " ", tab: " ", newline: " ",
+};
+
+/**
+ * A style value as a browser reads it: HTML entities decoded, then CSS comments dropped, so "display&colon;none",
+ * "&#100;isplay:none" and "display:/&ast;x&ast;/none" read as "display:none" (#2226). A decoded double quote becomes a
+ * single one, so the value's own quotes still end it.
+ */
+const cssOf = (value: string) =>
+  value
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e: string) => {
+      if (!e.startsWith("#")) return STYLE_ENTITIES[e.toLowerCase()] ?? all;
+      const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+      const c = n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : " ";
+      return c === '"' ? "'" : c;
+    })
+    .replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The style attribute's value, quoted. Unquoted as HTML allows ("style=display:none") gets quotes so the patterns' value ends still match (#967). */
 const styleOf = (attrs: string) => {
   const style = attrs.match(/\bstyle\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+)/i);
-  return style ? (/^["']/.test(style[1]) ? style[1] : `"${style[1]}"`) : null;
+  if (!style) return null;
+  const v = cssOf(style[1]);
+  return /^["']/.test(v) ? v : `"${v}"`;
 };
 
 const hiddenStyle = (value: string) => HIDDEN_STYLE.test(value) || hiddenByDeclarations(value);
@@ -143,7 +189,7 @@ const hiddenTag = (attrs: string): "hidden" | "white" | null => {
   // Hidden by its color alone, and that color is opaque white: a dark background shows it. Transparent text never shows.
   const colors = [...value.matchAll(/(?<![\w-])color\s*:([^;"']*)/gi)].map((c) => c[1].replace(/!\s*important/i, "").trim().toLowerCase());
   const opaqueWhite = (c: string) =>
-    (/^(?:#f{3}|#f{6}|white)$/.test(c) || WHITE.test(c)) && !/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$|\/\s*0(\.0*)?%?\s*\)$|^#f{3}0$|^#f{6}00$/.test(c);
+    (/^(?:#f{3}|#f{6}|white)$/.test(c) || WHITE.test(c) || nearWhite(c)) && !/^rgba\((.*,){3}\s*0(\.0*)?\s*\)$|\/\s*0(\.0*)?%?\s*\)$|^#f{3}0$|^#f{6}00$/.test(c);
   if (!colors.length || !colors.every(opaqueWhite)) return "hidden";
   return hiddenStyle(value.replace(/(?<![\w-])color\s*:[^;"']*/gi, "")) ? "hidden" : "white";
 };
@@ -267,15 +313,59 @@ function onDarkBackground(html: string, at: number, ownAttrs: string, sheet: She
   const own = tagBackground(ownAttrs, sheet);
   if (own) return own === "dark";
   let nearest: "dark" | "light" | null = null;
-  const re = /<(\w+)\b([^>]*)>/g;
-  for (let m = re.exec(html); m && m.index < at; m = re.exec(html)) {
-    if (m[0].endsWith("/>")) continue;
-    const bg = tagBackground(m[2], sheet);
+  for (let t = nextTag(html, 0); t && t.index < at; t = nextTag(html, t.end)) {
+    if (t.selfClosing) continue;
+    const bg = tagBackground(t.attrs, sheet);
     if (!bg) continue;
-    const close = closingTag(html, m[1], re.lastIndex);
+    const close = closingTag(html, t.name, t.end);
     if (!close || close.start > at) nearest = bg;
   }
   return nearest === "dark";
+}
+
+type Tag = { index: number; name: string; attrs: string; end: number; selfClosing: boolean };
+
+/**
+ * HTML elements that hold text, where "/>" means nothing: `<div style="display:none"/>` opens a div, and a browser hides
+ * all of it up to its "</div>" (#2228). On other tags "/>" still closes: void elements (<br/>, <img/>) and SVG shapes.
+ */
+const OPENS_WITH_SLASH =
+  /^(?:div|span|p|section|article|aside|header|footer|main|nav|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|caption|h[1-6]|blockquote|pre|code|figure|figcaption|details|summary|center|font|b|i|u|s|em|strong|small|big|mark|sub|sup|label|form|fieldset|legend|button|address|ins|del|q|cite|abbr|var|kbd|samp)$/i;
+
+/**
+ * The next opening tag at or after `from`. A quoted attribute value may hold ">", as a browser reads it:
+ * `<div data-x=">" style="display:none">` ends at its last ">", so its style is read (#2227). A quote with no
+ * partner ends nothing; the tag then ends at its first ">", as before.
+ */
+function nextTag(html: string, from: number): Tag | null {
+  const re = /<(\w+)\b/g;
+  re.lastIndex = from;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    let i = re.lastIndex;
+    let end = -1;
+    while (i < html.length) {
+      const c = html[i];
+      if (c === ">") {
+        end = i + 1;
+        break;
+      }
+      if (c === "=") {
+        let j = i + 1;
+        while (j < html.length && /\s/.test(html[j])) j++;
+        const q = html[j];
+        const close = q === '"' || q === "'" ? html.indexOf(q, j + 1) : -1;
+        if (close > 0) {
+          i = close + 1;
+          continue;
+        }
+      }
+      i++;
+    }
+    if (end < 0) return null;
+    const attrs = html.slice(re.lastIndex, end - 1);
+    return { index: m.index, name: m[1], attrs, end, selfClosing: attrs.endsWith("/") && !OPENS_WITH_SLASH.test(m[1]) };
+  }
+  return null;
 }
 
 /** Where the element opened just before `from` ends, counting nested tags of the same name (#616). */
@@ -286,9 +376,61 @@ function closingTag(html: string, tag: string, from: number) {
   for (let m = re.exec(html); m; m = re.exec(html)) {
     if (m[1]) {
       if (--depth === 0) return { start: m.index, end: re.lastIndex };
-    } else if (!m[0].endsWith("/>")) depth++;
+    } else if (!m[0].endsWith("/>") || OPENS_WITH_SLASH.test(tag)) depth++;
   }
   return null;
+}
+
+/** The class and id keys a selector's last compound names, all of which a tag must carry: "div.card.closed" -> .card, .closed. */
+function selectorKeys(selector: string): { keys: string[]; pseudo: boolean } {
+  const last = selector.trim().split(/(?<!\\)[\s>+~]+/).pop() ?? "";
+  const keys = [...last.matchAll(/[.#](?:\\.|[\w-])+/g)].map((k) => k[0].replace(/\\(.)/g, "$1"));
+  return { keys, pseudo: /[:[]/.test(last.replace(/\\./g, "")) };
+}
+
+type Visibility = { hidden: string[][]; shown: Set<string> };
+// A declaration that draws the element: "display:block", "visibility:visible".
+const SHOWS = /(?:^|;)\s*(?:display\s*:\s*(?!none\b)[\w-]+|visibility\s*:\s*visible\b)/i;
+// An @media or @supports block, with the rules inside it.
+const AT_RULE = /@[^{};]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g;
+
+/**
+ * What the page's <style> blocks hide by class or id: ".x{display:none}", "#x{visibility:hidden}" (#2201). Conservative,
+ * since this text also feeds the search: a rule counts only outside @media, without a pseudo-class, and not by its
+ * color (white shows on a dark band). A class any rule draws ("display:block", in @media too) is never hidden, so a
+ * collapsed panel ".panel{display:none} .panel.open{display:block}" or a responsive copy stays.
+ */
+function visibilitySheet(html: string): Visibility {
+  const vis: Visibility = { hidden: [], shown: new Set() };
+  for (const block of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    const css = block[1].replace(/\/\*[\s\S]*?\*\//g, "");
+    const nested = (css.match(AT_RULE) ?? []).join("\n");
+    for (const [src, top] of [[css.replace(AT_RULE, " "), true], [nested, false]] as const) {
+      for (const rule of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const shows = SHOWS.test(rule[2]);
+        const hides = top && hiddenStyle(`"${rule[2].replace(/(?<![\w-])color\s*:[^;]*/gi, "").replace(/"/g, "'")}"`);
+        for (const selector of rule[1].split(",")) {
+          const { keys, pseudo } = selectorKeys(selector);
+          if (shows) for (const k of keys) vis.shown.add(k);
+          if (hides && !pseudo && keys.length) vis.hidden.push(keys);
+        }
+      }
+    }
+  }
+  return vis;
+}
+
+/** Whether the page's own stylesheet hides this tag by its class or id (#2201). */
+function hiddenBySheet(attrs: string, vis: Visibility) {
+  if (!vis.hidden.length) return false;
+  const id = attrs.match(/\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const cls = attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const classes = cls ? (cls[1] ?? cls[2] ?? cls[3]).split(/\s+/).filter(Boolean) : [];
+  // A responsive variant ("hidden md:block") is drawn by a stylesheet this page doesn't inline.
+  if (classes.some((c) => c.includes(":"))) return false;
+  const own = new Set([...classes.map((c) => `.${c}`), ...(id ? [`#${(id[1] ?? id[2] ?? id[3]).trim()}`] : [])]);
+  if ([...own].some((k) => vis.shown.has(k))) return false;
+  return vis.hidden.some((keys) => keys.every((k) => own.has(k)));
 }
 
 /** Remove elements a human reader can't see. Only a scraper reads them, so they are never job content. */
@@ -297,18 +439,19 @@ export function stripHidden(html: string): { html: string; hidden: string[] } {
   let out = "";
   let at = 0;
   let sheet: Sheet | null = null;
-  const re = /<(\w+)\b([^>]*)>/g;
-  for (let m = re.exec(html); m; m = re.exec(html)) {
+  const vis = /<style\b/i.test(html) ? visibilitySheet(html) : null;
+  for (let m = nextTag(html, 0); m; m = nextTag(html, m.end)) {
+    if (m.selfClosing) continue;
     // A <template> is never drawn (#1720).
-    if (m[0].endsWith("/>")) continue;
-    const how = /^template$/i.test(m[1]) ? "hidden" : hiddenTag(m[2]);
-    if (!how || (how === "white" && onDarkBackground(html, m.index, m[2], (sheet ??= styleSheet(html))))) continue;
-    const close = closingTag(html, m[1], re.lastIndex);
+    const how = /^template$/i.test(m.name) ? "hidden" : (hiddenTag(m.attrs) ?? (vis && hiddenBySheet(m.attrs, vis) ? "hidden" : null));
+    if (!how || (how === "white" && onDarkBackground(html, m.index, m.attrs, (sheet ??= styleSheet(html))))) continue;
+    const close = closingTag(html, m.name, m.end);
     if (!close) continue;
-    const t = html.slice(re.lastIndex, close.start).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const t = html.slice(m.end, close.start).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     if (t) hidden.push(t);
     out += `${html.slice(at, m.index)} `;
-    at = re.lastIndex = close.end;
+    at = close.end;
+    m = { ...m, end: close.end };
   }
   return { html: out + html.slice(at), hidden };
 }

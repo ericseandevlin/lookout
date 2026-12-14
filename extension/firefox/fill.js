@@ -3,7 +3,7 @@
   if (window.__lookoutFill) return;
   window.__lookoutFill = true;
 
-  const THANKS = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?<!\b(?:could(?:n['’]t| not)|can(?:['’]t|not)|(?:unable|failed) to)\s+(?:confirm|verify|tell|determine|check|ensure|guarantee)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you)(?: (?:so (?:very )?much|very much|again))? for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) is (?:now )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+(?:unsuccessfully|only|once|when|after|until|if)\b)|application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$))|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)application (?:for|to|with) [^.!?\n]{1,80}? (?:is|has been|was) (?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<=(?:^|[.!?\n])\s*)you applied (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?(?=\s*(?:[.!\n]|$))|\byour application is (?:now )?on its way\b|(?:^|\n)\s*applied!(?=\s*(?:\n|$)))/i;
+  const THANKS = /(?<!\b(?:once|after|when|if|before|until|upon)\b[^.!?\n]{0,40})(?<!\b(?:could(?:n['’]t| not)|can(?:['’]t|not)|(?:unable|failed) to)\s+(?:confirm|verify|tell|determine|check|ensure|guarantee)\b[^.!?\n]{0,40})(?:thank(?:s|[ -]?you)(?: (?:so (?:very )?much|very much|again))? for (?:applying|your application|submitting|your submission)|(?<!\bno\s+)(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) (?:has been |was )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)(?:application|submission|candidacy) is (?:now )?(?:successfully )?(?:received|submitted|sent)\b(?!\s+(?:unsuccessfully|only|once|when|after|until|if)\b)|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)application (?:for|to|with) [^.!?\n]{1,80}? (?:has been|was) (?:successfully )?(?:received|submitted|sent)\b(?!\s+unsuccessfully\b)|we(?:'ve|’ve| have)? (?:successfully )?(?:received|got) your (?:application|submission)|you(?:'ve|’ve| have) (?:successfully )?submitted your (?:application|submission)\b|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bsuccessfully (?:applied|submitted)\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)\b(?:application|submission) (?:is |has been |was )?(?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<!(?:\bnot|\bnever|n't|n’t)\s+(?:(?:be|been|yet)\s+){0,2})\bapplied successfully\b|you(?:'ve|’ve| have) successfully completed (?:the|your) application\b|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?)\byour application is in(?=\s*(?:[.!\n]|$))|(?:r[eé]sum[eé]|cv) (?:has been|was) (?:successfully )?submitted\b|you(?:'ve|’ve| have) (?:successfully |now )?applied(?: (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?)?(?=\s*(?:[.!\n]|$))|(?<!\b(?:sure|ensure|check|confirm|verify)\s+(?:that\s+)?(?:your\s+|the\s+)?)application (?:for|to|with) [^.!?\n]{1,80}? (?:is|has been|was) (?:now |successfully )?completed?(?: successfully)?(?=\s*(?:[.!\n]|$))|(?<=(?:^|[.!?\n])\s*)you applied (?:to|for) (?![^.!?\n]*\b(?:before|previously|already)\b)[^.!?\n]{1,80}?(?=\s*(?:[.!\n]|$))|\byour application is (?:now )?on its way\b|(?:^|\n)\s*applied!(?=\s*(?:\n|$)))/i;
   // Lever marks required questions with "✱", others with "*": neither is part of the question (#1150). Curly quotes
   // match straight ones: "I don't wish to answer" is "I don’t wish to answer" (#1255). An en or em dash, spaced or not, is
   // a hyphen: "Yes - I am authorized" is "Yes – I am authorized" (#ISSUE).
@@ -339,6 +339,61 @@
     return p && p.replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
   }
 
+  /** Same rule as inRange in fillPlan.ts: the one option whose range holds a plain number answer, "7 years" is "6-9 years" (#2282). */
+  function inRange(answer, labels) {
+    const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?)\b/;
+    // Pay bands: "$150,000", "$125k" and "150000 USD" are plain numbers, so "$150,000" is "$150,000 - $199,999" (#2322).
+    // Pounds, euros and Canadian and Australian dollars read the same way, and the currency is kept to compare (#2332).
+    const CURRENCIES = [
+      ["cad", /\bcad\b\s?|\bca?\$\s?/g],
+      ["aud", /\baud\b\s?|\bau?\$\s?/g],
+      ["gbp", /\bgbp\b\s?|£\s?/g],
+      ["eur", /\beur\b\s?|€\s?/g],
+      ["usd", /\busd\b\s?|(?:\bus)?\$\s?/g],
+    ];
+    const money = (t) => {
+      let cur = null;
+      for (const [code, re] of CURRENCIES)
+        t = t.replace(re, () => {
+          cur = cur || code;
+          return "";
+        });
+      // Euros write a dot between thousands and a comma before cents: "€70.000", "70.000,00 €" (#2332).
+      if (cur === "eur") t = t.replace(/(\d)\.(?=\d{3}\b)/g, "$1").replace(/(\d),(?:00|-{1,2})(?!\d)/g, "$1");
+      const text = t
+        .replace(/(\d),(?=\d{3}\b)/g, "$1")
+        .replace(/(\d+(?:\.\d+)?)\s?k\b/g, (_, d) => String(Math.round(Number(d) * 1000)))
+        .replace(/(\d)\.0+\b/g, "$1");
+      return { text, cur };
+    };
+    const read = (t) => {
+      const { text: s, cur } = money(norm(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, ""));
+      const u = (s.match(UNIT) || [])[1];
+      return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
+    };
+    const a = read(answer);
+    if (!/^\d+(?:\.\d+)?$/.test(a.text)) return -1;
+    const n = Number(a.text);
+    const N = String.raw`(\d+(?:\.\d+)?)`;
+    const holds = (label) => {
+      const l = read(label);
+      if (a.unit && l.unit && a.unit !== l.unit) return false;
+      // "$80,000" never lands on a pound band (#2332).
+      if (a.cur && l.cur && a.cur !== l.cur) return false;
+      let m;
+      if ((m = l.text.match(new RegExp(`^(?:between )?${N} ?(?:-|to|and) ?${N}$`)))) return n >= +m[1] && n <= +m[2];
+      if ((m = l.text.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return n >= +m[1];
+      if ((m = l.text.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return n > +m[1];
+      if ((m = l.text.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return n < +m[1];
+      if ((m = l.text.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return n <= +m[1];
+      // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
+      if ((m = l.text.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return n <= +m[1];
+      return l.text === a.text;
+    };
+    const hits = labels.flatMap((l, i) => (holds(l) ? [i] : []));
+    return hits.length === 1 ? hits[0] : -1;
+  }
+
   /**
    * The index of the one option a dropdown answer means: exact text, then the pickOptions rule, then the long-label
    * match (first 80 characters). A plain prefix put "No" on "None of the above" (#644). Same rule as pickOne in fillPlan.ts (#695).
@@ -353,6 +408,9 @@
     if (named >= 0) return named;
     const [hit] = pickOptions(answer, labels);
     if (hit != null) return labels.indexOf(hit);
+    // "7 years" is the option "6-9 years" (#2282).
+    const ranged = inRange(answer, labels);
+    if (ranged >= 0) return ranged;
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
   }
 
@@ -363,7 +421,22 @@
     // A curly apostrophe counts the same, and ",-" after the number is no cents: "CHF 150’000", "€ 90.000,-" (#1773).
     // "1,2 Mio", "1.2 mil", "$1.2MM", "25 lakh", "30L", "1.5 crore", each end of a range scaled: same as the worker (#1863).
     const big = (u) => (/^(?:l|lakhs?|lacs?|lpa)$/i.test(u) ? 1e5 : /^(?:crores?|cr)$/i.test(u) ? 1e7 : 1e6);
+    // Zero to ninety-nine written out are digits, not before hundred, thousand, million or grand: same as the worker (#2266).
+    const units = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+    const tensW = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
     const s = String(t || "")
+      .replace(
+        new RegExp(`\\b(?:(${tensW.join("|")})(?:[\\s-](${units.slice(1, 10).join("|")}))?|(${units.join("|")}))\\b(?![\\s-]+(?:hundred|thousand|million|billion|grand)\\b)`, "gi"),
+        (_, tens, unit, alone) => String(tens ? (tensW.indexOf(tens.toLowerCase()) + 2) * 10 + (unit ? units.indexOf(unit.toLowerCase()) : 0) : units.indexOf(alone.toLowerCase())),
+      )
+      // Halves, dozens and decades: "Two and a half years" is 2.5, "a dozen" 12, "a decade" 10: same as the worker (#2270).
+      .replace(/\bhalf an? dozen\b/gi, "6")
+      .replace(/\b(?:an?|1) dozen\b/gi, "12")
+      .replace(/\b(?:an?|1) decade\b/gi, "10")
+      .replace(/(?<![\d.,])(\d{1,2}) decades\b/gi, (_, n) => String(+n * 10))
+      .replace(/(?<![\d.,])(\d+)(?:\s+and\s+an?\s+half\b|\s?½)/gi, "$1.5")
+      .replace(/(?<![\d.,])½/g, "0.5")
+      .replace(/\b(?:one[\s-])?half (?:an?|of an?) (?=[a-z])/gi, "0.5 ")
       .replace(/(?<![\d.,])(?:(\d+(?:[.,]\d{1,2})?)(\s*(?:-|–|—|to|and)\s*))?(\d+(?:[.,]\d{1,2})?)\s?(mio|mil|mn|MM|lakhs?|lacs?|L|LPA|crores?|cr)\.?(?![a-z])/gi, (all, a, sep, b, u) => {
         if ((u.toLowerCase() === "l" && u !== "L") || (u.toLowerCase() === "mm" && u !== "MM")) return all;
         const n = (x) => String(Math.round(Number(x.replace(",", ".")) * big(u)));
@@ -387,6 +460,40 @@
     // A range's second end written out covers a bare first end, as its k does: "$120-150,000" is 120000, same as the worker (#2131).
     const top = m[3] ? Number(m[3].replace(/,/g, "")) : 0;
     return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
+  }
+
+  // The number in the unit the question asks: "18 months" for a years question is 1.5. Durations only: same as the worker (#2311).
+  // "A year and a half" is 1.5 and "8 years and 6 months" 8.5: same as the worker (#2314).
+  // "Since 2016" for a years question is the years from then to today, and a lone year is no count: same as the worker (#2315).
+  // "Less than 1 year" and "Under one month" name no count, like "Less than a year": same as the worker (#2335).
+  function numberIn(t, prompt, now = new Date()) {
+    if (/^\W*(?:less than|under|fewer than|below)\s+(?:1|one|an?)\s+(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i.test(String(t || ""))) return "";
+    if (!numberAnswer(t)) t = String(t || "").replace(/(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i, (_, u, half) => `${half ? "1.5" : "1"} ${u}`);
+    const n = numberAnswer(t);
+    const unitOf = (s) => {
+      const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
+      return m ? m[1][0].toLowerCase() : null;
+    };
+    const asked = unitOf(prompt), given = unitOf(t);
+    const perYear = { y: 1, m: 12, w: 52 };
+    // A closed range is end minus start and a year beside another count is blank: same as the worker (#2319).
+    if (asked && n && !/[$€£¥₹]/.test(t)) {
+      const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+      const since = given ? null : t.match(new RegExp(`\\b(?:since|from|start(?:ed|ing)(?: in)?|began(?: in)?|beginning(?: in)?)\\s+(?:${mon}\\s+)?((?:19|20)\\d\\d)\\b`, "i"));
+      const until = since ? t.slice(since.index + since[0].length).match(new RegExp(`(?:^\\s*[-–—]\\s*|\\b(?:to|until|till|through|thru|left(?: in)?|end(?:ed|ing)?(?: in)?|stopped(?: in)?)\\s+)(?:${mon}\\s+)?((?:19|20)\\d\\d)\\b`, "i")) : null;
+      const month = (m) => (m ? ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(m.slice(0, 3).toLowerCase()) : -1);
+      const from = month(since && since[1]), to = until ? month(until[1]) : now.getMonth();
+      const years = since ? (until ? +until[2] : now.getFullYear()) - +since[2] + (from >= 0 && to >= 0 ? (to - from) / 12 : 0) : -1;
+      if (years >= 0 && years < 80) return String(Math.round(years * perYear[asked] * 10) / 10);
+      if (/^(?:19|20)\d\d$/.test(n) && !/^\D*\d+\s*(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i.test(t)) return "";
+    }
+    if (!n || !given || /[$€£¥₹]/.test(t) || Number(n) >= 1000) return n;
+    const ym = given === "y" ? t.match(/^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i) : null;
+    const months = ym && Number(numberAnswer(ym[1])) === Number(n) ? numberAnswer(ym[2]) : "";
+    const to = asked || given;
+    if (to === given && !months) return n;
+    const total = Number(n) + Number(months || 0) / 12;
+    return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
   }
 
   /**
@@ -761,7 +868,7 @@
       if (el.getAttribute("role") === "combobox" || listButton(el) || step.kind === "choice") return await pickFromCombobox(el, step.content);
       // A number field drops "$165,000": fill the first number in the answer, and never call an empty field typed (#1140).
       if (el instanceof HTMLInputElement && el.type === "number") {
-        const n = numberAnswer(step.content);
+        const n = numberIn(step.content, step.prompt);
         if (!n) return { ok: false, how: "number field, answer has no number" };
         setValue(el, n);
         if (el.value === "") return { ok: false, how: "field rejected the answer" };

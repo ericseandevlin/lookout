@@ -82,6 +82,16 @@ describe("classify", () => {
     expect(classify("What is your sexual orientation? (e.g. gay, lesbian, bisexual)")).toBe("orientation");
     expect(classify("Protected veteran status")).toBe("veteran");
   });
+
+  it("reads a sexuality or sexual identity question as orientation (#2321)", () => {
+    expect(classify("Which of the following best describes your sexuality?")).toBe("orientation");
+    expect(classify("Sexuality")).toBe("orientation");
+    expect(classify("Sexual identity")).toBe("orientation");
+    expect(classify("How would you describe your sexuality? (e.g. straight, gay, bisexual)")).toBe("orientation");
+    expect(resolve({ answers: { orientation: "Heterosexual or straight" }, exact: {} }, "Which of the following best describes your sexuality?", ["Heterosexual", "Gay", "Bisexual", "Prefer not to say"])).toBe("Heterosexual");
+    // The combined LGBTQ+ question still goes to the person (#909).
+    expect(classify("Do you identify as LGBTQ+?")).toBeNull();
+  });
 });
 
 describe("classify: questions that only sound like EEO (#1512)", () => {
@@ -147,6 +157,15 @@ describe("matchOption", () => {
     expect(matchOption("Man", ["Cis Woman", "Cis Man", "Decline"])).toBe("Cis Man");
     expect(matchOption("Woman", ["Cis-female", "Cis-male"])).toBe("Cis-female");
     expect(matchOption("Man", ["Transgender man", "Decline"])).toBeNull();
+  });
+
+  it("matches a list that says Women and Men (#2258)", () => {
+    const plural = ["Women", "Men", "Non-binary", "Prefer not to say"];
+    expect(matchOption("Woman", plural)).toBe("Women");
+    expect(matchOption("Man", plural)).toBe("Men");
+    expect(matchOption("Man", ["Women", "Cisgender men", "Transgender men"])).toBe("Cisgender men");
+    expect(matchOption("Woman", ["Transgender women", "Decline"])).toBeNull();
+    expect(matchOption("Man", ["Menopause", "Decline"])).toBeNull();
   });
 
   it("finds the decline option however it's worded", () => {
@@ -454,5 +473,88 @@ describe("a remembered select-all answer (#2076)", () => {
   it("is not used when a line is not on this form's list", () => {
     const profile = { answers: { race: "White" }, exact: { [answerKey(prompt)]: "Asian\nPacific Islander" } };
     expect(resolve(profile, prompt, options, true)).toBe("White");
+  });
+});
+
+describe("'Two or more races' worded other ways (#2268)", () => {
+  it.each(["Mixed race", "Multi-racial", "Multi-Racial / Multi-Ethnic", "Biracial", "Bi-racial", "More than one race", "Mixed or multiple ethnic groups", "Mixed ethnicity"])("matches %s", (o) => {
+    expect(matchOption("Two or more races", ["White", "Black", o, "Prefer not to say"])).toBe(o);
+  });
+  it("still picks 'Two or more races' itself on a list that has it", () => {
+    expect(matchOption("Two or more races", ["White", "Two or More Races (Not Hispanic or Latino)", "Decline to self-identify"])).toBe("Two or More Races (Not Hispanic or Latino)");
+  });
+  it("does not give these options to another race answer", () => {
+    const opts = ["White", "Black", "Mixed race", "Biracial", "Prefer not to say"];
+    expect(matchOption("White", opts)).toBe("White");
+    expect(matchOption("Black or African American", opts)).toBe("Black");
+  });
+  it("an Ethnicity list naming Mixed race is still the race question, not the Hispanic one", () => {
+    const profile = { answers: { race: "Two or more races", hispanic: "No" }, exact: {} };
+    expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "Mixed race", "Prefer not to say"])).toBe("Mixed race");
+  });
+});
+
+describe("Native American and First Nations are the American Indian or Alaska Native answer (#2280)", () => {
+  const answer = "American Indian or Alaska Native";
+  it("matches the option a list words that way", () => {
+    expect(matchOption(answer, ["Native American", "Asian", "White", "Black"])).toBe("Native American");
+    expect(matchOption(answer, ["First Nations", "Asian", "White"])).toBe("First Nations");
+    expect(matchOption(answer, ["Alaskan Native", "Asian"])).toBe("Alaskan Native");
+  });
+  it("never puts Native Hawaiian on it, nor Native American on a Hawaiian answer", () => {
+    expect(matchOption(answer, ["Native Hawaiian or Other Pacific Islander", "Asian"])).toBeNull();
+    expect(matchOption("Native Hawaiian or Pacific Islander", ["Native American", "Native Hawaiian"])).toBe("Native Hawaiian");
+  });
+  it("an Ethnicity list naming Native American is the race question, not the Hispanic one", () => {
+    const profile = { answers: { race: answer, hispanic: "No" }, exact: {} };
+    expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "Native American", "Prefer not to say"])).toBe("Native American");
+  });
+});
+
+describe("a transgender list worded as I do or do not identify as transgender (#2292)", () => {
+  const opts = ["I identify as transgender", "I do not identify as transgender", "Decline to self-identify"];
+  it("matches No and Yes to their sentences", () => {
+    expect(matchOption("No", opts)).toBe("I do not identify as transgender");
+    expect(matchOption("Yes", opts)).toBe("I identify as transgender");
+    expect(matchOption("No", ["I identify as trans", "I don't identify as trans"])).toBe("I don't identify as trans");
+  });
+  it("never reads I identify as cisgender as Yes", () => {
+    expect(matchOption("Yes", ["I identify as cisgender", "No"])).toBeNull();
+  });
+  it("fills the transgender question from the profile", () => {
+    const profile = { answers: { transgender: "No" }, exact: {} };
+    expect(resolve(profile, "Do you identify as transgender?", opts)).toBe("I do not identify as transgender");
+  });
+  it("leaves other Yes and No lists as they were", () => {
+    expect(matchOption("Yes", ["Yes, I have a disability", "No, I do not have a disability"])).toBe("Yes, I have a disability");
+    expect(matchOption("No", ["Hispanic or Latino", "Not Hispanic or Latino"])).toBe("Not Hispanic or Latino");
+  });
+});
+
+describe("Never served in the military is the Not a veteran answer (#2293)", () => {
+  it("matches the option a list words that way", () => {
+    expect(matchOption("Not a veteran", ["Never served in the military", "Veteran", "Decline"])).toBe("Never served in the military");
+    expect(matchOption("Not a veteran", ["I have served in the military", "I have never served in the military"])).toBe("I have never served in the military");
+  });
+  it("is never a veteran's answer", () => {
+    expect(matchOption("Veteran", ["Never served in the military", "Veteran", "Decline"])).toBe("Veteran");
+    expect(matchOption("Veteran", ["Never served in the military", "Decline"])).toBeNull();
+  });
+});
+
+describe("MENA and SWANA are the Middle Eastern or North African answer (#2294)", () => {
+  const answer = "Middle Eastern or North African";
+  it("matches the option a list words that way", () => {
+    expect(matchOption(answer, ["MENA", "White", "Asian"])).toBe("MENA");
+    expect(matchOption(answer, ["SWANA", "White", "Asian"])).toBe("SWANA");
+    expect(matchOption(answer, ["Southwest Asian and North African (SWANA)", "Asian", "White"])).toBe("Southwest Asian and North African (SWANA)");
+  });
+  it("never puts SWANA on an Asian answer, nor a word holding mena", () => {
+    expect(matchOption("Asian", ["Southwest Asian and North African (SWANA)", "Asian", "White"])).toBe("Asian");
+    expect(matchOption(answer, ["Menard", "White"])).toBeNull();
+  });
+  it("an Ethnicity list naming MENA is the race question, not the Hispanic one", () => {
+    const profile = { answers: { race: answer, hispanic: "No" }, exact: {} };
+    expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "MENA", "Prefer not to say"])).toBe("MENA");
   });
 });

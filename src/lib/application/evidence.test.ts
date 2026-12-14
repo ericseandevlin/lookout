@@ -129,6 +129,29 @@ describe("keyword evidence (#121)", () => {
   });
 });
 
+describe("postingSnippet and a board's page text (#1662)", () => {
+  const page = [
+    "TITLE: Nurse Educator: NPD Practitioner - Critical Care at Billings Clinic in Billings, Montana | Dreamwork",
+    "TEXT:",
+    "Nurse Educator: NPD Practitioner - Critical Care at Billings Clinic in Billings, Montana | Dreamwork Home · Billings Clinic · Nurse Educator: NPD Practitioner - Critical Care",
+    " • Learning Facilitator: Uses the educational design process for critical care staff.",
+    " • Change Agent: Advocates for process change at all levels using change",
+    "management strategies and theories.(Maloney & Harper, 2022)",
+    " • Leads competency",
+    " • management for the unit.",
+  ].join("\n");
+
+  it("never quotes the page header that repeats the title as the posting asking for a keyword", () => {
+    expect(postingSnippet(page, "critical care")).toBe("Learning Facilitator: Uses the educational design process for critical care staff.");
+  });
+
+  it("finds a term the posting wrapped over two lines", () => {
+    expect(postingSnippet(page, "change management strategies")).toBe("Change Agent: Advocates for process change at all levels using change management strategies and theories.(Maloney & Harper, 2022)");
+    // Two bullets are two lines, not one sentence.
+    expect(postingSnippet(page, "competency management")).toBeUndefined();
+  });
+});
+
 describe("postingSnippet and a page's JSON (#1662)", () => {
   it("quotes the sentence, not the JSON fields after it", () => {
     const tail = String.raw`\",\"datePosted\":\"2026-11-22T14:24:27.000Z\",\"dateModified\":\"2026-11-22T14:24:27.000Z\"`;
@@ -314,5 +337,16 @@ describe("one or many of the same thing backs a keyword (#1662)", () => {
     expect(otherNumber("search boxes")).toBe("search box");
     expect(namesKeyword("Redesigned the business process for vendor onboarding", "business processes")).toBe(true);
     expect(otherNumber("data pipelines")).toBe("data pipeline");
+  });
+});
+
+describe("a US standard (2026-12-10 walkthrough)", () => {
+  it("is backed by the plain acronym", () => {
+    expect(namesKeyword("NetSuite, Sage Intacct, ASC 606, GAAP, SOX controls", "US GAAP")).toBe(true);
+    expect(namesKeyword("Closed the books under GAAP", "U.S. GAAP")).toBe(true);
+  });
+  it("leaves words that are not an acronym alone", () => {
+    expect(namesKeyword("Served in the Army", "US Army")).toBe(false);
+    expect(namesKeyword("Wrote SOX controls", "US GAAP")).toBe(false);
   });
 });

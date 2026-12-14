@@ -192,7 +192,7 @@ export function Settings() {
       <Row title="Privacy" help={`What ${BRAND.name} keeps, who sees it, and the services it uses.`}>
         <a href="/privacy" target="_blank" rel="noopener" style={{ ...btn("outline"), display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Read the privacy page</a>
       </Row>
-      <Row title="Export" help="Download your finds, stages, notes and profile as a file.">
+      <Row title="Export" help="Download your finds, profile, what Lookout knows, the interview and applications as a file.">
         <a href="/api/export" download style={{ ...btn("outline"), display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Export data</a>
       </Row>
       <Row title="Reset board" help="Clears pins, archives, stages, notes and new-find dots. Your finds, profile and materials stay.">
@@ -381,7 +381,7 @@ function Devices({ onSignOutHere }: { onSignOutHere: () => void }) {
             </div>
             <div style={{ fontSize: font.base, color: color.t2 }}>{d.seen}</div>
           </div>
-          <button onClick={() => signOut(d)} style={{ ...btn("outline"), height: 32, padding: "0 12px", fontSize: font.base }}>Sign out</button>
+          <button onClick={() => signOut(d)} aria-label={`Sign out ${d.device}${d.current ? ", this device" : ""}`} style={{ ...btn("outline"), height: 32, padding: "0 12px", fontSize: font.base }}>Sign out</button>
         </div>
       ))}
       {others > 0 && (

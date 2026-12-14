@@ -127,21 +127,21 @@ const WHAT_PAY_SOUGHT = /\bwhat (\w+ ){0,2}(pay|rate)\b[^.?!]{0,30}?\b(looking f
 // So are "remuneration" (UK, Ireland, Australia) and "CTC", cost to company (India) (#1753).
 const SALARY_ASK = {
   test: (s: string) =>
-    /salary|compensation|wages?\b|pay (expectation|requirement)|expected (base|annual|pay)|desired (base|pay)|\b(desired|expected) (hourly|daily|weekly|monthly|annual|yearly) (base|pay)\b|expect to (earn|make)\b|\b(hourly|pay|bill|day|daily|weekly|monthly|annual|yearly) rate\b|\bote\b|\bon[\s-]?target earnings\b|\bremunerat\w*|\bctc\b|\brate (expectation|requirement)|\b(desired|expected) rate\b|\bpay range\b|\b(base|annual|target|ideal|preferred) pay\b/i.test(s) ||
+    /salary|compensation|\bcomp\b(?!\s*time\b)|wages?\b|pay (expectation|requirement)|expected (base|annual|pay)|desired (base|pay)|\b(desired|expected) (hourly|daily|weekly|monthly|annual|yearly) (base|pay)\b|expect to (earn|make)\b|\b(hourly|pay|bill|day|daily|weekly|monthly|annual|yearly) rate\b|\bote\b|\bon[\s-]?target earnings\b|\bremunerat\w*|\bctc\b|\brate (expectation|requirement)|\b(desired|expected) rate\b|\bpay range\b|\b(base|annual|target|ideal|preferred) pay\b|\b(target|ideal|preferred) base\b/i.test(s) ||
     TO_BE_PAID.test(s) ||
     WHAT_PAY_SOUGHT.test(s) ||
     (HOPE_TO_EARN.test(s) && !MAKES_SOMETHING.test(s)),
 };
 // "What are your current salary expectations?" asks what you want, not what you made (#1297).
 const PAST_PAY =
-  /\b(current|previous|prior|last|most recent|present)\b[^.?!]{0,20}\b(salary|compensation|pay|base|wages?|ote|on[\s-]?target earnings|remuneration|ctc)\b(?!(\s+(salary|compensation|pay))?\s+(expectations?|requirements?)\b)|\b(salary|compensation|pay|wage|remuneration|ctc) history\b|\b(salary|compensation|pay|wages?|remuneration|ctc)\b[^.?!]{0,25}\b(current|previous|prior|last) (job|role|position|employer)\b/i;
+  /\b(current|previous|prior|last|most recent|present)\b[^.?!]{0,20}\b(salary|compensation|comp|pay|base|wages?|ote|on[\s-]?target earnings|remuneration|ctc)\b(?!(\s+(salary|compensation|pay))?\s+(expectations?|requirements?)\b)|\b(salary|compensation|comp|pay|wage|remuneration|ctc) history\b|\b(salary|compensation|comp|pay|wages?|remuneration|ctc)\b[^.?!]{0,25}\b(current|previous|prior|last) (job|role|position|employer)\b/i;
 // "Are you comfortable with the posted salary range?" wants yes or no, not a number (#687).
 // "Would you share your salary expectations?" is still an ask.
 const YES_NO = /^\W*(are|is|does|do|would|will|can)\b/i;
 const ABOUT_THEIR_RANGE = /\b(range|posted|listed|stated|above|acceptable|comfortable|work for you|align|meets?)\b/i;
 // "What" asks for the number only right before the pay word: "What salary...", not "What questions do you have about
 // compensation?" (#1069). "Target", "targeting", "seeking" and "looking for" likewise only near the pay word (#1437).
-const PAY_WORD = "(salary|compensation|remuneration|ctc|pay|rate|wages?)";
+const PAY_WORD = "(salary|compensation|comp|remuneration|ctc|pay|rate|wages?)";
 const WHAT_PAY = new RegExp(`\\bwhat (\\w+ ){0,2}${PAY_WORD}\\b`, "i");
 const SEEK_PAY = new RegExp(
   `\\btarget (\\w+ )?${PAY_WORD}\\b|\\b(looking for|seek\\w*|targeting)\\W+(\\w+\\W+){0,4}?${PAY_WORD}\\b|\\b${PAY_WORD}\\W+(\\w+\\W+){0,4}?(looking for|seek\\w*|targeting)\\b`,
@@ -155,7 +155,7 @@ const rangeCheck = (s: string) => YES_NO.test(s) && ABOUT_THEIR_RANGE.test(s) &&
 // A sentence that only mentions pay isn't an ask: "Describe a time you negotiated compensation for your team",
 // "Do you have experience designing compensation tools?" (#712). An ask names the number, says "your salary",
 // says what they seek or expect, or is a short label like "Desired salary".
-const OWN_NUMBER = /\byour (\w+ ){0,3}(salary|compensation|remuneration|ctc|pay|wages?)\b|\b(expect\w*|anticipat\w*)\b/i;
+const OWN_NUMBER = /\byour (\w+ ){0,3}(salary|compensation|comp|remuneration|ctc|pay|wages?)\b|\b(expect\w*|anticipat\w*)\b/i;
 // A sentence about pay work, not the person's own pay: "What compensation tools have you built?", "What is your
 // experience with compensation benchmarking?" (#718). Only a plain ask for their number overrides it.
 const ABOUT_WORK = /\b(experience|tools?|systems?|software|platforms?|programs?|benchmark\w*|strateg\w*|philosophy|built|build|designed|implement\w*|managed|administer\w*|processes|analys[ie]s|reviews|claims?)\b/i;
@@ -276,6 +276,28 @@ const THOUSANDS = new RegExp(
 
 // The currency a question asks in (#1796). "C$", "A$" and the like are not US dollars, so a bare "$" counts only alone.
 const ASK_CURRENCY: [RegExp, string][] = [
+  // Named with their country first, ahead of the bare pounds, rupees and dirhams below (#2313): "Egyptian pounds" is EGP,
+  // not GBP, and "Korean won", "rupiah", "riyals" and "shillings" are a currency, not "none" and so a US dollar figure.
+  [/\b(?:south )?korean won\b/i, "KRW"],
+  [/\b(?:indonesian )?rupiahs?\b/i, "IDR"],
+  [/\bsaudi(?: arabian)? riy?als?\b/i, "SAR"],
+  [/\bqatari? riy?als?\b/i, "QAR"],
+  [/\bomani riy?als?\b/i, "OMR"],
+  [/\bkenyan shillings?\b/i, "KES"],
+  [/\bugandan shillings?\b/i, "UGX"],
+  [/\btanzanian shillings?\b/i, "TZS"],
+  [/\bvietnamese dong\b/i, "VND"],
+  [/\bhryvnias?\b/i, "UAH"],
+  [/\bromanian (?:lei|leu)\b/i, "RON"],
+  [/\bbulgarian leva?\b/i, "BGN"],
+  [/\b(?:ghanaian )?cedis?\b/i, "GHS"],
+  [/\bperuvian sol(?:es)?\b/i, "PEN"],
+  [/\begyptian pounds?\b/i, "EGP"],
+  [/\blebanese pounds?\b/i, "LBP"],
+  [/\bpakistani rupees?\b/i, "PKR"],
+  [/\bsri lankan rupees?\b/i, "LKR"],
+  [/\bnepal(?:ese|i) rupees?\b/i, "NPR"],
+  [/\bmoroccan dirhams?\b/i, "MAD"],
   [/\b(?:usd|us\$|u\.?s\.? dollars?)(?![a-z])|(?<![a-z])\$/i, "USD"],
   [/£|\bgbp\b|\bpounds?(?: sterling)?\b|\bsterling\b/i, "GBP"],
   [/€|\beur\b|\beuros?\b/i, "EUR"],
@@ -305,6 +327,22 @@ const ASK_CURRENCY: [RegExp, string][] = [
   [/\bbaht\b/i, "THB"],
   [/(?:\bin|\()\s*(?:south african )?rand\b/i, "ZAR"],
   [/\bdirhams?\b/i, "AED"],
+  // Dollars, pesos and kronor named with their country are that country's (#2269): "Singapore dollars" is SGD, not "no
+  // currency" and so a US dollar figure. "NIS" (new Israeli shekel) only in capitals, as it is written.
+  [/\bsingapore(?:an)? dollars?\b/i, "SGD"],
+  [/\bhong kong dollars?\b/i, "HKD"],
+  [/\bnew zealand dollars?\b/i, "NZD"],
+  [/\b(?:new )?taiwan(?:ese)? dollars?\b/i, "TWD"],
+  [/\bNIS\b/, "ILS"],
+  [/\bmexican pesos?\b/i, "MXN"],
+  [/\bcolombian pesos?\b/i, "COP"],
+  [/\bchilean pesos?\b/i, "CLP"],
+  [/\bargentin(?:e|ian) pesos?\b/i, "ARS"],
+  [/\bswedish (?:kronor|krona)\b/i, "SEK"],
+  [/\bnorwegian (?:kroner|krone)\b/i, "NOK"],
+  [/\bdanish (?:kroner|krone)\b/i, "DKK"],
+  [/\bforints?\b/i, "HUF"],
+  [/\bczech (?:korun[ay]|crowns?)\b/i, "CZK"],
   // Kronor, kroner and "kr" are Swedish, Norwegian, Danish or Icelandic, and pesos are several countries': named as written.
   [/\b(?:kronor|kronur|kroner|krona|krone|kr)\b|\bpesos?\b/i, ""],
 ];

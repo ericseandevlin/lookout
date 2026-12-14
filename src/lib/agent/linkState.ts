@@ -54,8 +54,8 @@ const CLOSED = [
   // "No longer available" and "has been filled", but not "has been available since October 1" or "no longer filled by a
   // contractor": those describe a live job (#1935). "This job post has been filled" and "This job advert was removed" too (#1995).
   /(?<!\b(?:(?:until|till|til)(?: such time as)?|once|when|after|if|before|unless|for|of|to|on|with|in|about) (?:the |this |a |our )?(?:(?:job|role|position) )?)(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)(job|position|posting|role|requisition|opening|vacancy|opportunity|listing)( ad| advert| post)? ((is )?no longer (available|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)|(is )?has (?:already |now )?been (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)|was (filled|closed|removed|archived|deleted|withdrawn|unpublished|cancell?ed|taken down)\b)(?! to\b)/i,
-  // Ending there too, as below (#1516).
-  /(job|posting|position|page) (was )?not found(?=\s*(?:[.!?,;:|)\n-]|$))/i,
+  // Ending there too, as below (#1516). "Role not found", "Vacancy not found" and the other job nouns too (#2281).
+  /\b(job|posting|position|page|role|vacancy|opening|listing|requisition) (was )?not found(?=\s*(?:[.!?,;:|)\n-]|$))/i,
   /(?<!\b(?:until|till|til|once|when|after|if|before|unless) )this (job|position|posting|role)( ad)? (is |has )?(now )?(expired|closed|been filled)\b(?! to\b|[- ]?date\b|-)/i,
   // More wordings careers sites use (#747).
   // Not a live page's "Job Posting Expired Date: 12/31" label (#1083).
@@ -65,7 +65,8 @@ const CLOSED = [
   // "This job advertisement has expired" too (#2157).
   /\b(job|posting|position|listing|vacancy|opportunity|role|advert|advertisement|opening|requisition)( ad| advert| advertisement| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
-  /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you(['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open)) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired)|is no longer (available|active|open))\b/i,
+  // Past tense too: "The position you tried to view has been removed", "The job posting you requested has been taken down" (#2309).
+  /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you((['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open))| (tried|attempted) to (apply (for|to)|access|view|reach|open)| requested) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired|taken down)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
   // available anymore": the job must be the subject, as above (#1864).
   // "The job you're looking for isn't available anymore" too (#2150).
@@ -109,7 +110,11 @@ const CLOSED = [
   // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
   // "This job is inactive", "This job has been deactivated by the employer", "This job is no longer listed" too, ending the
   // sentence the same way, so "this role is inactive until Q2" stays open (#2150).
-  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted)|is no longer listed)(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?\s*(?:[.!?\n]|$)/i,
+  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted|taken offline)|is no longer (?:listed|published))(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?\s*(?:[.!?\n]|$)/i,
+  // "This job is no longer published" and "This job has been taken offline", in the pattern above (#2252).
+  // "We couldn't find the job you were looking for", "Sorry, we can't find that job", ending the sentence; "we" must say it,
+  // so "candidates who can't find the job" in a duty stays open (#2252).
+  /\bwe (?:can(?:['’]|no)?t|couldn['’]t|could not|(?:are|were) unable to) find (?:that|this|the) (?:job|position|posting|role|opening|listing|vacancy)(?: you(?:['’]re| are| were)? (?:looking for|requested|wanted))?\s*(?:[.!?\n]|$)/i,
   // "We've filled this position", ending the sentence, so "we've filled this role twice before" stays open (#2150).
   /\bwe(?:['’]ve| have) (?:now |already )?filled (?:this|the) (?:job|position|role|opening|vacancy)\s*(?:[.!?\n]|$)/i,
   // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
@@ -190,9 +195,13 @@ const lastOf = (s: string, marks: string[]) => Math.max(...marks.map((c) => s.la
 // removed by mistake", "our last opening closed fast". The phrase is about another posting, not this page (#2154).
 const OTHER_POSTING = /\b(?:previous|prior|earlier|original|former|old|older|last|other)\s+(?:[a-z-]+\s+)?$/i;
 
+// The same sentence goes on to say the job is open again: "The position was filled last year, and has now reopened", "This
+// role was closed in 2023 and is now open again" (#2251). Not "and will not be reopened".
+const REOPENED = /^(?:(?!\b(?:not|never)\b|n['’]t\b)[^.!?\n;])*?\b(?:re-?opened|open again|back open|(?:is|are) now open|now open(?:ed)? (?:again|for applications))\b/i;
+
 /**
  * A closed phrase counts unless it is led into with a condition (#980), reported, followed by a condition (#1591),
- * quoted as an example (#1620), or about an earlier posting (#2154).
+ * quoted as an example (#1620), about an earlier posting (#2154), or followed by the job reopening (#2251).
  */
 function saysClosed(r: RegExp, text: string) {
   for (const m of text.matchAll(new RegExp(r.source, r.flags.includes("g") ? r.flags : `${r.flags}g`))) {
@@ -201,7 +210,7 @@ function saysClosed(r: RegExp, text: string) {
     const before = text.slice(0, m.index + (/^[.!?:;\n\s]*/.exec(m[0])?.[0].length ?? 0));
     const sentence = before.slice(lastOf(before, [".", "!", "?", "\n", ";"]) + 1);
     const clause = sentence.slice(lastOf(sentence, [",", ":"]) + 1);
-    if (REPORTED.test(clause) || QUOTED.test(before) || OTHER_POSTING.test(clause) || thenCondition(text.slice(m.index + m[0].length))) continue;
+    if (REPORTED.test(clause) || QUOTED.test(before) || OTHER_POSTING.test(clause) || thenCondition(text.slice(m.index + m[0].length)) || REOPENED.test(text.slice(m.index + m[0].length))) continue;
     if (!CONDITION.test(sentence) && !NEAR_CONDITION.test(clause)) return true;
   }
   return false;

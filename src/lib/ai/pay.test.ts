@@ -20,6 +20,17 @@ describe("findPay", () => {
     expect(findPay(html)).toMatchObject({ min: 36000, max: 45000, currency: "EUR", source: "pay range" });
   });
 
+  it("reads Greenhouse pay_ranges with a dollar prefix, cents after a comma, a sign after, or lakh grouping (#2200)", () => {
+    const gh = (min: string, max: string, cur: string) =>
+      `<html><script>window.x={"pay_ranges":[{"title":"Salary","description":"x","min":"${min}","max":"${max}","currency_type":"${cur}"}]}</script></html>`;
+    expect(findPay(gh("CA$120,000", "CA$150,000", "CAD"))).toEqual({ min: 120000, max: 150000, currency: "CAD", source: "pay range" });
+    expect(findPay(gh("€60.000,00", "€70.000,00", "EUR"))).toEqual({ min: 60000, max: 70000, currency: "EUR", source: "pay range" });
+    expect(findPay(gh("60 000 €", "70 000 €", "EUR"))).toEqual({ min: 60000, max: 70000, currency: "EUR", source: "pay range" });
+    expect(findPay(gh("₹25,00,000", "₹40,00,000", "INR"))).toEqual({ min: 2500000, max: 4000000, currency: "INR", source: "pay range" });
+    expect(findPay(gh("$120,000.00", "$150,000.00", "USD"))).toEqual({ min: 120000, max: 150000, currency: "USD", source: "pay range" });
+    expect(findPay(gh("", "$150,000", "USD"))).toBeNull();
+  });
+
   it("reads Greenhouse pay_ranges in pounds with British separators (#962)", () => {
     const html = `<html><script>window.x={"pay_ranges":[{"title":"Salary","description":"x","min":"£60,000","max":"£70,000","currency_type":"GBP"}]}</script></html>`;
     expect(findPay(html)).toMatchObject({ min: 60000, max: 70000, currency: "GBP", source: "pay range" });
@@ -524,6 +535,11 @@ describe("one posted amount (#1725)", () => {
     ["Hourly rate: $45", 93_600],
     ["Pay: $45/hour", 93_600],
     ["Pay rate: $1,500/week", 78_000],
+    // The verb names pay as well as the noun (#2262).
+    ["This role pays $140,000 annually.", 140_000],
+    ["The position is paying $140,000 per year", 140_000],
+    ["You will earn $45 per hour", 93_600],
+    ["Engineers here earn $150,000 a year, plus equity.", 150_000],
   ])("turns %j into a year by its unit", (t, n) => {
     expect(findPay("", t)).toMatchObject({ min: n, max: n });
   });
@@ -544,6 +560,11 @@ describe("one posted amount (#1725)", () => {
     // The ends of a range the reader turned down are not amounts of their own.
     "Salary range: $10 - $12",
     "Base salary $150,000 - $1,000",
+    // The verb is no salary when the money is for something else (#2262).
+    "We pay up to $5,000 in tuition each year",
+    "Earn a $10,000 referral bonus",
+    "The company pays a $1,500 home office stipend",
+    "You will earn $45",
   ])("leaves %j out", (t) => {
     expect(findPay("", t)).toBeNull();
   });
@@ -643,6 +664,17 @@ describe("a job site's own estimate is not posted pay (#1662)", () => {
   it("still reads posted pay further down the page", () => {
     expect(findPay("", "$95k - $140k\nSite estimate, not employer-provided\n\nSalary range: $105,000 - $130,000 per year")).toMatchObject({ min: 105000, max: 130000 });
   });
+  it("skips an estimate label on the line above the range", () => {
+    expect(findPay("", "Estimated salary\n$95,000 - $140,000 a year")).toBeNull();
+    expect(findPay("", "Pay estimate:\n$95,000 - $140,000")).toBeNull();
+  });
+  it("reads an employer's own sentence that calls its range estimated (#2213)", () => {
+    const palantir =
+      "Salary\nThe estimated salary range for this position is estimated to be $135,000 - $200,000/year. Total compensation for this position may also include Restricted Stock units, sign-on bonus and other potential future incentives.";
+    expect(findPay("", palantir)).toMatchObject({ min: 135000, max: 200000, currency: "USD" });
+    expect(findPay("", "Our estimated pay range for this role is $120,000 - $150,000 per year.")).toMatchObject({ min: 120000, max: 150000 });
+    expect(findPay("", "The estimated base salary for this role is $140,000 per year.")).toMatchObject({ min: 140000, max: 140000 });
+  });
 });
 
 describe("equity as fairness is not stock (#2054)", () => {
@@ -659,5 +691,193 @@ describe("equity as fairness is not stock (#2054)", () => {
   });
   it("still skips a range named as stock equity", () => {
     expect(findPay("", "Equity grant of $50,000 - $80,000 over four years.")).toBeNull();
+  });
+
+  it("reads Ashby's pay summary when its JSON-LD has no salary, as with several ranges (#2204)", () => {
+    const ashby = (summary: string) =>
+      `<html><script type="application/ld+json">{"@type":"JobPosting","title":"Designer"}</script><script>window.__appData={"posting":{"compensationTierSummary":"x • Multiple Ranges","scrapeableCompensationSalarySummary":${JSON.stringify(summary)}}}</script></html>`;
+    expect(findPay(ashby("$160K - $225K"))).toEqual({ min: 160000, max: 225000, currency: "USD", source: "pay range" });
+    expect(findPay(ashby("€110K - €195.5K"))).toEqual({ min: 110000, max: 195500, currency: "EUR", source: "pay range" });
+    expect(findPay(ashby("CA$145K - CA$190K"))).toEqual({ min: 145000, max: 190000, currency: "CAD", source: "pay range" });
+    expect(findPay(ashby("$45 - $60 per hour"))).toEqual({ min: 93600, max: 124800, currency: "USD", source: "pay range" });
+    expect(findPay(ashby(""))).toBeNull();
+    // A JSON-LD salary still comes first.
+    const both = ashby("$160K - $225K").replace('"title":"Designer"', '"title":"Designer","baseSalary":{"currency":"USD","value":{"minValue":170000,"maxValue":200000,"unitText":"YEAR"}}');
+    expect(findPay(both)).toEqual({ min: 170000, max: 200000, currency: "USD", source: "structured data" });
+  });
+});
+
+describe("one amount per place under a pay heading (#2211)", () => {
+  const page = (lines: string[]) => `<div>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
+
+  it("reads the Rippling list as a range", () => {
+    const html = page(["The pay range for this role is:", "Office Based (New York): $160,000/year OTE", "Remote: $150,000/year OTE", "Apply now"]);
+    expect(findPay(html)).toMatchObject({ min: 150000, max: 160000, currency: "USD" });
+  });
+
+  it.each([
+    [["Compensation:", "New York: $180,000 per year", "Remote: $165,000 per year"], 165000, 180000],
+    [["Salary", "San Francisco: $200,000", "Austin: $175,000"], 175000, 200000],
+    [["Base salary", "Tier 1: $150,000"], 150000, 150000],
+    [["Hourly pay", "Chicago: $45/hour", "Remote: $40/hour"], 83200, 93600],
+  ])("reads %j", (lines, min, max) => expect(findPay(page(lines))).toMatchObject({ min, max }));
+
+  it("passes the readable text the same way pageToText gives it", () => {
+    const text = "Benefits\n The pay range for this role is: \n Office Based (New York): $160,000/year OTE \n Remote: $150,000/year OTE \n Sales";
+    expect(findPay("", text)).toMatchObject({ min: 150000, max: 160000 });
+  });
+
+  it.each([
+    [["Compensation and benefits:", "Signing bonus: $10,000", "Learning budget: $2,000 per year"]],
+    [["Perks:", "Remote: $150,000"]],
+    [["Our funding", "Series B: $40,000,000"]],
+    [["Relocation pay:", "New York: $15,000"]],
+  ])("leaves %j alone", (lines) => expect(findPay(page(lines))).toBeNull());
+
+  it("stops at the list: a later amount elsewhere does not join it", () => {
+    const html = page(["Salary:", "New York: $180,000", "Remote: $170,000", "About us", "Our base pay for interns: $60,000"]);
+    expect(findPay(html)).toMatchObject({ min: 170000, max: 180000 });
+  });
+
+  it("a range under the heading still wins over the list reader", () => {
+    expect(findPay(page(["The pay range for this role is:", "181,200 - 252,000 USD per year (US Tier 1)"]))).toMatchObject({ min: 181200, max: 252000 });
+  });
+});
+
+describe("a labeled range with no currency, on a page that names its country (#2215)", () => {
+  const us = '<meta itemprop="addressCountry" content="United States">';
+  const text = (line: string) => `Full-time\nJob Type (exemption status): Exempt position\n ${line}\nBusiness Function: R&D Engineering`;
+  it("reads it in the page's own currency", () => {
+    expect(findPay(us, text("Salary Range: 242,900.00-323,800.00"))).toEqual({ min: 242900, max: 323800, currency: "USD", source: "text" });
+    expect(findPay(us, text("Base salary: 120,000 to 150,000 per year"))).toMatchObject({ min: 120000, max: 150000, currency: "USD" });
+    const ld = '<script type="application/ld+json">{"@type":"JobPosting","jobLocation":{"address":{"addressCountry":{"@type":"Country","name":"Canada"}}}}</script>';
+    expect(findPay(ld, text("Pay range: 95,000 - 115,000"))).toMatchObject({ min: 95000, max: 115000, currency: "CAD" });
+  });
+  it("skips it when the country is unknown, foreign or mixed", () => {
+    expect(findPay("", text("Salary Range: 242,900.00-323,800.00"))).toBeNull();
+    expect(findPay('<meta itemprop="addressCountry" content="United Kingdom">', text("Salary Range: 50,000-60,000"))).toBeNull();
+    expect(findPay(`${us}"addressCountry":"IN"`, text("Salary Range: 1,200,000-1,800,000"))).toBeNull();
+  });
+  it("still skips a bare range that isn't on its own labeled line (#753)", () => {
+    expect(findPay(us, text("We hired 120,000 - 150,000 people"))).toBeNull();
+    expect(findPay(us, text("Salary Range: 242,900.00-323,800.00 plus a 10,000 - 20,000 bonus"))).toBeNull();
+    expect(findPay(us, text("Pay range: 2019 - 2024"))).toBeNull();
+  });
+  it("a signed range on the page still wins", () => {
+    expect(findPay(us, `Salary Range: 242,900.00-323,800.00\nThe range for this role is $200,000 - $250,000`)).toMatchObject({ min: 200000, max: 250000 });
+  });
+});
+
+describe("pay in the JSON-LD description (#2223)", () => {
+  const ld = (posting: Record<string, unknown>) =>
+    `<html><head><script type="application/ld+json">${JSON.stringify({ "@context": "http://schema.org", "@type": "JobPosting", title: "AI Engineer", ...posting })}</script></head><body><div id="root"></div></body></html>`;
+
+  it("reads a range written only in the description, as on a Netflix posting", () => {
+    const html = ld({ description: "Netflix is one of the world's leading entertainment services.\nThe range for this role is $500,000.00 - $860,000.00.\nAt Netflix..." });
+    expect(findPay(html)).toEqual({ min: 500000, max: 860000, currency: "USD", source: "text" });
+  });
+
+  it("reads escaped HTML in the description", () => {
+    expect(findPay(ld({ description: "&lt;p&gt;Pay range: &lt;b&gt;$150,000 &amp;ndash; $200,000&lt;/b&gt;&lt;/p&gt;" }))).toMatchObject({ min: 150000, max: 200000 });
+  });
+
+  it("reads a description inside @graph", () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({ "@graph": [{ "@type": "Organization", description: "Pay: $1 - $2" }, { "@type": "JobPosting", description: "<p>Salary range: $120,000 - $140,000</p>" }] })}</script>`;
+    expect(findPay(html)).toMatchObject({ min: 120000, max: 140000 });
+  });
+
+  it("prefers the page text, then baseSalary, over the description", () => {
+    const desc = { description: "The range for this role is $500,000 - $860,000." };
+    expect(findPay(`${ld(desc)}<p>Salary range: $150,000 - $200,000</p>`)).toMatchObject({ min: 150000, max: 200000 });
+    const salaried = ld({ ...desc, baseSalary: { currency: "USD", value: { minValue: 100000, maxValue: 120000, unitText: "YEAR" } } });
+    expect(findPay(salaried)).toMatchObject({ min: 100000, max: 120000, source: "structured data" });
+  });
+
+  it("ignores descriptions on other types and broken JSON", () => {
+    expect(findPay(`<script type="application/ld+json">${JSON.stringify({ "@type": "Organization", description: "Salary range: $150,000 - $200,000" })}</script>`)).toBeNull();
+    expect(findPay(`<script type="application/ld+json">{"@type": "JobPosting", "description": "Salary range: $150,000 - </script>`)).toBeNull();
+    expect(findPay(ld({ description: "No pay here." }))).toBeNull();
+  });
+});
+
+describe("a range given as labeled minimum and maximum amounts (#2244)", () => {
+  const page = (lines: string[]) => `<div>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
+  it.each([
+    [["Pay Range Minimum:", "$95,000.00", "Pay Range Maximum:", "$125,000.00"], 95000, 125000],
+    [["Salary Range Minimum: $95,000 Salary Range Maximum: $125,000"], 95000, 125000],
+    [["Pay Range: Minimum $95,000 Maximum $125,000"], 95000, 125000],
+    [["Minimum pay: $22.00/hour Maximum pay: $28.00/hour"], 45760, 58240],
+    [["Hiring Range Min: $95,000 Max: $125,000"], 95000, 125000],
+    [["Compensation: $95,000 (min) - $125,000 (max)"], 95000, 125000],
+    [["Minimum Salary: $95,000.00", "Maximum Salary: $125,000.00"], 95000, 125000],
+    [["Salary range", "Minimum: £50,000", "Maximum: £60,000"], 50000, 60000],
+  ])("reads %j as both ends", (lines, min, max) => expect(findPay(page(lines))).toMatchObject({ min, max }));
+
+  it("keeps the currency", () => {
+    expect(findPay(page(["Pay Range Minimum: CAD $95,000 Pay Range Maximum: CAD $125,000"]))).toMatchObject({ currency: "CAD" });
+  });
+
+  it("leaves amounts that aren't named as pay alone", () => {
+    expect(findPay(page(["Minimum order: $95,000 Maximum order: $125,000"]))).toBeNull();
+    expect(findPay(page(["Signing bonus minimum $20,000, maximum $30,000"]))).toBeNull();
+  });
+
+  it("does not join an amount past another number", () => {
+    expect(findPay(page(["Base salary minimum: $95,000", "Team of 12. Maximum budget: $125,000"]))).toMatchObject({ min: 95000, max: 95000 });
+  });
+
+  it("a plain range on the page still reads as before", () => {
+    expect(findPay(page(["Salary: $120,000 - $150,000", "Minimum 5 years of experience"]))).toMatchObject({ min: 120000, max: 150000 });
+  });
+});
+
+describe('a range joined by "up to" (#2245)', () => {
+  const page = (line: string) => `<p>${line}</p>`;
+  it.each([
+    ["Salary range is from $95,000 up to $125,000", 95000, 125000],
+    ["Base pay from $40/hour up to $55/hour", 83200, 114400],
+    ["Compensation: $95K up to $125K per year", 95000, 125000],
+    ["Salary: £50,000 up to £60,000", 50000, 60000],
+    ["Pay: USD 95,000 up to 125,000", 95000, 125000],
+  ])("reads %j as both ends", (line, min, max) => expect(findPay(page(line))).toMatchObject({ min, max }));
+
+  it("a lone up to stays one amount (#1725)", () => {
+    expect(findPay(page("Base pay up to $180,000"))).toMatchObject({ min: 180000, max: 180000 });
+  });
+});
+
+describe("a labeled range in thousands with a k and no currency (#2246)", () => {
+  const us = '<meta itemprop="addressCountry" content="United States">';
+  const text = (line: string) => `Full-time\n ${line}\nAbout us`;
+  it.each([
+    ["Salary Range: 110k-130k", 110000, 130000],
+    ["Base salary: 110K - 130K", 110000, 130000],
+    ["Compensation: 110k to 130k per year", 110000, 130000],
+    ["Salary range: 110-130k", 110000, 130000],
+    ["Pay: 112.5k - 130k", 112500, 130000],
+  ])("reads %j in the page's currency", (line, min, max) => expect(findPay(us, text(line))).toMatchObject({ min, max, currency: "USD" }));
+
+  it("still needs the page's country, its own label line, and a k on the second end", () => {
+    expect(findPay("", text("Salary Range: 110k-130k"))).toBeNull();
+    expect(findPay(us, text("We grew from 110k-130k users"))).toBeNull();
+    expect(findPay(us, text("Salary range: 110-130"))).toBeNull();
+    expect(findPay(us, text("Pay range: 2019 - 2024"))).toBeNull();
+  });
+});
+
+describe("a range with the period after each end (#2288)", () => {
+  const page = (line: string) => `<p>${line}</p>`;
+  it.each([
+    ["Pay: $120,000 per annum to $140,000 per annum", 120000, 140000, "USD"],
+    ["Pay: $120,000 annually to $140,000 annually", 120000, 140000, "USD"],
+    ["Pay: $120,000 yearly - $140,000 yearly", 120000, 140000, "USD"],
+    ["Pay: $120,000 USD per year to $140,000 USD per year", 120000, 140000, "USD"],
+    ["Pay: $150,000 CAD per year - $170,000 CAD per year", 150000, 170000, "CAD"],
+    ["Pay: $50 hourly to $60 hourly", 104000, 124800, "USD"],
+  ])("reads %j as both ends", (line, min, max, currency) => expect(findPay(page(line))).toMatchObject({ min, max, currency }));
+
+  it("ranges that already read stay the same", () => {
+    expect(findPay(page("Pay: $120,000 per year to $140,000 per year"))).toMatchObject({ min: 120000, max: 140000 });
+    expect(findPay(page("Pay: $60 an hour - $75 an hour"))).toMatchObject({ min: 124800, max: 156000 });
   });
 });

@@ -23,7 +23,7 @@ export const FACT_RULES = `- Write each fact the way the person would put it on 
 - Their part exactly as they said it: "ran the deal with our applications engineer" is not "ran the deal end to end".
 - People: never write a person's name. Write their role instead ("my manager", "a client"). Set namesPerson true if the answer named a person.
 - Set complaint true if the fact is a complaint or a negative remark about a person or employer.
-- Set confidential true only for what an employer would not want public: a named client, internal targets or forecasts, unreleased products or plans. A result with numbers and no names is not confidential, and is what drafts need: "Redesigned the admin console for a 300-location account, cutting setup from 2 weeks to 3 days" is confidential false.
+- Set confidential true only for what an employer would not want public: a named client, internal targets or forecasts, unreleased products or plans. A result with numbers and no names is not confidential, and is what drafts need: "Redesigned the admin console for a 300-location account, cutting setup from 2 weeks to 3 days" is confidential false. A client described without its name ("a food plant", "a hospital system") is not a named client, and public permits, regulators and agencies (a state EPA permit, a city utility) are public: "At Calder & Wynn, got a food plant's Ohio EPA permit approved on the first submission" is confidential false.
 - Set personal true for health, family, past pay, or political or religious beliefs.
 - If the answer has no fact (for example "not sure"), return no facts.`;
 
@@ -46,7 +46,8 @@ The next question:
   Bad: "4 of your top 5 finds are B2B SaaS companies, and your resume shows fashion, media and agency work. Have you worked on B2B or enterprise SaaS products?"
   Good: "Tell me about B2B or enterprise software you've worked on: the product, your part, and how many customers used it."
 ${STORY_RULES}
-- If the newest answer is a question back to you ("why do you ask?", "what do you mean?", "do districts want coaches to keep teaching?"), it is not an answer: return no facts, and use "follow_up" on the same topic with a question that answers what they asked in one short sentence, then asks the same question again. Answer their actual question; give the reason you asked only when they ask why. For example "Most of your top finds sell software to businesses. Have you worked on B2B or enterprise SaaS products?" When it depends on the employer, say so and that the posting will say: "It varies: many coaching roles are full time, and the posting says which." This does not use up a follow-up.
+- If the newest answer is a question back to you ("why do you ask?", "what do you mean?", "do districts want coaches to keep teaching?"), it is not an answer: return no facts, and use "follow_up" on the same topic with a question that answers what they asked in one short sentence, then asks the same question again. Answer their actual question; give the reason you asked only when they ask why. Start with the answer itself: never call their question an answer, and never rate it ("good question", "a fair one"). For example "Most of your top finds sell software to businesses. Have you worked on B2B or enterprise SaaS products?" When it depends on the employer, say so and that the posting will say: "It varies: many coaching roles are full time, and the posting says which." This does not use up a follow-up.
+- When they ask what ${BRAND.name} does with their answers or who sees them, answer only from this: each answer is saved as facts they can see, edit, delete or make private on What ${BRAND.name} knows. Shareable facts go into the resume and cover letter drafts ${BRAND.name} writes for jobs they pick, and they review every draft before anything is sent. Private facts are never used in writing. No employer sees anything unless they send an application. ${BRAND.name} writes no interview prep, summaries or anything else from the answers.
 - The question must make sense on its own, read a day later with nothing above it: name the topic inside it. Never lean on "it", "that" or "this" for something the question itself doesn't name.
   Bad: "What did it do, who used it, and what changed for them?"
   Good: "Tell me about a design-tool plugin you built: what it did, who used it, and what changed for them."
@@ -149,6 +150,16 @@ export function trueFindCount(why: string, count: number): string {
     return /(^|[.!?]\s*)$/.test(why.slice(0, at)) ? "Your top finds" : "your top finds";
   });
   return wrong && count < 2 ? "" : out;
+}
+
+/**
+ * "The job you're applying to asks for..." is the reason line for keywords from an application. From the sidebar there is
+ * no application, and the model still wrote it about the person's own goals (#1662). No reason beats a wrong one.
+ */
+export function dropApplyingClaim(why: string): string {
+  return why
+    .replace(/(?:^|(?<=[.!?]\s))[^.!?]*\b(?:job|role|position)s? (?:you(?:'|’)re|you are) applying (?:to|for)\b[^.!?]*[.!?]?\s*/gi, "")
+    .trim();
 }
 
 export function nameFinds(why: string, finds: { title: string; company: string }[]): string {
@@ -262,7 +273,7 @@ export function interviewPrompt(inp: InterviewInput) {
         .map((t, i, all) => `Q: ${t.question}\nA${i === all.length - 1 ? " (newest: read this one)" : " (facts already saved)"}: ${t.answer ?? "(no answer)"}`)
         .join("\n")}\n</this_topic>\nFollow-ups left on this topic: ${inp.followUpsLeft}${
         inp.askedBack
-          ? `\nTheir newest answer is a question back to you, not an answer. Use "follow_up": answer what they asked in one short sentence${inp.askedWhy ? ` (if they ask why, the reason ${BRAND.name} asked: ${inp.askedWhy})` : ""}, then ask the same question again, naming the topic.`
+          ? `\nTheir newest message is a question back to you, not an answer. Use "follow_up": start with the answer to what they asked, in one short sentence${inp.askedWhy ? ` (if they ask why, the reason ${BRAND.name} asked: ${inp.askedWhy})` : ""}, then ask the same question again, naming the topic.`
           : ""
       }`
     : "\n\nNo answer to read this turn. Return no facts and pick the next question.";

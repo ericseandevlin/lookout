@@ -6,4 +6,4 @@ In short: be respectful and constructive, assume good intent, and keep criticism
 
 ## Reporting
 
-Email ericdevlin@me.com. Reports are read by the maintainer only and handled privately. The maintainer may remove comments or contributions that break this code, and may ban someone from the project for repeated or serious violations.
+Use the private form: go to the [Security tab](https://github.com/ericseandevlin/lookout/security), click **Report a vulnerability**, and start the title with "Conduct". Reports are read by the maintainer only and handled privately. The maintainer may remove comments or contributions that break this code, and may ban someone from the project for repeated or serious violations.

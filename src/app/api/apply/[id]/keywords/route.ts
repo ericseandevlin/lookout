@@ -34,7 +34,13 @@ export const POST = authed<Ctx>(async (req, { user, params }) => {
     const terms = finalTerms(rows);
     if (!terms.length) throw new HttpError(409, "No keyword on the list is backed by your experience yet.");
     await patchReport(a.id, (r) => ({ ...r, keywordsApproved: { terms, at: new Date().toISOString() } }), { updatedAt: new Date() });
-    await redraftResume(a.id);
+    try {
+      await redraftResume(a.id);
+    } catch (e) {
+      // No new resume, so the go isn't spent: the button comes back for another try (#1662).
+      await patchReport(a.id, (r) => ({ ...r, keywordsApproved: undefined }));
+      throw e;
+    }
     return json({ ok: true });
   }
 

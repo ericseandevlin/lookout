@@ -51,11 +51,11 @@ const { lettersWritten, fillLetters } = await import("./run");
 
 const GH_URL = "https://job-boards.greenhouse.io/engines/jobs/123";
 const GH_API = "https://boards-api.greenhouse.io/v1/boards/engines/jobs/123?questions=true&pay_transparency=true";
-const ghJob = (questions: { label: string; required?: boolean; type: string }[]) =>
+const ghJob = (questions: { label: string; required?: boolean; type: string; values?: string[] }[]) =>
   JSON.stringify({
     title: "Design Systems Lead",
     content: "&lt;p&gt;Lead our design system.&lt;/p&gt;",
-    questions: questions.map((q) => ({ label: q.label, required: q.required ?? false, fields: [{ type: q.type }] })),
+    questions: questions.map((q) => ({ label: q.label, required: q.required ?? false, fields: [{ type: q.type, ...(q.values ? { values: q.values.map((label) => ({ label })) } : {}) }] })),
   });
 const FORM = [
   { label: "First Name", required: true, type: "input_text" },
@@ -1020,6 +1020,35 @@ describe("planted words, salary asks and saved answers in drafts (#569)", () => 
     expect(item.versions[0].content).toBe("");
     expect(item.question).toContain("This role may not meet your minimum.");
     expect(item.approvedVersionId).toBeNull();
+  });
+
+  const BANDS = ["Under $150,000", "$150,000 - $189,999", "$190,000 - $229,999", "$230,000 or more"];
+  async function bandApp(comp: { compMin: number; compMax: number }, answers: Record<string, string>) {
+    pages.set(GH_API, ghJob([...FORM.slice(0, 3), { label: SALARY, required: true, type: "multi_value_single_select", values: BANDS }]));
+    // The model picks the lowest band; the math must win.
+    replies["apply-answers"] = (c) => {
+      const indexes = [...c.user.matchAll(/^(\d+)\. \[/gm)].map((m) => Number(m[1]));
+      return { items: indexes.map((index) => ({ index, content: BANDS[0], sources: [], question: "", note: "" })) };
+    };
+    const s = await seedApp();
+    await db.update(schema.opportunities).set(comp).where(eq(schema.opportunities.id, s.opp.id));
+    await db.insert(schema.searches).values({ userId: s.user.id, name: "Job search", answers });
+    await processApplication(s.app.id);
+    return (await itemsOf(s.app.id)).find((i) => i.prompt === SALARY)!;
+  }
+
+  it("picks the pay band that holds the ask, not the model's band (#2323)", async () => {
+    const item = await bandApp({ compMin: 180000, compMax: 220000 }, { floor: "170000", target: "200000" });
+    expect(item.versions[0].content).toBe("$190,000 - $229,999");
+    expect(item.versions[0].sources).toEqual(["posting range", "your profile: comp floor and target"]);
+    expect(item.versions[0].note).toContain("$200,000");
+    expect(item.question).toBeNull();
+  });
+
+  it("asks when the floor is above the posted max, even on a pay-band dropdown (#2323)", async () => {
+    const item = await bandApp({ compMin: 120000, compMax: 150000 }, { floor: "190000" });
+    expect(item.versions[0].content).toBe("");
+    expect(item.question).toContain("This role may not meet your minimum.");
   });
 
   it("keeps the drafted essay or letter when the question also asks for pay, with the ask in the note (#2112)", async () => {

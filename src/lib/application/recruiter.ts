@@ -76,8 +76,12 @@ const WEAK_OPEN = new RegExp(
 const COUNT_WORDS =
   "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozen|hundreds?|thousands?|millions?|billions?|doubled|doubling|tripled|tripling|quadrupled|halved|halving|twice|(?:two|three|four|five|ten)fold";
 // "Cut it in half" and "by a third" say what "halved" says (#1273).
-const FRACTION = String.raw`\b(?:in|by)\s+half\b(?!-)|\bby\s+a\s+(?:third|quarter)\b(?!-)`;
-const HAS_NUMBER = new RegExp(`(?<![a-z])\\d|\\b(?:one(?!\\s+of\\b)|${COUNT_WORDS})\\b(?!-(?!(?:thirds?|quarters?|halves|fold|one|two|three|four|five|six|seven|eight|nine)\\b))|${FRACTION}`, "i");
+// "By a fifth" and "by a tenth" too (#2286).
+const FRACTION = String.raw`\b(?:in|by)\s+half\b(?!-)|\bby\s+a\s+(?:third|quarter|fifth|tenth)\b(?!-)`;
+// Scale said in words: "double-digit growth", "triple-digit", "multimillion-dollar budget", "quintupled", "hundred-plus teams"
+// (#2286).
+const SCALE_WORDS = String.raw`\b(?:double|triple)-digits?\b|\bmulti-?(?:million|billion)\b|\b(?:quintupl|sextupl)(?:ed|ing)\b|\b(?:dozen|hundred|thousand|million|billion)-plus\b`;
+const HAS_NUMBER = new RegExp(`(?<![a-z])\\d|\\b(?:one(?!\\s+of\\b)|${COUNT_WORDS})\\b(?!-(?!(?:thirds?|quarters?|halves|fold|one|two|three|four|five|six|seven|eight|nine)\\b))|${FRACTION}|${SCALE_WORDS}`, "i");
 // A meeting, not a scale: "1:1s", "1-on-1s", "one-on-one coaching" say nothing about size or result (#1445).
 const ONE_ON_ONE = /(?<![\w:])(?:1|one)(?:\s*:\s*|-on-|\s+on\s+)(?:1|one)(?:['’]?s)?(?![\w:])/gi;
 // A date or a version, not a scale either: "the 2023 rebrand", "WCAG 2.1", "React 18", "Section 508", "COVID-19" (#1653).
@@ -217,8 +221,16 @@ const SIGN_OFF =
  */
 function letterBody(text: string) {
   const lines = text.replace(/\r/g, "").split("\n").map((l) => l.trim());
-  const first = lines.findIndex(Boolean);
-  if (first >= 0) lines[first] = lines[first].replace(GREETING, "");
+  // The greeting may sit under the person's name and contact lines ("# Jane Doe", email, date): it and every line above it
+  // go, so the stock-opening check reads the real first sentence and the header doesn't count toward length (#2287). Only
+  // short lines above it count as a header, so a greeting-like line inside the first paragraph stays.
+  const head = lines.flatMap((l, i) => (l ? [i] : [])).slice(0, 6);
+  const greet = head.find((i, n) => GREETING.test(lines[i]) && head.slice(0, n).every((j) => lines[j].length <= 80));
+  const first = greet ?? head[0];
+  if (first !== undefined) {
+    for (let i = 0; i < first; i++) lines[i] = "";
+    lines[first] = lines[first].replace(GREETING, "");
+  }
   let end = lines.length;
   // The sign-off sits above a name and contact lines (email, phone, links): look through the last 8 lines with text,
   // not the last 5 raw ones, or the contact block counted toward the letter's length (#777).
