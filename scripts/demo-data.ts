@@ -11,7 +11,10 @@ import { acceptedNow } from "../src/lib/legal";
 
 type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
+/** The public /demo board's account. Seeded disabled when FEATURE_DEMO=on, so it can never sign in (#1317). */
 export const DEMO_EMAIL = "demo@example.com";
+/** The same made-up person as a normal account you can sign in to, for local boards and staging (#2341). */
+export const SIGNIN_DEMO_EMAIL = "maya.ortiz@example.com";
 export const DEMO_NAME = "Maya Ortiz";
 
 const answers: schema.ProfileAnswers = {

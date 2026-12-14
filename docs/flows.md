@@ -10,7 +10,7 @@ Each box has one of three colors:
 
 ## 1. Getting in
 
-Three doors lead to the same sign-in link. Lookout has no passwords.
+Three doors lead to the same sign-in link. After that, a person can set a password in Settings and sign in with it instead (#2341).
 
 ```mermaid
 flowchart TD

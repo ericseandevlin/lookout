@@ -1,5 +1,5 @@
 import "server-only";
-import { lt, sql } from "drizzle-orm";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 
 // Fixed-window counters in Postgres, so deploys and restarts don't reset them.
@@ -29,4 +29,11 @@ export async function rateLimit(key: string, limit: number, windowMs: number): P
     await db.delete(t).where(lt(t.expiresAt, now));
   }
   return row.count <= limit;
+}
+
+/** How many times a key has counted in its live window, without counting this look. */
+export async function hits(key: string): Promise<number> {
+  const t = schema.rateLimits;
+  const [row] = await db.select({ count: t.count }).from(t).where(and(eq(t.key, key), gt(t.expiresAt, new Date())));
+  return row?.count ?? 0;
 }

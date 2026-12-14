@@ -31,7 +31,7 @@ export const POST = publicRoute(async (req) => {
   if (!row) throw new HttpError(400, "This link has expired or was already used.");
   // A valid token is proof the email was let in (sign-up request passed mayLogIn, or an admin invited it).
   // Still refuse disabled accounts.
-  if ((await findUserByEmail(row.email))?.disabled) throw new HttpError(403, "This email can't sign in.");
+  if ((await findUserByEmail(row.email))?.disabled) throw new HttpError(403, "This account is disabled.");
   const user = await ensureUser(row.email);
   await touchLogin(user.id);
   await createSession(user.id);

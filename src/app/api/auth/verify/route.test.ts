@@ -89,6 +89,15 @@ describe("POST /api/auth/verify", () => {
     expect((await reload()).acceptedAt).toBeNull();
   });
 
+  it("says the account is disabled instead of blaming the link (#2341)", async () => {
+    await addUser({ disabled: true });
+    await addToken("login");
+    const res = await post();
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("This account is disabled.");
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
   it("only asks when the account is behind and the token is live (#525)", async () => {
     await addUser({ onboardedAt: new Date(), termsVersion: "2020-01-01", privacyVersion: PRIVACY_VERSION, acceptedAt: new Date() });
     await addToken("login");
