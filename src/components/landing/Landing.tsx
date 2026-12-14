@@ -88,11 +88,11 @@ export function Landing({ inviteOnly, channel, pages = false }: { inviteOnly: bo
             <div className={s.split}>
               <div>
                 <div className={s.eyebrow}>Applying <span className={s.beta}>Beta</span></div>
-                <h2 className={s.h2}>{BRAND.name} drafts your application, and you send it.</h2>
+                <h2 className={s.h2}>{BRAND.name} drafts your application, and you approve it.</h2>
                 <ul className={s.list}>
                   <li>For the jobs you pick, {BRAND.name} writes a resume and cover letter from what you&apos;ve actually done and what the posting asks for.</li>
                   <li>A Recruiter Analysis reads the draft the way a recruiter would, scores it out of 100, and points out what to fix.</li>
-                  <li>You review every line and press Submit yourself.</li>
+                  <li>You approve every line. {BRAND.name} fills the form, then sends it where the site allows; elsewhere you press Submit.</li>
                 </ul>
               </div>
               <Playable className={s.shot}>

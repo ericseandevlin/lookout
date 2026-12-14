@@ -19,8 +19,8 @@ export const AUTO_ATS: readonly Ats[] = ["greenhouse", "lever", "ashby"];
 export const ATS_NAME: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workday: "Workday", smartrecruiters: "SmartRecruiters", other: "company site" };
 
 export const SUBMIT_LABEL: Record<SubmitMode["mode"], string> = {
-  auto: `You approve, then ${BRAND.name} sends it`,
-  press: `${BRAND.name} fills it; you press Submit`,
+  auto: `Then ${BRAND.name} sends it`,
+  press: "Then you press Submit",
 };
 
 export const CAPTCHA_STOP = `The site asked for a CAPTCHA, and ${BRAND.name} never solves those. Press Submit yourself: open the job with the ${BRAND.name} extension or use the checklist below.`;
