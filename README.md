@@ -86,7 +86,7 @@ npm run dev
 
 With `EMAIL_DEV_LOG=1` and no `SMTP_URL`, sign-in links print to the dev server log. Or mint one: `node scripts/login-link.mjs you@example.com` (with `.env.local` loaded).
 
-To see a full board without an AI key, `npm run seed:demo` creates the made-up account from the screenshots (Maya Ortiz, demo@example.com, eight finds). Re-running it rebuilds the account. Then `npm run login-link demo@example.com` to sign in as her.
+To see a full board without an AI key, `npm run seed:demo` creates the made-up account from the screenshots (Maya Ortiz, maya.ortiz@example.com, eight finds). Re-running it rebuilds the account. Then `npm run login-link maya.ortiz@example.com` to sign in as her, and set a password in Settings to skip the link next time. `demo@example.com` is a different copy: the read-only public `/demo` board, which is disabled on purpose and can't sign in.
 
 ```bash
 npm run typecheck

@@ -11,7 +11,7 @@ import { BRAND } from "@/lib/brand";
  * An onboarded account that still has to agree to the terms ticks the box here, in the same step (#525).
  */
 export function Verify({ token, consent }: { token: string; consent: { updated: boolean } | null }) {
-  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "error" | "disabled">("idle");
   const [msg, setMsg] = useState("");
   const [agree, setAgree] = useState(false);
   const go = async () => {
@@ -20,7 +20,8 @@ export function Verify({ token, consent }: { token: string; consent: { updated: 
     if (res?.ok) return window.location.replace(new URL("/finds", window.location.origin));
     const data = await res?.json().catch(() => ({}));
     setMsg(data?.error || "This link didn't work.");
-    setState("error");
+    // The link was fine; the account is switched off. Say so instead of "the link didn't work" (#2341).
+    setState(res?.status === 403 ? "disabled" : "error");
   };
   const intro = !consent
     ? "Continue to open your board."
@@ -31,10 +32,12 @@ export function Verify({ token, consent }: { token: string; consent: { updated: 
   return (
     <AuthCard>
       <Eyebrow>Sign in</Eyebrow>
-      <h1 style={h1}>{state === "error" ? "That link didn't work" : "You're one tap away"}</h1>
-      <p style={p}>{state === "error" ? msg : intro}</p>
-      {state === "error" ? (
-        <Link href="/" style={{ ...primary, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none", marginTop: 22 }}>Get a new link</Link>
+      <h1 style={h1}>{state === "disabled" ? "This account is disabled" : state === "error" ? "That link didn't work" : "You're one tap away"}</h1>
+      <p style={p}>{state === "disabled" ? `It can't sign in right now. Ask the person who runs ${BRAND.name} to turn it back on.` : state === "error" ? msg : intro}</p>
+      {state === "disabled" ? (
+        <Link href="/signin" style={{ ...primary, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none", marginTop: 22 }}>Back to sign in</Link>
+      ) : state === "error" ? (
+        <Link href="/signin" style={{ ...primary, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none", marginTop: 22 }}>Get a new link</Link>
       ) : (
         <>
           {consent && <div style={{ marginTop: 24 }}><ConsentCheck checked={agree} onChange={setAgree} /></div>}

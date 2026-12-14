@@ -42,6 +42,16 @@ export const users = pgTable(
   (t) => [uniqueIndex("users_email_idx").on(sql`lower(${t.email})`), uniqueIndex("users_referral_code_idx").on(t.referralCode)],
 );
 
+/**
+ * Password sign-in (#2341). Its own table, not a users column, so code that selects whole user rows never carries
+ * the hash. Argon2id hashes only (src/lib/auth/password.ts); no row means the account signs in by email link alone.
+ */
+export const userPasswords = pgTable("user_passwords", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  hash: text("hash").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const loginTokens = pgTable("login_tokens", {
   tokenHash: text("token_hash").primaryKey(),
   email: text("email").notNull(),

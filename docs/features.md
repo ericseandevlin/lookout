@@ -31,7 +31,7 @@ Production switches today: `FEATURE_PREVIEW` on, `FEATURE_AUTO_APPLY` on (admins
 | Feature | What it does for a person | Code | Issues |
 |---|---|---|---|
 | Landing page | The public one-page site at `/` with a product video. | `src/app/page.tsx`, `src/components/landing/` | #600 |
-| Sign-in links, no passwords | Type an email, click the link in it. Sessions end after 30 days unused. | `src/lib/auth/`, `src/app/api/auth/`, `src/components/Login.tsx` | #517, #345 |
+| Sign-in links and passwords | Type an email, click the link in it, or sign in with a password set in Settings (argon2id, rate limited, Turnstile after 3 misses). A forgotten password is fixed with a link. Sessions end after 30 days unused. | `src/lib/auth/`, `src/app/api/auth/`, `src/components/Login.tsx` | #517, #345, #2341 |
 | Invite only, with a waitlist | People ask for access; an admin approves, which sends an invite. Admins can also switch sign-up to open. | `src/app/request-access/`, `src/lib/invite.ts`, `src/components/admin/People.tsx` | #993 |
 | Group invite links | One link at `/join/<code>` lets a class or meetup make accounts, with a seat cap and an end date. | `src/app/join/[code]/page.tsx`, `src/lib/groupInvite.ts` | #601, #993 |
 | Bot check on the request form | Cloudflare Turnstile, when its keys are set. | `src/lib/turnstile.ts` | #13 |

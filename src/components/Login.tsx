@@ -13,7 +13,7 @@ export function Login({ emailEnabled, inviteOnly, turnstileSiteKey = "", kinds =
   return (
     <AuthCard>
       {mode === "signin" ? (
-        <SignIn emailEnabled={emailEnabled} inviteOnly={inviteOnly} signedOut={signedOut} onRequest={() => setMode("request")} />
+        <SignIn emailEnabled={emailEnabled} inviteOnly={inviteOnly} signedOut={signedOut} turnstileSiteKey={turnstileSiteKey} onRequest={() => setMode("request")} />
       ) : (
         <RequestAccess emailEnabled={emailEnabled} turnstileSiteKey={turnstileSiteKey} kinds={kinds} channel={channel} waitlist={waitlist} onSignIn={() => setMode("signin")} />
       )}
@@ -25,19 +25,46 @@ const field: React.CSSProperties = { height: 46, border: `1.5px solid ${color.bo
 const label: React.CSSProperties = { fontSize: font.base, fontWeight: 600, letterSpacing: ".06em", textTransform: "uppercase", color: color.t2 };
 const linkBtn: React.CSSProperties = { border: 0, background: "transparent", padding: 0, color: color.brick, fontWeight: 600, fontSize: "inherit", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 };
 
-function SignIn({ emailEnabled, inviteOnly, signedOut, onRequest }: { emailEnabled: boolean; inviteOnly: boolean; signedOut: boolean; onRequest: () => void }) {
+function SignIn({ emailEnabled, inviteOnly, signedOut, turnstileSiteKey, onRequest }: { emailEnabled: boolean; inviteOnly: boolean; signedOut: boolean; turnstileSiteKey: string; onRequest: () => void }) {
   const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [password, setPassword] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "signing" | "sent" | "error">("idle");
   const [msg, setMsg] = useState("");
+  // Turnstile shows up after a few wrong passwords for one email (#2341).
+  const [challenge, setChallenge] = useState(false);
+  const [token, setToken] = useState("");
+  const [resetKey, setResetKey] = useState(0);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const fail = async (res: Response | null, fallback: string) => {
+    const data = await res?.json().catch(() => ({}));
+    setMsg(data?.error === "Invalid input" ? "Enter a valid email address." : data?.error || fallback);
+    setState("error");
+    return data;
+  };
+
+  const sendLink = async () => {
+    if (!email.trim()) {
+      setMsg("Enter your email first.");
+      return setState("error");
+    }
     setState("sending");
     const res = await fetch("/api/auth/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) }).catch(() => null);
     if (res?.ok) return setState("sent");
-    const data = await res?.json().catch(() => ({}));
-    setMsg(data?.error === "Invalid input" ? "Enter a valid email address." : data?.error || "Couldn't send the link. Try again.");
-    setState("error");
+    await fail(res, "Couldn't send the link. Try again.");
+  };
+
+  const signIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setState("signing");
+    const res = await fetch("/api/auth/password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password, turnstileToken: token || undefined }) }).catch(() => null);
+    if (res?.ok) return window.location.replace(new URL("/finds", window.location.origin));
+    const data = await fail(res, "Couldn't sign in. Try again.");
+    if (data?.challenge && turnstileSiteKey) {
+      // A Turnstile token works once, so each retry gets a fresh check.
+      setChallenge(true);
+      setToken("");
+      setResetKey((k) => k + 1);
+    }
   };
 
   if (state === "sent")
@@ -52,9 +79,10 @@ function SignIn({ emailEnabled, inviteOnly, signedOut, onRequest }: { emailEnabl
       </>
     );
 
+  const busy = state === "sending" || state === "signing";
   return (
     <>
-      {/* A plain sign-in page for people who already have an account (#517). Lookout has no passwords: the emailed link is the sign-in. */}
+      {/* A plain sign-in page for people who already have an account (#517). A password or an emailed link (#2341). */}
       {signedOut && (
         <div role="status" style={{ marginBottom: 16, padding: "8px 12px", borderRadius: 10, background: "#F3F7F1", border: "1px solid #CFE3C6", fontSize: font.base, color: color.greenText }}>
           You&apos;re signed out.
@@ -62,16 +90,22 @@ function SignIn({ emailEnabled, inviteOnly, signedOut, onRequest }: { emailEnabl
       )}
       <Eyebrow>Welcome back</Eyebrow>
       <h1 style={h1}>Sign in to {BRAND.name}</h1>
-      <p style={p}>Enter the email you use for {BRAND.name} and we&apos;ll send you a one-time sign-in link. There&apos;s no password to remember or reset.</p>
+      <p style={p}>Use your password, or get a one-time sign-in link by email.</p>
+      <form onSubmit={signIn} style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 24 }}>
+        <label htmlFor="email" style={label}>Email</label>
+        <input id="email" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="f-brick" style={field} />
+        <label htmlFor="password" style={{ ...label, marginTop: 8 }}>Password</label>
+        <input id="password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="f-brick" style={field} />
+        {challenge && turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="password" resetKey={resetKey} onToken={setToken} />}
+        <button type="submit" disabled={busy || (challenge && !!turnstileSiteKey && !token)} style={primary}>{state === "signing" ? "Signing in…" : "Sign in"}</button>
+        {state === "error" && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{msg}</div>}
+      </form>
       {emailEnabled ? (
-        <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 24 }}>
-          <label htmlFor="email" style={label}>Email</label>
-          <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="f-brick" style={field} />
-          <button type="submit" disabled={state === "sending"} style={primary}>{state === "sending" ? "Sending…" : "Email me a sign-in link"}</button>
-          {state === "error" && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{msg}</div>}
-        </form>
+        <div style={{ fontSize: font.base, color: color.t2, marginTop: 14 }}>
+          No password, or forgot it? <button type="button" onClick={sendLink} disabled={busy} style={linkBtn}>{state === "sending" ? "Sending…" : "Email me a sign-in link"}</button>
+        </div>
       ) : (
-        <p style={{ ...p, marginTop: 20, fontSize: font.base }}>Sign-in emails aren&apos;t on yet. If you were invited, open the sign-in link you were sent.</p>
+        <p style={{ ...p, marginTop: 14, fontSize: font.base }}>Sign-in emails aren&apos;t on yet. If you were invited, open the sign-in link you were sent.</p>
       )}
       <div style={{ fontSize: font.base, color: color.t2, lineHeight: 1.5, marginTop: 22, paddingTop: 16, borderTop: `1px solid ${color.border}` }}>
         <strong style={{ color: color.ink }}>New here?</strong> On the days you pick, {BRAND.name} searches job boards and company sites, scores every role from 1 to 5,
@@ -212,7 +246,7 @@ function RequestAccess({ emailEnabled, turnstileSiteKey, kinds, channel, waitlis
             />
           </>
         )}
-        {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} resetKey={resetKey} onToken={setToken} />}
+        {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="request-access" resetKey={resetKey} onToken={setToken} />}
         <p style={{ fontSize: font.base, lineHeight: 1.5, color: color.t2, margin: 0 }}>{waitlist ? WAITLIST_OPTIN_NOTICE : WAITLIST_NOTICE}</p>
         <button type="submit" disabled={state === "sending" || (!!turnstileSiteKey && !token)} style={primary}>{state === "sending" ? "Sending…" : "Request access"}</button>
         {state === "error" && <div role="alert" style={{ fontSize: font.base, color: color.brick }}>{msg}</div>}
@@ -255,7 +289,7 @@ function loadTurnstile() {
 }
 
 /** Cloudflare Turnstile widget (#13). Reports a token when the check passes, "" when it expires or fails. */
-function Turnstile({ siteKey, resetKey, onToken }: { siteKey: string; resetKey: number; onToken: (token: string) => void }) {
+function Turnstile({ siteKey, action, resetKey, onToken }: { siteKey: string; action: string; resetKey: number; onToken: (token: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -266,7 +300,7 @@ function Turnstile({ siteKey, resetKey, onToken }: { siteKey: string; resetKey: 
         if (gone || !box.current) return;
         id = api.render(box.current, {
           sitekey: siteKey,
-          action: "request-access",
+          action,
           callback: (t: string) => onToken(t),
           "expired-callback": () => onToken(""),
           "error-callback": () => onToken(""),
@@ -277,7 +311,7 @@ function Turnstile({ siteKey, resetKey, onToken }: { siteKey: string; resetKey: 
       gone = true;
       if (id && window.turnstile) window.turnstile.remove(id);
     };
-  }, [siteKey, resetKey, onToken]);
+  }, [siteKey, action, resetKey, onToken]);
   return (
     <>
       <div ref={box} style={{ minHeight: 65, marginTop: 4 }} />
