@@ -6,6 +6,30 @@ Every production release of Lookout, newest first. The format follows [Keep a Ch
 
 Work merged to `main` (staging) and waiting for the weekly release.
 
+## [0.7.2] - 2026-12-13
+
+About 84 fixes since 0.7.1, most of them to auto-apply form filling and to reading pay. No database changes.
+
+### Added
+- Public pages can be found by search engines: robots.txt, a sitemap and a robots tag per page (#2193).
+- Lookout reads postings from Gem, Workable and Oracle Recruiting Cloud job boards, and Greenhouse company links with `?gh_jid=` (#2235, #2209, #2219, #2237).
+- Security policy and code of conduct, with reports through the private form (#1469).
+- A shared list of AI-made mistakes, checked in CI, in PR review and in the visual pass (#2019).
+
+### Changed
+- Auto-apply form filling reads many more answer styles: years in words or ranges, "18 months", "Since 2016", pay-band dropdowns in pounds, euros and other currencies, and more EEO wordings (#2266, #2270, #2311, #2314, #2315, #2319, #2322, #2323, #2331, #2332, #2335, #2268, #2280, #2292, #2293, #2294, #2321).
+- Pay reading handles labeled ranges, ranges with no currency on US pages, "per annum" ranges, one amount per location and pay in the job's structured data (#2211, #2213, #2215, #2223, #2244, #2245, #2246, #2288).
+- Profile chips and starters fit any field, not only business jobs (#2328).
+- A week of walkthrough fixes to the interview and profile: clearer wording, Try again on failures, and facts that stay private when marked private (#1662, #2328).
+- The AI waits and asks again when a model is rate limited or busy, before saying it is busy (#2307).
+
+### Fixed
+- Auto-apply strips more kinds of hidden text from forms before reading them (#2201, #2217, #2226, #2227, #2228).
+- Link checks catch more "this job is gone" pages, and a reopened job no longer reads as gone (#2242, #2251, #2252, #2281, #2309).
+- Duplicate jobs match across metro names, "Hybrid - City" lines and Indian state codes (#2298, #2299, #2302).
+- Resume drafts keep "present" for a current role and leave same-year roles alone (#2263, #2274).
+- A page that asks you to make sure you submitted no longer counts as sent (#2250).
+
 ## [0.7.1] - 2026-12-06
 
 Refine: about 270 changes since 0.7.0, almost all fixes. No database changes.
