@@ -105,7 +105,14 @@ export type LetterDraft = { content: string; note: string; sources: string[]; qu
  * `gen` names one round of drafting; background work from an older round never writes over a newer one.
  * `writing` is set while the other strategies are still being written.
  */
-export type LetterSet = { current: LetterStrategy; gen: string; drafts: Partial<Record<LetterStrategy, LetterDraft>>; writing?: string };
+export type LetterSet = {
+  current: LetterStrategy;
+  gen: string;
+  drafts: Partial<Record<LetterStrategy, LetterDraft>>;
+  writing?: string;
+  /** What the stored letters were written from beyond the resume and posting: experience notes and shareable facts (#2349). */
+  basis?: string;
+};
 
 /** Background drafts older than this count as failed, so the review page writes them again. */
 export const WRITING_MS = 5 * 60_000;

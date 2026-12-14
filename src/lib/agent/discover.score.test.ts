@@ -5,7 +5,7 @@ vi.mock("@/lib/db", async () => ({ db: {}, schema: await import("@/lib/db/schema
 const completeJSON = vi.fn();
 vi.mock("@/lib/ai/llm", () => ({ completeJSON, emptyUsage: () => ({}) }));
 
-const { profileBlock, scorePages, unscoredCount } = await import("./discover");
+const { profileBlock, scorePages, scoringStep, unscoredCount } = await import("./discover");
 type Ctx = Parameters<typeof scorePages>[0];
 
 const ctx = { brief: "Design leader", searchProfile: null, resume: "", linkedin: "", links: [], rejected: [] } as unknown as Ctx;
@@ -144,5 +144,13 @@ describe("profileBlock (#1531, #2151)", () => {
     const out = profileBlock({ ...raw, rejected: ["Designer at Foo", "PM at Bar"] });
     expect(out).toContain("<marked_not_a_fit>\nThey said these roles were not a fit. Avoid similar ones.\nDesigner at Foo\nPM at Bar\n</marked_not_a_fit>");
     expect(profileBlock(raw)).not.toContain("<marked_not_a_fit>");
+  });
+});
+
+describe("scoringStep (#2349)", () => {
+  it("names the batch out of the total, so it never reads as a 1-to-4 score", () => {
+    expect(scoringStep(0, 4, 12)).toBe("Scoring postings 1 to 4 of 12 against your profile");
+    expect(scoringStep(12, 1, 13)).toBe("Scoring posting 13 of 13 against your profile");
+    expect(scoringStep(0, 1, 1)).toBe("Scoring the posting against your profile");
   });
 });

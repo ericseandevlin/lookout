@@ -240,8 +240,8 @@ export function Drawer({ f, currentComp, close, toggle, setStage, enter, nav }: 
                 <button onClick={applyWithLookout} disabled={applyMsg === "Queuing…"} style={{ height: 38, padding: "0 14px", borderRadius: 10, border: "1.5px solid #1D1A0F", background: "#fff", fontSize: font.base, fontWeight: 600, color: color.ink, cursor: "pointer" }}>
                   {applyMsg === "Queuing…" ? "Queuing…" : `Apply with ${BRAND.name}`}
                 </button>
-                <span style={{ fontSize: font.base, color: applyMsg ? color.brick : color.t2 }}>{applyMsg ?? "Beta. Drafts everything for your review first."}</span>
-                {!applyMsg && <SubmitModeNote submit={f.submit} />}
+                <span style={{ fontSize: font.base, color: applyMsg ? color.brick : color.t2 }}>{applyMsg ?? `${BRAND.name} preps it, you approve, ${BRAND.name} fills the form.`}</span>
+                {!applyMsg && <SubmitModeNote submit={f.submit} compact />}
               </>
             )}
           </div>

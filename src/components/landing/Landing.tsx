@@ -88,11 +88,11 @@ export function Landing({ inviteOnly, channel, pages = false }: { inviteOnly: bo
             <div className={s.split}>
               <div>
                 <div className={s.eyebrow}>Applying <span className={s.beta}>Beta</span></div>
-                <h2 className={s.h2}>{BRAND.name} drafts your application, and you send it.</h2>
+                <h2 className={s.h2}>{BRAND.name} drafts your application, and you approve it.</h2>
                 <ul className={s.list}>
                   <li>For the jobs you pick, {BRAND.name} writes a resume and cover letter from what you&apos;ve actually done and what the posting asks for.</li>
                   <li>A Recruiter Analysis reads the draft the way a recruiter would, scores it out of 100, and points out what to fix.</li>
-                  <li>You review every line and press Submit yourself.</li>
+                  <li>You approve every line. {BRAND.name} fills the form, then sends it where the site allows; elsewhere you press Submit.</li>
                 </ul>
               </div>
               <Playable className={s.shot}>
@@ -105,7 +105,7 @@ export function Landing({ inviteOnly, channel, pages = false }: { inviteOnly: bo
             <div className={s.eyebrow} style={{ color: "#F8A865" }}>Privacy</div>
             <h2 className={s.h2}>How {BRAND.name} treats your data.</h2>
             <div className={s.trust}>
-              <div className={s.trustItem}><b>No passwords</b>Sign in with a one-time link to your email.</div>
+              <div className={s.trustItem}><b>No password needed</b>Sign in with a one-time link to your email, or set a password.</div>
               <div className={s.trustItem}><b>Not for sale</b>{BRAND.name} shows no ads, uses no tracking cookies, and never sells your data.</div>
               <div className={s.trustItem}><b>Leave any time</b>Export your board, or delete everything from Settings.</div>
               <div className={s.trustItem}><b>Open source</b>Read every line on <a href={BRAND.repo}>GitHub</a>.</div>

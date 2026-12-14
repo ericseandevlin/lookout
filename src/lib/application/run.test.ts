@@ -1159,6 +1159,32 @@ describe("interview facts in drafts (#1449)", () => {
     expect((await draftFacts(user.id)).facts).not.toContain(SHARED);
   });
 
+  it("writes the stored letter strategies again after the facts change, so a pick never shows older facts (#2349)", async () => {
+    const byStrategy = (c: { user: string }) => {
+      const s = /Cover letter strategy: (lead with proof|match the asks|why this team)/.exec(c.user)?.[1] ?? "none";
+      return { items: [{ index: 0, content: `Dear team, ${s}.`, sources: ["resume"], question: "", note: "" }] };
+    };
+    replies["apply-letter"] = byStrategy;
+    const { user, app } = await seedApp();
+    await processApplication(app.id);
+    const letter = (await itemsOf(app.id)).find((i) => i.kind === "cover_letter")!;
+    // An interview answer saved after the three letters were written.
+    await db.insert(schema.profileFacts).values({ userId: user.id, text: "Set up CI/CD in GitHub Actions", kind: "project", source: "interview", shareable: true });
+    completeJSON.mockClear();
+
+    await expect(redraftLetter(app.id, "match", letter.id)).rejects.toMatchObject({ status: 409 });
+    await lettersWritten();
+    const written = completeJSON.mock.calls.filter((c) => c[0].name === "apply-letter");
+    expect(written.length).toBe(2);
+    for (const c of written) expect(c[0].user).toContain("Set up CI/CD in GitHub Actions");
+
+    // Now the pick is stored and current: it shows with no model call.
+    completeJSON.mockClear();
+    await redraftLetter(app.id, "match", letter.id);
+    expect(completeJSON).not.toHaveBeenCalled();
+    expect((await itemsOf(app.id)).find((i) => i.kind === "cover_letter")!.versions.at(-1)!.content).toBe("Dear team, match the asks.");
+  });
+
   it("leaves drafts as they were with the feature off", async () => {
     delete process.env.FEATURE_INTERVIEW;
     const { user, app } = await seedApp();
