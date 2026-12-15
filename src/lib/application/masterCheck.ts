@@ -16,7 +16,10 @@ import { BRAND } from "@/lib/brand";
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** "Team Expansion: Grew the team" → "Grew the team". The rebuild may drop such labels. */
 const unlabel = (s: string) => s.replace(/^\s*[A-Z][\w&/'-]*(\s+[\w&/'-]+){0,3}:\s+/, "");
-const BULLET = /^\s*[•●▪◦‣*-]\s+/;
+// PDF text keeps the file's own marks: "➢", "■", "►", an en dash, a middle dot, and Word's Symbol and Wingdings bullets,
+// which come out as private-use characters (U+F0B7, U+F0A7, U+F0D8, U+F076, U+F0FC). Without them, a bullet the rebuild
+// dropped was never flagged (#2392).
+const BULLET = /^\s*[•●▪◦‣⁃∙·○■□▫►▸▹▶▷➢➤➣➔→✓✔◆◇♦❖*–—-]\s+/;
 const KEY = 40;
 
 /** The file's text as one normalized string, with where each line starts in it. */
