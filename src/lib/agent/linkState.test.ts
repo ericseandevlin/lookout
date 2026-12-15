@@ -1091,3 +1091,15 @@ describe("classifyPage: not-available banner, requisition you are looking for, m
     expect(classifyPage(200, t).state).toBe("open");
   });
 });
+
+describe("classifyPage: a not-found question is a prompt, not a verdict (#2378)", () => {
+  const live = (line: string) => `${line}\nSenior Product Designer\nAcme is hiring a Senior Product Designer to lead checkout. Apply now.`;
+
+  it.each(["Job not found? Use our search.", "Position not found? Contact our recruiters.", "Role not found ? Browse all teams"])("leaves %j open", (t) => {
+    expect(classifyPage(200, live(t)).state).toBe("open");
+  });
+
+  it.each(["Job not found", "Job not found.", "Sorry! Role not found!", "Requisition not found\nSearch jobs", "This position was not found."])("still reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+});
