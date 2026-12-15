@@ -215,6 +215,16 @@ describe("rangeBasis", () => {
     expect(rangeBasis(posting)).toBe("base");
   });
 
+  it.each([
+    "Salary range: $150,000 - $180,000 + 15% bonus",
+    "Salary range: $150,000 - $180,000 plus 20% target bonus",
+    "Salary: $150,000 - $180,000 plus an annual performance bonus",
+    "Pay range: $70/hr - $90/hr + bonus",
+    "Pay: $70 - $90 per hour plus commission",
+  ])("reads %s as base: a percent, two describing words or an hourly period before the bonus (#2362)", (posting) => {
+    expect(rangeBasis(posting)).toBe("base");
+  });
+
   it("still reads total cash wording first, and a bonus in a benefits list says nothing (#1528)", () => {
     expect(rangeBasis("On-target earnings: $150k + commission")).toBe("total");
     expect(rangeBasis("Salary: $150k-$180k. Benefits include a bonus plus 401(k).")).toBeNull();
