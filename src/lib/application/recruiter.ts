@@ -86,7 +86,9 @@ const HAS_NUMBER = new RegExp(`(?<![a-z])\\d|\\b(?:one(?!\\s+of\\b)|${COUNT_WORD
 const ONE_ON_ONE = /(?<![\w:])(?:1|one)(?:\s*:\s*|-on-|\s+on\s+)(?:1|one)(?:['’]?s)?(?![\w:])/gi;
 // A date or a version, not a scale either: "the 2023 rebrand", "WCAG 2.1", "React 18", "Section 508", "COVID-19" (#1653).
 // A year-shaped number with a unit or a plural count after it is still scale: "2000 users", "2,000 stores", "2020%".
-const YEAR = /(?<![$£€\d.,])\b(?:19[89]\d|20[0-3]\d)(?:['’]?s)?\b(?![.,]\d|\s*[%+]|\s*[kmb]\b|\s+(?:[a-z]+s|people|staff)\b)/gi;
+// A small word that only ends in s is no count: "in 2023 across web", "in 2022 as its only engineer" (#2381).
+const YEAR =
+  /(?<![$£€\d.,])\b(?:19[89]\d|20[0-3]\d)(?:['’]?s)?\b(?![.,]\d|\s*[%+]|\s*[kmb]\b|\s+(?!(?:as|is|was|has|its|this|his|us|across|plus|thus|besides|towards|always|whereas|unless)\b)(?:[a-z]+s|people|staff)\b)/gi;
 const VERSION =
   /\b(?:wcag|aria|section|react|angular|vue|next(?:\.js)?|node(?:\.js)?|ios|ipados|android|macos|windows|python|java|php|ruby|rails|swift|kotlin|html|css|es|ecmascript|http|oauth|web|industry|covid)[\s-]?v?\d+(?:\.\d+)*\b(?!\s*[%+x×]|\s*[kmb]\b)|\bv\d+(?:\.\d+)*\b/gi;
 // Stock phrases, not a scale: "0-to-1", "0→1", "zero to one", "24/7", "360-degree", "360 feedback" (#1999). "From 0 to 1M users"
