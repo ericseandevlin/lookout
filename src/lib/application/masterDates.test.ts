@@ -191,6 +191,13 @@ describe("keepPresent (walkthrough 12-08)", () => {
     expect(keepPresent("### Acme | Mumbai | 2021 - Ongoing", "### Acme | Mumbai | 2021 - Dec 2026", dec)).toBe("### Acme | Mumbai | 2021 - Ongoing");
   });
 
+  it("puts present back after an ISO start and end, not inside the end (#2431)", () => {
+    const dec = new Date("2026-12-08T12:00:00Z");
+    expect(keepPresent("### Acme | NYC | 2021-03 - present", "### Acme | NYC | 2021-03 – 2026-12", dec)).toBe("### Acme | NYC | 2021-03 – present");
+    expect(keepPresent("### Acme | NYC | 2021-03 - present", "### Acme | NYC | 2021-03 - 2026-12", dec)).toBe("### Acme | NYC | 2021-03 - present");
+    expect(keepPresent("### Acme | NYC | 2021 - present", "### Acme | NYC | 2021-2026", dec)).toBe("### Acme | NYC | 2021-present");
+  });
+
   it("puts present back when the draft writes the dates with a word between them (#2263)", () => {
     expect(keepPresent(master, "#### Senior Litigation Paralegal | 2021 to Dec 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 to present");
     expect(keepPresent(master, "#### Senior Litigation Paralegal | 2021 through December 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 through present");
