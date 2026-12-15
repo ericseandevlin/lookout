@@ -42,6 +42,10 @@ const THEME_WORDS: Partial<Record<StoryTheme, RegExp>> = {
 
 // Benefits and tech phrases that use theme words but say nothing about what the company does (#856).
 const NOT_THEME = [
+  // The equal opportunity notice names "disability" and an "inclusive workplace" in nearly every US posting (#2420). A
+  // sentence that reads as that notice or as an accommodation offer drops whole, so it says nothing about the company's work.
+  /[^.!?\n]*\b(?:equal (?:employment )?opportunit\w*|discriminat\w*|affirmative action|without regard to|on the basis of|regardless of (?:race|age|sex|gender|religion|colou?r|national)|protected (?:veterans?|class|status|characteristics?)|veteran status|reasonable accommodations?|request (?:an? )?accommodations?)\b[^.!?\n]*[.!?]?/gi,
+  /\binclusive\s+(?:workplace|work environment|environment|culture|team|employer|hiring)\b/gi,
   // Perks that name a theme (#2394): "family health coverage" and "family-forming benefits" (before the health plans below
   // take "health coverage" and leave "family"), "tuition reimbursement for continued education", "education assistance",
   // "financial wellness program", "employer-paid health care", "streaming stipend", "game nights".
