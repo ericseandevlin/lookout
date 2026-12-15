@@ -792,7 +792,25 @@ describe("asks in thousands (#1188)", () => {
     ["Expected salary in EUR", false],
     ["Expected salary in USD, e.g. 150000", false],
     ["Salary expectations in EUR kindly in full", false],
+    // A k glued to the currency (#2404).
+    ["Salary expectation in kEUR", true],
+    ["Expected salary in kUSD", true],
+    ["Expected salary (kCHF)", true],
+    ["Expected salary (k USD, gross)", true],
+    ["Prétentions salariales (k€ brut annuel)", true],
+    ["Desired salary (k$)", true],
+    ["Expected salary in k£", true],
+    ["Expected 50k$ salary", false],
+    ["Salary expectations, please include kcal", false],
   ])("%j -> %s", (prompt, want) => expect(asksThousands(prompt)).toBe(want));
+
+  it.each([
+    ["Salary expectation in kEUR", "EUR"],
+    ["Expected salary (kCHF)", "CHF"],
+    ["Expected salary in kGBP", "GBP"],
+    ["Expected salary in kUSD", "USD"],
+    ["Desired salary (k$)", "USD"],
+  ])("%j asks in %s (#2404)", (prompt, want) => expect(askCurrency(prompt)).toBe(want));
 
   it("gives a yearly ask in thousands", () => {
     const r = suggestSalary({ floor: "150k", min: 160000, max: 180000, thousands: true });
