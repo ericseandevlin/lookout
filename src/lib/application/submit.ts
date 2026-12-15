@@ -606,6 +606,9 @@ export const numberAnswer = (t: string) => {
   return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
 };
 
+const CALENDAR_YEAR =
+  /\b(?:what|which) year\b|\byear (?:of (?:birth|graduation|completion)|you (?:graduated|were born|finished|completed|started))\b|\b(?:graduation|grad|birth|completion|start|starting|degree|class) year\b/i;
+
 /**
  * The number for a number field, in the unit its question asks (#2311): "How many years of experience?" answered "18 months"
  * is 1.5, not 18, and a months question answered "2 years" is 24. Only durations: a rate ("per month", "a year", "/yr") or
@@ -622,7 +625,9 @@ export function numberIn(t: string, prompt: string, now = new Date()) {
     const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?|days?)\b/i);
     return m ? m[1][0].toLowerCase() : null;
   };
-  const asked = unitOf(prompt), given = unitOf(t);
+  // A question that asks for a calendar year ("Graduation year", "What year did you graduate?", "Year of birth") wants the
+  // year itself, not a count in years, so a lone 2027 is the answer (#2427).
+  const asked = CALENDAR_YEAR.test(prompt) ? null : unitOf(prompt), given = unitOf(t);
   const perYear: Record<string, number> = { y: 1, m: 12, w: 52, d: 365 };
   // A calendar year is not a count (#2315): "Since 2016" for a years question is the time from then to today, 10 in 2026,
   // and a lone year with no unit leaves the field blank instead of filling 2016. "10 years (since 2016)" keeps its 10.
