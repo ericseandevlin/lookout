@@ -13,6 +13,18 @@ describe("applyRules", () => {
     expect(r.score).toBe(3);
     expect(r.reasonsGap[0]).toMatch(/below your floor/);
   });
+  it("adds the floor reason when a gap names a floor that isn't pay (#2368)", () => {
+    for (const g of ["Role is on the factory floor", "Shop floor experience required", "Floor plan design, not product"]) {
+      const r = applyRules({ ...base, compMin: 90000, compMax: 95000, reasonsGap: [g] }, 120000)!;
+      expect(r.score).toBe(3);
+      expect(r.reasonsGap[0]).toMatch(/below your floor/);
+    }
+  });
+  it("keeps the model's own floor reason when it is about pay (#2368)", () => {
+    for (const g of ["Pay is below your floor", "Range tops out under the $120K floor", "Salary under floor", "Top of range below your floor"]) {
+      expect(applyRules({ ...base, compMin: 90000, compMax: 95000, reasonsGap: [g] }, 120000)!.reasonsGap).toEqual([g]);
+    }
+  });
   it("treats a lone starting pay under the floor as the top of the range (#877)", () => {
     const r = applyRules({ ...base, compMin: 150000, compMax: null }, 180000)!;
     expect(r.score).toBe(3);
