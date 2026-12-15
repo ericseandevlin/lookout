@@ -271,9 +271,13 @@ export const asksThousands = (prompt: string) => THOUSANDS.test(prompt);
 // brackets, "($000)", "(£000)", "(USD 000)" or "(000)", too (#1712). "In $000s", "in £000s", "in EUR k" and German forms
 // "TEUR" and "T€" (#2399).
 const CUR = String.raw`(?:usd|us\$|\$|£|€|eur|gbp|cad)`;
+// A k glued to the currency, as European forms write it: "in kEUR", "(kCHF)", "k€ brut annuel", "(k$)" (#2404). Not after a
+// letter, digit or symbol, so "50k$" and "kcal" stay as they are.
+const K_CODES = "usd|eur|gbp|chf|cad|aud|nzd|sgd|sek|nok|dkk|pln|czk|huf";
+const K_CUR = String.raw`(?<![\w$€£])k\s?(?:${K_CODES})\b|(?<![\w$€£])k[€$£]`;
 const UNIT = String.raw`(?:000s|000's|'000s?|1,?000s|000|k|thousands?)`;
 const THOUSANDS = new RegExp(
-  String.raw`\bin (?:${CUR}\s?)?(?:thousands?|k(?![-–]?\d)|1,?000s|000s|'000s?)(?![\w'])|\bteur\b|\bt€|(?<![\d\w])\(\s*(?:in\s+)?(?:${CUR}\s*,?\s*)?${UNIT}(?:\s*,?\s*${CUR})?\s*\)|\bin 000s\b`,
+  String.raw`\bin (?:${CUR}\s?)?(?:thousands?|k(?![-–]?\d)|1,?000s|000s|'000s?)(?![\w'])|\bteur\b|\bt€|(?<![\d\w])\(\s*(?:in\s+)?(?:${CUR}\s*,?\s*)?${UNIT}(?:\s*,?\s*${CUR})?\s*\)|\bin 000s\b|${K_CUR}`,
   "i",
 );
 
@@ -359,7 +363,8 @@ const DOLLAR_CODE = new RegExp(String.raw`\$\s?(?=(?:${DOLLAR_CODES})\b)|(?<=\b(
  * EUR") is USD, since the floor and target are in dollars and can go in as asked.
  */
 export function askCurrency(prompt: string): string | null {
-  prompt = prompt.replace(DOLLAR_CODE, " ");
+  // "kEUR", "kCHF" and "k$" are euros, Swiss francs and dollars in thousands (#2404).
+  prompt = prompt.replace(DOLLAR_CODE, " ").replace(new RegExp(String.raw`(?<![\w$€£])k(?=(?:${K_CODES})\b|[€$£])`, "gi"), " ");
   const found = ASK_CURRENCY.filter(([re]) => re.test(prompt)).map(([re, code]) => code || prompt.match(re)![0].toUpperCase());
   if (!found.length) return null;
   return found.includes("USD") ? "USD" : found[0];
