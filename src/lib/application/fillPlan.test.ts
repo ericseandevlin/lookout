@@ -136,6 +136,10 @@ describe("checksBox (#669)", () => {
     for (const a of ["I have read, understood and agree", "I have read, understood, and agree to the terms", "I've read, understood and accept", "Read, understood and agreed", "I have reviewed and agree", "Reviewed and understood", "I declare", "I hereby declare that the above is true", "Declared", "I give my consent", "I give consent", "I hereby give my consent"]) expect(checksBox(a), a).toBe(true);
     for (const a of ["I have read the privacy notice", "I have read, understood and do not agree", "I have reviewed the terms", "I give up", "Declaration pending"]) expect(checksBox(a), a).toBe(false);
   });
+  it("ticks for the present tense of the read-and-understand list (#2426)", () => {
+    for (const a of ["I have read, understand and agree", "I have read, understand, and agree to the Privacy Policy", "I've read, understand and accept", "Read, understand and agree"]) expect(checksBox(a), a).toBe(true);
+    for (const a of ["I have read, understand and do not agree", "I have read, understand the terms"]) expect(checksBox(a), a).toBe(false);
+  });
   it("leaves the box on no, empty or anything else", () => {
     for (const a of ["", "No", "false", "No, I do not agree", "I do not agree", "I don't consent", "Yesterday", "Agreement pending", "N/A", "Maybe", "I have read the terms", "I do not understand", "Disagreed", "Acceptance pending"]) expect(checksBox(a), a).toBe(false);
   });
