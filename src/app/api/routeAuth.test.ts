@@ -47,7 +47,7 @@ describe("API route auth (#409)", () => {
   });
 
   it("wraps every handler, apart from the listed bare ones", () => {
-    const allowed = new Set(["authed", "adminRoute", "publicRoute", "agentRoute", "extensionRoute"]);
+    const allowed = new Set(["authed", "adminRoute", "publicRoute", "agentRoute", "extensionRoute", "mcpRoute"]);
     const bad = all.filter((h) => (h.wrapper === "bare" ? !BARE[h.route] : !allowed.has(h.wrapper)));
     expect(bad.map(where)).toEqual([]);
   });
@@ -56,12 +56,13 @@ describe("API route auth (#409)", () => {
     expect(all.filter((h) => h.route.startsWith("admin/") && h.wrapper !== "adminRoute").map(where)).toEqual([]);
   });
 
-  it("keeps publicRoute to sign-in, and agent and extension wrappers to their own paths", () => {
+  it("keeps publicRoute to sign-in, and agent, extension and MCP wrappers to their own paths", () => {
     const bad = all.filter(
       (h) =>
         (h.wrapper === "publicRoute" && !PUBLIC.has(h.route)) ||
         (h.wrapper === "agentRoute" && !h.route.startsWith("agent/")) ||
-        (h.wrapper === "extensionRoute" && !h.route.startsWith("ext/")),
+        (h.wrapper === "extensionRoute" && !h.route.startsWith("ext/")) ||
+        (h.wrapper === "mcpRoute" && !h.route.startsWith("mcp/")),
     );
     expect(bad.map(where)).toEqual([]);
   });
