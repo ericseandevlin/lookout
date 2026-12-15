@@ -184,6 +184,13 @@ describe("keepPresent (walkthrough 12-08)", () => {
     for (const end of ["12/2026", "December 2026", "2026"]) expect(keepPresent(master, `#### Senior Litigation Paralegal | 2021 - ${end}`, now)).toBe("#### Senior Litigation Paralegal | 2021 - present");
   });
 
+  it("puts the master's own 'Date' or 'Ongoing' back (#2430)", () => {
+    const dec = new Date("2026-12-08T12:00:00Z");
+    expect(keepPresent("### Acme | Mumbai | Jan 2021 - Date", "### Acme | Mumbai | Jan 2021 – Dec 2026", dec)).toBe("### Acme | Mumbai | Jan 2021 – Date");
+    expect(keepPresent("### Acme | Mumbai | Jan 2021 – Date", "### Acme | Mumbai | Jan 2021 - 2026", dec)).toBe("### Acme | Mumbai | Jan 2021 - Date");
+    expect(keepPresent("### Acme | Mumbai | 2021 - Ongoing", "### Acme | Mumbai | 2021 - Dec 2026", dec)).toBe("### Acme | Mumbai | 2021 - Ongoing");
+  });
+
   it("puts present back when the draft writes the dates with a word between them (#2263)", () => {
     expect(keepPresent(master, "#### Senior Litigation Paralegal | 2021 to Dec 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 to present");
     expect(keepPresent(master, "#### Senior Litigation Paralegal | 2021 through December 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 through present");
