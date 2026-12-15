@@ -218,6 +218,20 @@ describe("saved answers that depend on where the job is (#1227)", () => {
     expect(isCommon("Are you authorized to work in the United States for this position?", "Yes")).toBe(true);
     expect(isCommon("Will you require sponsorship to work in the United States?", "No")).toBe(true);
   });
+  it("never keeps one asked for the location(s) listed or the posted location (#2410)", () => {
+    for (const q of [
+      "Are you legally authorized to work in the location(s) listed in this job posting?",
+      "Will you now or in the future require sponsorship to work in the location(s) listed?",
+      "Are you authorized to work in the country(ies) listed?",
+      "Are you authorized to work in the locations listed on this posting?",
+      "Are you authorized to work in the posted location?",
+    ]) {
+      expect(isCommon(q, "Yes"), q).toBe(false);
+      expect(match(upsert([], q, "Yes"), q, ["Yes", "No"]), q).toBeNull();
+    }
+    const below = "Which of the countries listed below are you authorized to work in?";
+    expect(isCommon(below, "Canada")).toBe(true);
+  });
   it("never keeps one asked for the country where you are applying, the opportunity's location or the advertised role (#1893)", () => {
     for (const q of [
       "Are you legally authorized to work in the country where you are applying?",

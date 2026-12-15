@@ -123,8 +123,10 @@ const RELOCATE_SITE =
   /\brelocat\w*\b[^?.]{0,40}?\b(?:to|near|for)\s+(?:(?:one|any)\s+of\s+)?(?:our|the company['’]?s|its)\s+(?:[\w-]+\s+){0,3}?(?:headquarters|hq|offices?|campus(?:es)?|sites?|locations?|hubs?|studios?)\b|\brelocat\w*\b[^?.]{0,60}?\bfor\s+(?:this|the)\s+(?:job|opportunity|role|position)\b/i;
 // "The location(s) of this role", "the country(ies) for this position", "the posting country" and "the country where the
 // vacancy is based" (#1818). The "(s)" broke "location of this role", and "vacancy" wasn't read like "role".
+// "The location(s) listed", "the country(ies) listed", "the locations listed on this posting" and "the posted location"
+// (#2410); only the singular "location listed" was never kept. "The countries listed below" is the form's own list.
 const PLURAL_PLACES =
-  /\b(?:country|countries|location|locations)(?:\s*\((?:s|ies)\))?\s+(?:of|for)\s+(?:this|the)\s+(?:role|job|position|opportunity|posting|vacancy)\b|\bposting (?:country|location)\b|\bvacancy\b[^?.]{0,20}?\b(?:is|will be)\s+(?:based|located)\b|\b(?:country|location)\s+of\s+(?:this|the)\s+vacancy\b/i;
+  /\b(?:country|countries|location|locations)(?:\s*\((?:s|ies)\))?\s+(?:of|for)\s+(?:this|the)\s+(?:role|job|position|opportunity|posting|vacancy)\b|\b(?:country|countries|location|locations)(?:\s*\((?:s|ies)\))?\s+(?:listed|named|shown|stated|posted)\b(?!\s+below)|\bposted\s+(?:location|country)\b|\bposting (?:country|location)\b|\bvacancy\b[^?.]{0,20}?\b(?:is|will be)\s+(?:based|located)\b|\b(?:country|location)\s+of\s+(?:this|the)\s+vacancy\b/i;
 // "The country where you are applying", "the opportunity's location", "the advertised role" and "the advertised location"
 // (#1893). "For which" and "in which" were read before; "where" was not, and "opportunity" and "vacancy" had no possessive.
 // "How did you hear about this advertised position?" names no place and still travels.
