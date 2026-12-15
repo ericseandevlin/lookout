@@ -55,6 +55,24 @@ describe("cover letter strategies (#738)", () => {
     expect(fittingStory([story("family")], "We help parents and families find childcare. Family health coverage.")?.id).toBe("s1");
   });
 
+  it("does not count the equal opportunity notice as an accessibility company (#2420)", () => {
+    const eeo =
+      "Senior Backend Engineer. Build payment APIs in Go and Postgres.\nAcme is an equal opportunity employer. We do not discriminate on the basis of race, religion, sex, national origin, disability, or veteran status. We are committed to an inclusive workplace.";
+    expect(fittingStory([story("accessibility")], eeo)).toBeNull();
+    expect(suggestStrategy({ title: "Backend Engineer", text: eeo }, [story("accessibility")]).strategy).toBe("match");
+    expect(
+      fittingStory(
+        [story("accessibility")],
+        "Applicants with disabilities may request a reasonable accommodation. Acme provides equal employment opportunities without regard to disability. We foster an inclusive culture.",
+      ),
+    ).toBeNull();
+  });
+
+  it("still fits an accessibility company beside its equal opportunity notice (#2420)", () => {
+    const text = "We build assistive tech for people with disabilities. Accessibility is our product. Acme is an equal opportunity employer and does not discriminate on the basis of disability.";
+    expect(fittingStory([story("accessibility")], text)?.id).toBe("s1");
+  });
+
   it("counts healthcare and hospitals as health words (#942)", () => {
     expect(fittingStory([story("health")], "We build software for hospitals. Our healthcare platform runs in 40 states.")?.id).toBe("s1");
     expect(fittingStory([story("health")], "Healthcare benefits and healthcare insurance. Healthcare, dental and vision.")).toBeNull();
