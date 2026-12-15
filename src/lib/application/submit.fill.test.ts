@@ -421,6 +421,15 @@ describe("runFill (#385)", () => {
     expect(numberIn("8 years", years)).toBe("8");
   });
 
+  it("keeps a calendar year for a question that asks for one (#2427)", () => {
+    const now = new Date("2026-12-15T12:00:00Z");
+    expect(numberIn("2027", "Expected graduation year", now)).toBe("2027");
+    expect(numberIn("2019", "What year did you graduate?", now)).toBe("2019");
+    expect(numberIn("1990", "Year of birth", now)).toBe("1990");
+    expect(numberIn("2019", "Years of experience", now)).toBe("");
+    expect(numberIn("Since 2016", "How many years of experience?", now)).toBe("10");
+  });
+
   it('reads "Since 2016" as the years from then, never 2016 (#2315)', () => {
     const years = "How many years of experience do you have with React?";
     const now = new Date(2026, 11, 10);

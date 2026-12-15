@@ -484,7 +484,9 @@
       const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?|days?)\b/i);
       return m ? m[1][0].toLowerCase() : null;
     };
-    const asked = unitOf(prompt), given = unitOf(t);
+    // A question that asks for a calendar year ("Graduation year", "Year of birth") wants the year itself: same as the worker (#2427).
+    const calendarYear = /\b(?:what|which) year\b|\byear (?:of (?:birth|graduation|completion)|you (?:graduated|were born|finished|completed|started))\b|\b(?:graduation|grad|birth|completion|start|starting|degree|class) year\b/i;
+    const asked = calendarYear.test(prompt) ? null : unitOf(prompt), given = unitOf(t);
     const perYear = { y: 1, m: 12, w: 52, d: 365 };
     // A closed range is end minus start and a year beside another count is blank: same as the worker (#2319).
     if (asked && n && !/[$€£¥₹]/.test(t)) {
