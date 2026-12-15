@@ -614,8 +614,17 @@ export function postingBlocks(text: string): PostingBlock[] {
     else for (const r of run) out.push({ t: "para", text: r.replace(/^[•·*-]\s*/, "") });
     run = [];
   };
+  // A list whose items have no final period is still a list (#2408): a short line right under a heading, or one between
+  // two other unpunctuated lines, is an item, not a heading. So is any line with a bullet marker. A line ending in ":"
+  // is still a heading.
+  const bullet = /^[•·*-]\s/;
+  const listy = (x?: string) => !!x && x.length <= 120 && !/[.!?]$/.test(x);
+  let lastHeading = false;
   body.forEach((l, i) => {
-    if (isHeading(l, body[i + 1])) {
+    const item = bullet.test(l) || (!/:$/.test(l) && (lastHeading || (listy(body[i - 1]) && run.length > 0 && listy(body[i + 1]))));
+    lastHeading = false;
+    if (!item && isHeading(l, body[i + 1])) {
+      lastHeading = true;
       flush();
       out.push({ t: "heading", text: l.replace(/:$/, "") });
     } else run.push(l);
