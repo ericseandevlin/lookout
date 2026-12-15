@@ -481,11 +481,11 @@
     if (!numberAnswer(t)) t = String(t || "").replace(/(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i, (_, u, half) => `${half ? "1.5" : "1"} ${u}`);
     const n = numberAnswer(t);
     const unitOf = (s) => {
-      const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
+      const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?|days?)\b/i);
       return m ? m[1][0].toLowerCase() : null;
     };
     const asked = unitOf(prompt), given = unitOf(t);
-    const perYear = { y: 1, m: 12, w: 52 };
+    const perYear = { y: 1, m: 12, w: 52, d: 365 };
     // A closed range is end minus start and a year beside another count is blank: same as the worker (#2319).
     if (asked && n && !/[$€£¥₹]/.test(t)) {
       const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
