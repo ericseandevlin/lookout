@@ -224,6 +224,13 @@ describe("extension fill: choices", () => {
     expect(p.value("#s")).toBe("b");
   });
 
+  it("selects a years band written with < or ≥ (#2370)", async () => {
+    const p = page(`<label for="y">Years of experience</label><select id="y"><option value="">Select</option><option value="a">&lt;1 year</option><option value="b">1-3 years</option><option value="c">≥ 4 years</option></select>`);
+    const [r] = await p.fill({ steps: [{ prompt: "Years of experience", kind: "choice", content: "6 years", options: ["Select", "<1 year", "1-3 years", "≥ 4 years"] }] });
+    expect(r).toMatchObject({ ok: true, how: "selected" });
+    expect(p.value("#y")).toBe("c");
+  });
+
   it("selects the <select> option the answer means, not one that only starts with its letters (#644)", async () => {
     const p = page(`<label for="s">Do you have a disability?</label><select id="s"><option value="">Select</option><option value="x">None of the above</option><option value="n">No, I do not have a disability</option></select>`);
     const [r] = await p.fill({ steps: [{ prompt: "Do you have a disability?", kind: "choice", content: "No" }] });

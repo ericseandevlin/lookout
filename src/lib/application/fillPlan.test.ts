@@ -544,6 +544,20 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     // A bound two options share still picks nothing.
     expect(inRange("2", ["2 years or less", "2-4 years"])).toBe(-1);
   });
+  it("reads <, >, <=, >=, ≤ and ≥ before a number as a bound (#2370)", () => {
+    const y = ["<1 year", "1-3 years", "3-5 years", ">5 years"];
+    expect(pickOne("0.5", y)).toBe(0);
+    expect(pickOne("7 years", y)).toBe(3);
+    expect(pickOne("2", y)).toBe(1);
+    expect(pickOne("$90,000", ["< $100,000", "$100,000 - $150,000", "> $150,000"])).toBe(0);
+    expect(pickOne("$200,000", ["< $100,000", "$100,000 - $150,000", "> $150,000"])).toBe(2);
+    expect(pickOne("8", ["≤ 2 years", "3 - 5 years", "≥ 6 years"])).toBe(2);
+    expect(pickOne("2", ["≤ 2 years", "3 - 5 years", "≥ 6 years"])).toBe(0);
+    expect(pickOne("6", ["<= 2 years", "3-5 years", ">= 6 years"])).toBe(2);
+    expect(pickOne("10", ["Under 5 years", "At least 5 years"])).toBe(1);
+    // A bound still means what it says: 5 is not "> 5" and not "< 5".
+    expect(inRange("5", ["<5 years", ">5 years"])).toBe(-1);
+  });
   it("reads a pay answer in pounds, euros and other dollars against bands in the same currency (#2332)", () => {
     const gbp = ["£50,000 - £74,999", "£75,000 - £99,999", "£100,000+"];
     for (const a of ["£80,000", "80000 GBP", "GBP 80,000", "£80k", "80,000"]) expect(pickOne(a, gbp), a).toBe(1);

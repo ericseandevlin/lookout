@@ -366,8 +366,15 @@
         .replace(/(\d)\.0+\b/g, "$1");
       return { text, cur };
     };
+    // "<1 year", "> $150,000", "≤ 2 years" and "≥ 6 years" are the words less than, more than, at most and at least (#2370).
+    const comparator = (t) =>
+      t
+        .replace(/^(?:<=|=<|≤)\s*/, "at most ")
+        .replace(/^(?:>=|=>|≥)\s*/, "at least ")
+        .replace(/^<\s*/, "less than ")
+        .replace(/^>\s*/, "more than ");
     const read = (t) => {
-      const { text: s, cur } = money(norm(t).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, ""));
+      const { text: s, cur } = money(comparator(norm(t)).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, ""));
       const u = (s.match(UNIT) || [])[1];
       return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
     };
@@ -386,6 +393,7 @@
       if ((m = l.text.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return n > +m[1];
       if ((m = l.text.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return n < +m[1];
       if ((m = l.text.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return n <= +m[1];
+      if ((m = l.text.match(new RegExp(`^(?:at least|minimum|min) ${N}$`)))) return n >= +m[1];
       // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
       if ((m = l.text.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return n <= +m[1];
       return l.text === a.text;
