@@ -42,8 +42,19 @@ const THEME_WORDS: Partial<Record<StoryTheme, RegExp>> = {
 
 // Benefits and tech phrases that use theme words but say nothing about what the company does (#856).
 const NOT_THEME = [
-  /\b(?:health|healthcare|medical|dental|vision|life|disability|wellness|well-being|wellbeing)(?:\s*(?:,|and|&|\/)\s*(?:health|healthcare|medical|dental|vision|life|disability))*(?:\s+care)?\s+(?:insurance|plans?|benefits?|coverage|savings|accounts?|stipends?|programs?|reimbursements?|days?|allowances?|perks?)\b/gi,
-  /\b(?:medical|dental|vision)\s*(?:,|and|&|\/)\s*(?:dental|vision|medical)\b/gi,
+  // Perks that name a theme (#2394): "family health coverage" and "family-forming benefits" (before the health plans below
+  // take "health coverage" and leave "family"), "tuition reimbursement for continued education", "education assistance",
+  // "financial wellness program", "employer-paid health care", "streaming stipend", "game nights".
+  /\bfamily\s+(?:(?:health|medical|dental)\s+)?(?:coverage|plans?|benefits?|insurance)\b/gi,
+  /\bfamily[- ]forming\b/gi,
+  /\btuition\s+(?:reimbursement|assistance|support)(?:\s+for\s+(?:continued|continuing|further)\s+education)?\b/gi,
+  /\beducation(?:al)?\s+(?:assistance|reimbursements?|stipends?|budgets?|allowances?|benefits?)(?:\s+programs?)?\b/gi,
+  /\bfinancial\s+(?:wellness|well-being|wellbeing)\b|\bfinancial\s+(?:planning|coaching)\s+(?:support|benefits?|stipends?|programs?|resources)\b/gi,
+  /\b(?:employer|company|fully)[- ](?:paid|covered|sponsored)\s+(?:health|medical)\s*care\b/gi,
+  /\b(?:streaming|gaming|game|music)\s+(?:stipends?|subscriptions?|allowances?|nights?)\b/gi,
+  // A list with a comma before its last item counts too: "health, dental, and vision coverage" (#2394).
+  /\b(?:health|healthcare|medical|dental|vision|life|disability|wellness|well-being|wellbeing)(?:\s*(?:,\s*(?:and|&)|,|and|&|\/)\s*(?:health|healthcare|medical|dental|vision|life|disability))*(?:\s+care)?\s+(?:insurance|plans?|benefits?|coverage|savings|accounts?|stipends?|programs?|reimbursements?|days?|allowances?|perks?)\b/gi,
+  /\b(?:medical|dental|vision)\s*(?:,\s*(?:and|&)|,|and|&|\/)\s*(?:dental|vision|medical)\b/gi,
   // "Dental care" is a benefit; "health care" and "medical care" are what a company does unless a plan word follows (#1985).
   /\b(?:dental|vision|eye)\s+care\b/gi,
   /\b(?:health|wellness)\s+(?:and|&)\s+(?:wellness|wellbeing|well-being|fitness)\b/gi,
