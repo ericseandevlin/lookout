@@ -64,6 +64,15 @@ describe("finishMaster checks", () => {
     expect(r.uncertain.join("\n")).toMatch(/One line from your file didn't make it into the rebuild/);
   });
 
+  // PDF text keeps the file's own bullet marks (#2392).
+  it.each(["➢", "■", "►", "–", "·", "", ""])("flags a dropped line from a file whose bullets are %s", (mark) => {
+    const src = `Lead, Acme New York, NY 2020 - 2024\n${mark} Shipped the checkout redesign to every market\n${mark} Ran the weekly design review for the whole org`;
+    const md = "## Experience\n### Lead, Acme | 2020 – 2024\n- Shipped the checkout redesign to every market";
+    const r = finishMaster(md, src);
+    expect(unplacedLines(r.md)).toEqual(["Ran the weekly design review for the whole org"]);
+    expect(r.uncertain.join("\n")).toMatch(/One line from your file didn't make it into the rebuild/);
+  });
+
   it("leaves a correct rebuild alone", () => {
     const right = finishMaster(misread, source).md;
     const again = finishMaster(right, source);
