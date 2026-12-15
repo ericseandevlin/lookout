@@ -139,6 +139,11 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       "In the new year",
       "End of next month",
       "Since 2019",
+      // #2433
+      "Second week of January",
+      "the 4th week of January",
+      "Last week of February 2027",
+      "First week of March 2027",
       "",
     ])
       expect(ext.dateAnswer(t), t).toBe(dateAnswer(t));

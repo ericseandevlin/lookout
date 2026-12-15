@@ -556,6 +556,13 @@
       return mo === now.getMonth() + 1 && Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate()) < now.getDate() ? iso(y, mo, now.getDate()) : nextOf(mo, d);
     };
     const partDay = (part) => (/^(?:early|beginning|start)/i.test(part) ? 1 : /^mid/i.test(part) ? 15 : 31);
+    // A week of a month: "Second week of January" is the 8th, the last week the 25th: same as the worker (#2433).
+    const weekDay = (w) => {
+      const n = ["first", "second", "third", "fourth"].findIndex((x, i) => new RegExp(`^(?:${x}|${i + 1}(?:st|nd|rd|th))$`, "i").test(w));
+      return n >= 0 ? 1 + 7 * n : 25;
+    };
+    m = s.match(new RegExp(String.raw`\b(first|1st|second|2nd|third|3rd|fourth|4th|last|final)\s+week\s+(?:of|in)\s+${noYearMonth}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
+    if (m) return m[3] ? iso(+m[3], mon(m[2]), weekDay(m[1])) : soonest(mon(m[2]), weekDay(m[1]));
     m = s.match(new RegExp(String.raw`\b(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)[\s-]+(?:the\s+)?${noYearMonth}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
     if (m) return m[3] ? iso(+m[3], mon(m[2]), partDay(m[1])) : soonest(mon(m[2]), partDay(m[1]));
     // A month and year with no day, "January 2027", "01/2027" or "2027-01", is the first of that month (#1801).
