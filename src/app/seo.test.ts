@@ -12,7 +12,7 @@ const APP = join(process.cwd(), "src/app");
 const pages = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? pages(join(dir, e.name)) : e.name === "page.tsx" ? [join(dir, e.name)] : []));
 const route = (file: string) => "/" + relative(APP, file).replace(/(^|\/)page\.tsx$/, "").replace(/\([^)]+\)\/?/g, "").replace(/\/$/, "");
-const INDEXED = ["/", "/privacy", "/terms", "/what-it-finds"];
+const INDEXED = ["/", "/docs/[[...slug]]", "/privacy", "/terms", "/what-it-finds"];
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -32,7 +32,7 @@ describe("robots meta", () => {
     expect(readFileSync(finds, "utf8")).not.toMatch(/robots|INDEXABLE/);
   });
 
-  it("is opted in on exactly the four public pages", () => {
+  it("is opted in on exactly the public pages and the help pages", () => {
     const optedIn = pages(APP).filter((f) => /INDEXABLE|index:\s*true/.test(readFileSync(f, "utf8"))).map(route).sort();
     expect(optedIn).toEqual(INDEXED);
   });
@@ -50,8 +50,18 @@ describe("robots.txt and sitemap", () => {
 
   it("list /what-it-finds only while it is switched on", () => {
     vi.stubEnv("APP_URL", "https://lookout.example.com");
-    expect(sitemap().map((e) => e.url)).toEqual(["https://lookout.example.com", "https://lookout.example.com/privacy", "https://lookout.example.com/terms"]);
+    expect(sitemap().map((e) => e.url).slice(0, 3)).toEqual(["https://lookout.example.com", "https://lookout.example.com/privacy", "https://lookout.example.com/terms"]);
+    expect(sitemap().map((e) => e.url)).not.toContain("https://lookout.example.com/what-it-finds");
     vi.stubEnv("FEATURE_WAITLIST", "on");
     expect(sitemap().map((e) => e.url)).toContain("https://lookout.example.com/what-it-finds");
+  });
+
+  it("list every help page (#1330)", () => {
+    vi.stubEnv("APP_URL", "https://lookout.example.com");
+    const urls = sitemap().map((e) => e.url);
+    expect(urls).toContain("https://lookout.example.com/docs");
+    expect(urls).toContain("https://lookout.example.com/docs/search-schedule");
+    expect(urls).toContain("https://lookout.example.com/docs/auto-apply");
+    expect(urls).not.toContain("https://lookout.example.com/docs/introduction");
   });
 });
