@@ -27,7 +27,11 @@ export const STRATEGY: Record<LetterStrategy, { label: string; blurb: string; ru
   },
 };
 
-const SENIOR = /\b(senior|sr\.?|staff|principal|lead|head|director|vp|vice president|manager|chief)\b/i;
+const SENIOR = /\b(senior|sr\.?|principal|lead|head|director|vp|vice president|manager|chief)\b/i;
+// "Staff" is a senior rung on the engineering, design and research ladders, but "Staff Accountant", "Staff Nurse" and
+// "Staff Writer" are often entry level (#2421).
+const STAFF_LADDER = /\bstaff\b.*\b(?:engineer\w*|design\w*|scientists?|architects?|developers?|researchers?|product|swe|sre|ml|data)\b/i;
+const senior = (title: string) => SENIOR.test(title) || STAFF_LADDER.test(title);
 
 // Posting words that show a company works in a story's theme.
 const THEME_WORDS: Partial<Record<StoryTheme, RegExp>> = {
@@ -102,7 +106,7 @@ export function fittingStory(stories: PersonalStory[], postingText: string) {
 /** Lookout's pick for a role, and one line on why. */
 export function suggestStrategy(posting: { title: string; text: string }, stories: PersonalStory[]): { strategy: LetterStrategy; why: string } {
   if (fittingStory(stories, posting.text)) return { strategy: "why", why: "One of your stories fits what this company does." };
-  if (SENIOR.test(posting.title)) return { strategy: "proof", why: "Senior roles are hired on results, so it opens with your strongest one." };
+  if (senior(posting.title)) return { strategy: "proof", why: "Senior roles are hired on results, so it opens with your strongest one." };
   return { strategy: "match", why: "The posting lists clear asks, so it answers them one by one." };
 }
 
