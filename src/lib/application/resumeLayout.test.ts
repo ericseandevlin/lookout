@@ -301,3 +301,19 @@ describe("shapeResume: 'Today', 'Ongoing' and 'to date' are open ends like 'Pres
     expect(out.indexOf("Beta")).toBeLessThan(out.indexOf("Acme"));
   });
 });
+
+describe("open ends without a dash (#2380)", () => {
+  it("keeps a current job written 'till date' or 'until now' in Experience", () => {
+    for (const end of ["Mar 2019 till date", "Mar 2019 until now", "Mar 2019 til date"]) {
+      const md = ["# Priya Shah", "## Experience", `### Senior Designer, Acme | ${end}`, "- Led the design system", "### Designer, Beta | Jun 2016 – Apr 2019", "- Shipped checkout"].join("\n");
+      const out = shapeResume(md).md;
+      expect(out, end).not.toContain("Selected Projects");
+      expect(out.indexOf("Acme"), end).toBeLessThan(out.indexOf("Beta"));
+    }
+  });
+
+  it("still moves real side work inside a 'till date' job", () => {
+    const md = ["# Priya Shah", "## Experience", "### Senior Designer, Acme | Mar 2019 till date", "- Led the design system", "### Mentor, ADPList | Jan 2021 – Jun 2021", "- Mentored designers"].join("\n");
+    expect(shapeResume(md).md).toContain("## Selected Projects");
+  });
+});

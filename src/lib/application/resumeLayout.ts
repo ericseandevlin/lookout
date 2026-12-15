@@ -293,7 +293,9 @@ const yearOnly = (s: string) => !/\b\d{1,2}\//.test(s) && !/\b(jan|feb|mar|apr|m
 
 function span(right?: string): Span | null {
   if (!right) return null;
-  const [from, to = from] = right.split(/\s*[–-]\s*|\s+to\s+/i);
+  // "Mar 2019 till date" and "2019 until now" have no dash: the open end starts at till, til or until, or the whole line
+  // read as the start and the end, and the current job looked finished (#2380).
+  const [from, to = from] = right.split(/\s*[–-]\s*|\s+to\s+|\s+(?=(?:till|til|until)\s)/i);
   const s = when(from, false);
   const e = when(to, true);
   if (s === null || e === null) return null;
