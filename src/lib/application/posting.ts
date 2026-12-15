@@ -123,6 +123,9 @@ function hiddenByDeclarations(value: string) {
     (!!ink && ink[3] < 0.05) ||
     // "transform:scale(0)" and "clip-path:inset(50%)" draw nothing (#1720).
     /\bscale[xy]?\(\s*0(\.0*)?\s*[,)]/.test(d.get("transform") ?? "") ||
+    // Moved far off screen by a transform, "translateX(-9999px)", like a big negative margin; and "zoom:0" (#2372).
+    [...(d.get("transform") ?? "").matchAll(/\btranslate(?:[xyz]|3d)?\(([^)]*)\)/g)].some((t) => t[1].split(",").some((v) => (px(v.trim()) ?? 0) <= -1000)) ||
+    zero(d.get("zoom")) ||
     Number(d.get("clip-path")?.match(/^inset\(\s*(\d+(?:\.\d+)?)%/)?.[1] ?? 0) >= 50 ||
     offScreen ||
     clipped ||
@@ -181,10 +184,14 @@ const styleOf = (attrs: string) => {
 const hiddenStyle = (value: string) => HIDDEN_STYLE.test(value) || hiddenByDeclarations(value);
 
 /** "hidden": not drawn at all. "white": hidden only by its white text, which shows on a dark background (#1974). */
-const hiddenTag = (attrs: string): "hidden" | "white" | null => {
+const hiddenTag = (attrs: string, name = ""): "hidden" | "white" | null => {
   // The bare attribute only: "hidden" inside a quoted value is a class name, e.g. Tailwind's "hidden md:block" (#786).
   if (/\shidden(?=[\s>=/]|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'))) return "hidden";
-  const value = styleOf(attrs);
+  // Word and Outlook paste "<font color=white>" into ATS editors: the old tag's color reads like a style's (#2372).
+  const font = /^font$/i.test(name) ? attrs.match(/\bcolor\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i) : null;
+  const fontColor = font ? cssOf(font[1] ?? font[2] ?? font[3]).trim() : "";
+  const style = styleOf(attrs);
+  const value = fontColor && !/(?<![\w-])color\s*:/i.test(style ?? "") ? `"color:${fontColor};${(style ?? '""').slice(1)}` : style;
   if (!value || !hiddenStyle(value)) return null;
   // Hidden by its color alone, and that color is opaque white: a dark background shows it. Transparent text never shows.
   const colors = [...value.matchAll(/(?<![\w-])color\s*:([^;"']*)/gi)].map((c) => c[1].replace(/!\s*important/i, "").trim().toLowerCase());
@@ -443,7 +450,7 @@ export function stripHidden(html: string): { html: string; hidden: string[] } {
   for (let m = nextTag(html, 0); m; m = nextTag(html, m.end)) {
     if (m.selfClosing) continue;
     // A <template> is never drawn (#1720).
-    const how = /^template$/i.test(m.name) ? "hidden" : (hiddenTag(m.attrs) ?? (vis && hiddenBySheet(m.attrs, vis) ? "hidden" : null));
+    const how = /^template$/i.test(m.name) ? "hidden" : (hiddenTag(m.attrs, m.name) ?? (vis && hiddenBySheet(m.attrs, vis) ? "hidden" : null));
     if (!how || (how === "white" && onDarkBackground(html, m.index, m.attrs, (sheet ??= styleSheet(html))))) continue;
     const close = closingTag(html, m.name, m.end);
     if (!close) continue;
