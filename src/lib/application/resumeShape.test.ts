@@ -165,6 +165,26 @@ describe("Experience shape in code (#137)", () => {
     expect(parseDraft(shapeResume(promo).md).filter((x) => x.t === "role").map((x) => x.text)).toEqual(["Acme"]);
   });
 
+  it("keeps the stints apart with year-only dates too (#2406)", () => {
+    const md = `# A
+
+## Experience
+### Lead Designer, Acme | New York | 2019 – Present
+- Leads design.
+### Senior Designer, Beta | New York | 2017 – 2019
+- Built the design system.
+### Designer, Acme | New York | 2015 – 2017
+- Shipped onboarding.`;
+    const out = shapeResume(md);
+    const b = parseDraft(out.md);
+    expect(b.filter((x) => x.t === "section").map((x) => x.text)).toEqual(["Experience"]);
+    expect(b.filter((x) => x.t === "role").map((x) => x.text)).toEqual(["Lead Designer, Acme | New York", "Senior Designer, Beta | New York", "Designer, Acme | New York"]);
+    expect(out.fixed).toEqual([]);
+    // A job inside the one year two back-to-back stints share may be either side of the change: they still merge.
+    const promo = md.replace("2017 – 2019", "2017").replace("2019 – Present", "2017 – Present");
+    expect(parseDraft(shapeResume(promo).md).filter((x) => x.t === "role").map((x) => x.text)).toEqual(["Acme | New York", "Senior Designer, Beta | New York"]);
+  });
+
   it("reads right in the rendered file, not just the data", async () => {
     const p = await rendered(r.md, "4338CA");
     const text = p.map((x) => x.text);

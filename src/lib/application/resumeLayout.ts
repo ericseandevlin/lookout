@@ -505,7 +505,13 @@ function stints(group: Entry[], all: Entry[]): Entry[][] {
     const prev = sorted[i - 1].sp;
     const next = sorted[i].sp;
     // A month of overlap at either end still counts as between: people often start the next job the month they leave.
-    const between = others.some((o) => o.s >= prev.e - 1 && o.e <= next.s + 1 && o.s <= o.e);
+    // A bare year could be any month of it, so an edge given as one is compared by year, as within() does (#2406): Beta
+    // "2017 – 2019" sits between Acme "2015 – 2017" and Acme "2019 – Present". Stints that share their one bare year stay
+    // together, since a job inside that year may be on either side of the change.
+    const after = (o: Span) => (prev.ey || o.sy ? year(o.s) >= year(prev.e) : o.s >= prev.e - 1);
+    const before = (o: Span) => (next.sy || o.ey ? year(o.e) <= year(next.s) : o.e <= next.s + 1);
+    const apart = !(prev.ey || next.sy) || year(prev.e) < year(next.s);
+    const between = apart && others.some((o) => after(o) && before(o) && o.s <= o.e);
     if (between) runs.push([sorted[i].e]);
     else runs[runs.length - 1].push(sorted[i].e);
   }
