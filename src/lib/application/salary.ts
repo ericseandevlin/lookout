@@ -377,30 +377,38 @@ const PER: Record<Per, { n: number; how: string }> = {
 export function suggestSalary(i: Parameters<typeof yearlyAsk>[0] & { per?: Per | null; thousands?: boolean }): { amount: string | null; note: string; question?: string } | null {
   const r = yearlyAsk(i);
   if (!r || !r.amount) return r;
-  // A yearly ask "in thousands" gets 165, not $165,000 (#1188).
-  if (!i.per && i.thousands) {
-    const k = String(Math.round(Number(r.amount.replace(/\D/g, "")) / 1000));
-    return { ...r, amount: k, ...(r.question ? { question: r.question.replace(r.amount, `${k} (thousands)`) } : {}), note: `${r.note}\n• This question asks in thousands, so ${r.amount} is entered as ${k}.` };
-  }
-  if (!i.per) return r;
+  if (!i.per && !i.thousands) return r;
   const yearly = Number(r.amount.replace(/\D/g, ""));
-  const p = PER[i.per];
-  // Rounding the rate can step back outside what the yearly ask kept to: $150,000 / 2,080 is $72.12, and $72 an hour is
-  // $149,760 a year, under a $150,000 floor (#2077). Round down at their max, then up at the floor, so the floor wins a tie.
-  let rate = Math.round(yearly / p.n);
-  let why = "";
   const floor = parseMoney(i.floor);
   const top = i.max ?? null;
-  if (top && yearly <= top && rate * p.n > top) {
-    rate = Math.floor(top / p.n);
-    why = `, rounded down to stay within their max (${usd(top)})`;
+  // A yearly ask "in thousands" gets 165, not $165,000 (#1188), kept to the floor and max like a rate (#2356).
+  if (!i.per) {
+    const { n: k, why } = fitDivided(yearly, 1000, floor, top);
+    return { ...r, amount: String(k), ...(r.question ? { question: r.question.replace(r.amount, `${k} (thousands)`) } : {}), note: `${r.note}\n• This question asks in thousands, so ${r.amount} is entered as ${k}${why}.` };
   }
-  if (floor && yearly >= floor && rate * p.n < floor) {
-    rate = Math.ceil(floor / p.n);
-    why = `, rounded up to stay at or above your floor (${usd(floor)})`;
-  }
+  const p = PER[i.per];
+  const { n: rate, why } = fitDivided(yearly, p.n, floor, top);
   const amount = usd(rate);
   return { ...r, amount, ...(r.question ? { question: r.question.replace(r.amount, `${amount} per ${i.per}`) } : {}), note: `${r.note}\n• This question asks per ${i.per}, so the ask is ${r.amount} a year divided by ${p.how}: ${amount} per ${i.per}${why}.` };
+}
+
+/**
+ * A yearly ask divided by `by` and rounded. Rounding can step back outside what the yearly ask kept to: $150,000 / 2,080
+ * is $72.12, and $72 an hour is $149,760 a year, under a $150,000 floor (#2077); $172,500 in thousands rounds to 173, over
+ * a $172,500 max (#2356). Round down at their max, then up at the floor, so the floor wins a tie.
+ */
+function fitDivided(yearly: number, by: number, floor: number | null, top: number | null): { n: number; why: string } {
+  let n = Math.round(yearly / by);
+  let why = "";
+  if (top && yearly <= top && n * by > top) {
+    n = Math.floor(top / by);
+    why = `, rounded down to stay within their max (${usd(top)})`;
+  }
+  if (floor && yearly >= floor && n * by < floor) {
+    n = Math.ceil(floor / by);
+    why = `, rounded up to stay at or above your floor (${usd(floor)})`;
+  }
+  return { n, why };
 }
 
 function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; max?: number | null; basis?: "total" | "base" | null; asksBase?: boolean; asksMinimum?: boolean; currency?: string | null; asksIn?: string | null }): { amount: string | null; note: string; question?: string } | null {
