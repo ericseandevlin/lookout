@@ -74,7 +74,9 @@ const SAYS_BASE = (s: string) => NEGATED.test(s) && ABOUT_PAY.test(s) && /\b(bon
 
 // A bonus added right after an amount sits on top of it, word "base" or not: "Salary range: $150,000 - $180,000 + bonus" (#1528).
 // A currency code, a period word or a comma can sit between: "$150,000 - $180,000 per year, plus bonus" (#1602).
-const AMOUNT_PLUS_BONUS = /\d[km]?(\s*(usd|cad|gbp|eur))?(\s*(per (year|annum)|annually|a year|\/\s?y(ea)?r\b))?\s{0,2},?\s{0,2}(\+|\bplus\b)\s*(an?\s+)?((annual|target|performance|quarterly|sales)\s+)?(bonus|commission|incentive)/i;
+// A percent ("+ 15% bonus"), up to two describing words ("plus an annual performance bonus") and an hourly
+// period ("$90/hr + bonus") may also sit around the plus (#2362).
+const AMOUNT_PLUS_BONUS = /\d[km]?(\s*(usd|cad|gbp|eur))?(\s*(per (year|annum|hour)|annually|hourly|an? (year|hour)|\/\s?(y(ea)?r|h(ou)?r)\b))?\s{0,2},?\s{0,2}(\+|\bplus\b)\s*(an?\s+)?(\d{1,3}(\.\d+)?\s?%\s+)?((annual|target|performance|quarterly|sales|yearly|discretionary)\s+){0,2}(bonus|commission|incentive)/i;
 
 /** What the posted range covers: total cash (bonus included), base, or the posting doesn't say. "$150k-$180k base" names it base (#1425). */
 // An explicit "base salary range" beats a total heading with no amount in another sentence: "Total compensation: our
