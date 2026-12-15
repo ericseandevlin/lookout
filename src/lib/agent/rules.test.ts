@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, codedPlaceFingerprint, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -330,6 +330,31 @@ describe("dedupe keys", () => {
     // The key from before #2396 keeps the place as written, and is the same as the new one for any other place.
     expect(onePlaceFingerprint("Acme", "Designer", "US-NY-New York")).not.toBe(fingerprint("Acme", "Designer", "US-NY-New York"));
     expect(onePlaceFingerprint("Acme", "Designer", "New York; San Francisco")).toBe(fingerprint("Acme", "Designer", "New York; San Francisco"));
+  });
+  it("keys a country-first place written with full names by its city (#2415)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const [named, plain] of [
+      ["United States-Texas-Dallas", "Dallas, TX"],
+      ["USA-Texas-Dallas", "Dallas, TX"],
+      ["United States - New York - New York", "New York, NY"],
+      ["United States of America-California-San Francisco", "San Francisco, CA"],
+      ["Canada-Ontario-Toronto", "Toronto, ON"],
+      ["Canada - Toronto", "Toronto, ON"],
+      ["Canada-British Columbia-Vancouver", "Vancouver, BC"],
+      ["US-Texas-Austin", "Austin, TX"],
+    ])
+      expect(k(named), named).toBe(k(plain));
+    // The code forms from #2396 key as before.
+    for (const coded of ["US-NY-New York", "CA-ON-Toronto", "USA - New York", "US-NY-New York; US-CA-San Francisco"])
+      expect(k(coded), coded).toBe(codedPlaceFingerprint("Acme", "Senior Product Designer", coded));
+    // Not a state of that country, a work mode, or another city: as before.
+    expect(k("United States-Ontario-Toronto")).not.toBe(k("Toronto, ON"));
+    expect(k("Canada-Texas-Dallas")).not.toBe(k("Dallas, TX"));
+    expect(k("Canada - Remote")).toBe(codedPlaceFingerprint("Acme", "Senior Product Designer", "Canada - Remote"));
+    expect(k("United States-Texas-Houston")).not.toBe(k("Dallas, TX"));
+    // The key from before #2415 keeps a full-name place as written, and is the same as the new one for any other place.
+    expect(codedPlaceFingerprint("Acme", "Designer", "United States-Texas-Dallas")).not.toBe(fingerprint("Acme", "Designer", "United States-Texas-Dallas"));
+    expect(codedPlaceFingerprint("Acme", "Designer", "Dallas, TX")).toBe(fingerprint("Acme", "Designer", "Dallas, TX"));
   });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));

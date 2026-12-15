@@ -210,10 +210,16 @@ const onePlace = (location: string) => {
 // country, and a work mode ("USA - Remote") stays as it is.
 const CODED_PLACE = /^\s*(us|usa|ca|can)\s*-\s*([a-z]{2})\s*-\s*([^-–—,;|/]+?)\s*$/i;
 const COUNTRY_THEN_CITY = /^\s*(?:us|usa|united states)\s*[-–—]\s*([^-–—,;|/]+?)\s*$/i;
-const cityFirst = (location: string) => {
-  const c = CODED_PLACE.exec(location);
-  if (c && STATES.get(c[2].toLowerCase()) === `${/^us/i.test(c[1]) ? "us" : "ca"}-${c[2].toLowerCase()}`) return `${c[3]}, ${c[2]}`;
-  const t = COUNTRY_THEN_CITY.exec(location);
+// Taleo also writes the names in full (#2415): "United States-Texas-Dallas" and "USA-Texas-Dallas" are "Dallas, TX", and
+// "Canada - Toronto" is "Toronto". The state or province must be one of that country's, by code or by name.
+const NAMED_PLACE = /^\s*(us|usa|united states(?: of america)?|ca|can|canada)\s*-\s*([a-z][a-z .]*?)\s*-\s*([^-–—,;|/]+?)\s*$/i;
+const NAMED_COUNTRY_THEN_CITY = /^\s*(?:us|usa|united states(?: of america)?|canada)\s*[-–—]\s*([^-–—,;|/]+?)\s*$/i;
+const cityFirst = (location: string, names: boolean) => {
+  const c = (names ? NAMED_PLACE : CODED_PLACE).exec(location);
+  const country = c && (/^(?:us|united)/i.test(c[1]) ? "us" : "ca");
+  const state = c && STATES.get(c[2].toLowerCase().replace(/\s+/g, " "));
+  if (c && state?.startsWith(`${country}-`) && (names || state === `${country}-${c[2].toLowerCase()}`)) return `${c[3]}, ${state.slice(3).toUpperCase()}`;
+  const t = (names ? NAMED_COUNTRY_THEN_CITY : COUNTRY_THEN_CITY).exec(location);
   if (t && !/\b(?:remote|hybrid|on[\s-]?site|in[\s-]?office|anywhere)\b/i.test(t[1])) return t[1];
   return location;
 };
@@ -252,17 +258,18 @@ const key = (
   fold: boolean,
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
-  city: boolean | "metro" | "mode" | "places" | "coded" = fold && "coded",
+  city: boolean | "metro" | "mode" | "places" | "coded" | "named" = fold && "named",
   titlePlace: boolean | "loose" = fold,
 ) => {
-  const place = city === "mode" || city === "places" || city === "coded" ? withoutLeadingMode(location) : location;
+  const late = city === "mode" || city === "places" || city === "coded" || city === "named";
+  const place = late ? withoutLeadingMode(location) : location;
   const where = fold ? remoteFirst(place) : place;
-  const one = city === "places" ? onePlace(where) : city === "coded" ? cityFirst(onePlace(where)) : where;
+  const one = city === "places" ? onePlace(where) : city === "coded" || city === "named" ? cityFirst(onePlace(where), city === "named") : where;
   const [c, l0] = [bare(company), one.split(",")[0]].map(normPart(fold));
   // true spells the city as it was keyed before #2298, with a metro area kept; "metro" drops that too, "mode" also
   // drops a work mode written before the place (#2302), "places" keeps only the first place, without a mode after it (#2384),
-  // and "coded" also reads a country-first place as its city (#2396).
-  const l = city === "metro" || city === "mode" || city === "places" || city === "coded" ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
+  // "coded" also reads a country-first place as its city (#2396), and "named" reads one with full names too (#2415).
+  const l = city === "metro" || late ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
   const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose") : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
@@ -274,6 +281,13 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored from #2396 until #2415, with a country-first place read only in codes ("United States-Texas-Dallas" keyed
+ * as written). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not
+ * saved again.
+ */
+export const codedPlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "coded", true);
 
 /**
  * The key stored from #2384 until #2396, with a country-first place kept as written ("us ny new york" for "US-NY-New
