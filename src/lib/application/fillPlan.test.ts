@@ -298,6 +298,13 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Done! You applied to Acme.",
       "You applied for Product Designer",
       "Thanks, Jane.\nYou applied to Acme!",
+      // #2360
+      "Your application has successfully been submitted.",
+      "Your application has now been received.",
+      "Your application for Sr. Software Engineer has been submitted.",
+      "Your application to Acme, Inc. was received.",
+      "Your application for Node.js Developer has successfully been submitted.",
+      "Your application for Jr. Designer is complete.",
     ])
       expect(CONFIRMATION.test(t), t).toBe(true);
   });
@@ -335,6 +342,10 @@ describe("CONFIRMATION (#692, #748, #762)", () => {
       "Your application hasn't yet been successfully submitted.",
       "No application has been submitted yet.",
       "Once your application to Acme has been received, we will review it.",
+      // #2360: a dot inside the title still keeps these out.
+      "Once your application for Sr. Designer has been received, we will review it.",
+      "Make sure your application to Acme, Inc. has been submitted.",
+      "Visit acme.com. Your application for this role was not received.",
       // #1452
       "Once you have submitted your application, we will email you.",
       "Have you submitted your application yet?",
