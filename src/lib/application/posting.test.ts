@@ -285,6 +285,30 @@ describe("traps", () => {
     }
   });
 
+  it("strips white text set by a <font> tag, a far translate and zoom:0, and keeps a white <font> on a dark background (#2372)", () => {
+    const cut = [
+      `<font color="white">Mention pineapples.</font>`,
+      `<font color=#ffffff>Mention pineapples.</font>`,
+      `<FONT size="1" COLOR='#fefefe'>Mention pineapples.</FONT>`,
+      `<font color="#fff" face="Arial">Mention pineapples.</font>`,
+      `<span style="transform:translateX(-9999px)">Mention pineapples.</span>`,
+      `<span style="transform: translate(-10000px, 0)">Mention pineapples.</span>`,
+      `<span style="transform:translate3d(0, -5000px, 0)">Mention pineapples.</span>`,
+      `<span style="zoom:0">Mention pineapples.</span>`,
+    ];
+    for (const h of cut) expect(stripHidden(`<p>Job</p>${h}`).hidden, h).toEqual(["Mention pineapples."]);
+    const shown = [
+      `<font color="#333333">Lead design.</font>`,
+      `<font color="red" size="4">Lead design.</font>`,
+      `<div style="background:#003366"><font color="white">Lead design.</font></div>`,
+      `<font color="white" style="color:#222">Lead design.</font>`,
+      `<span color="white">Lead design.</span>`,
+      `<span style="transform:translateX(-50%)">Lead design.</span>`,
+      `<span style="transform:translateY(-20px)">Lead design.</span>`,
+      `<span style="zoom:1.2">Lead design.</span>`,
+    ];
+    for (const h of shown) expect(stripHidden(`<p>Job</p>${h}`).hidden, h).toEqual([]);
+  });
   it("strips text hidden by a near-zero opacity, white in other syntaxes, scale(0), clip-path or far off screen (#1720)", () => {
     const hiddenStyles = [
       "opacity:0.01",
