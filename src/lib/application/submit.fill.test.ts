@@ -386,7 +386,12 @@ describe("runFill (#385)", () => {
     expect(numberIn("1 month", "Notice period (weeks)")).toBe("4.3");
     // A question asked in days (#2387): "2 weeks" is 14, not 2.
     expect(numberIn("2 weeks", "Notice period (days)")).toBe("14");
-    expect(numberIn("1 month", "Notice period in days")).toBe("30.4");
+    // Whole days, 7 to a week (#2390): not 21.1 and 30.4.
+    expect(numberIn("3 weeks", "Notice period (days)")).toBe("21");
+    expect(numberIn("1 month", "Notice period in days")).toBe("30");
+    expect(numberIn("6 weeks", "Notice period (days)")).toBe("42");
+    expect(numberIn("2 months", "Notice period (days)")).toBe("61");
+    expect(numberIn("1 year", "Notice period (days)")).toBe("365");
     expect(numberIn("30 days", "Notice period (weeks)")).toBe("4.3");
     expect(numberIn("45", "Notice period (days)")).toBe("45");
     expect(numberIn("3 days", "How many days a week can you be in the office?")).toBe("3");

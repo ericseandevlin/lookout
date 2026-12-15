@@ -644,8 +644,11 @@ export function numberIn(t: string, prompt: string, now = new Date()) {
   const to = asked ?? given;
   if (to === given && !months) return n;
   const total = Number(n) + Number(months || 0) / 12;
+  // Days are whole and a week is 7 of them (#2390): "3 weeks" is 21 and "1 month" 30, not 21.1 and 30.4.
+  if (to === "d") return String(Math.round(total * DAYS_PER[given]));
   return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
 }
+const DAYS_PER: Record<string, number> = { y: 365, m: 365 / 12, w: 7, d: 1 };
 const UNDER_ONE = /^\W*(?:less than|under|fewer than|below)\s+(?:1|one|an?)\s+(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i;
 const A_YEAR = /(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i;
 const YEARS_MONTHS = /^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i;
