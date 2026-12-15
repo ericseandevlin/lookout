@@ -269,6 +269,18 @@ describe("a race answer that fits several options is asked (#954)", () => {
   });
 });
 
+describe("bisexual or pansexual on a list that names them apart is asked (#2412)", () => {
+  const profile = { answers: { orientation: "Bisexual or pansexual" }, exact: {} };
+  it("does not guess Bisexual when Pansexual is its own option", () => {
+    const opts = ["Heterosexual", "Gay", "Lesbian", "Bisexual", "Asexual", "Queer", "Pansexual", "I don't wish to answer"];
+    expect(resolve(profile, "Sexual orientation", opts)).toBeNull();
+  });
+  it("still picks a combined option or the one option there is", () => {
+    expect(resolve(profile, "Sexual orientation", ["Heterosexual", "Gay", "Bisexual and/or pansexual", "I don't wish to answer"])).toBe("Bisexual and/or pansexual");
+    expect(resolve(profile, "Sexual orientation", ["Heterosexual", "Gay", "Lesbian", "Bisexual", "I don't wish to answer"])).toBe("Bisexual");
+  });
+});
+
 describe("a disability question that mentions veterans (#973)", () => {
   it("is classed and answered as disability", () => {
     const q = "Do you have a disability or a history of one? Veterans with service-connected disabilities should also answer here.";
