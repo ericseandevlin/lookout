@@ -142,6 +142,11 @@ Design Systems Lead
       "Led the COVID-19 response site.",
       "Shipped the v2.1 design tokens in 2024.",
       "Ran the 1990s archive redesign.",
+      // A small word ending in s after the year is no count (#2381).
+      "Rebuilt the checkout flow in 2023 across web and iOS.",
+      "Took over the design system in 2022 as its only engineer.",
+      "Led the redesign planned in 2021 with its first user tests.",
+      "Relaunched the site in 2024 plus the help center.",
     ])
       expect(bareOf(line), line).toBe(true);
     for (const line of [
