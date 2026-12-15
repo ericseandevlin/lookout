@@ -15,7 +15,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, fingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, fingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, modeBeforeFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -443,7 +443,8 @@ const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${sche
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2302
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2384
+ * ("New York; San Francisco" keyed with both places), then the one from before #2302
  * ("Hybrid - New York, NY" keyed with its mode), then the one from before #2298
  * ("Greater Boston" keyed as written), then the one from before #2056
  * ("Designer, Growth - Remote" keyed as "Designer"), then the one from before #1915
@@ -459,6 +460,7 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   const keys = [
     ...new Set([
       fp,
+      modeBeforeFingerprint(f.company, f.title, f.location),
       leadingModeFingerprint(f.company, f.title, f.location),
       metroAreaFingerprint(f.company, f.title, f.location),
       looseModeFingerprint(f.company, f.title, f.location),

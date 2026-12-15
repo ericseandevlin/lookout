@@ -193,6 +193,18 @@ const spellMetroCity = (l: string) => spellCity(withoutMetro(l));
 const LEADING_MODE = /^\s*(?:hybrid|on[\s-]?site|in[\s-]?office)(?:\s*[-–—:|]\s*|\s+in\s+)(?=\S)/i;
 const withoutLeadingMode = (location: string) => location.replace(LEADING_MODE, "");
 
+// The first of several places, as region() reads it (#2384): "New York; San Francisco", "NYC | SF" and "New York / Remote"
+// are New York, as "New York, NY; San Francisco, CA" already was. A mode after the city goes like one before it: "San
+// Francisco - Hybrid" is San Francisco, and so is "Remote - San Francisco, CA". "Remote - US" stays with remoteFirst.
+const TRAILING_MODE = /\s*[-–—:]\s*(?:hybrid|on[\s-]?site|in[\s-]?office)\s*$/i;
+const LEADING_REMOTE = /^\s*remote\s*[-–—:]\s*(?=[^,]+,)/i;
+const onePlace = (location: string) => {
+  if (/^Remote, /.test(location)) return location;
+  const first = location.split(OTHER_PLACES)[0].replace(LEADING_REMOTE, "");
+  const i = first.indexOf(",");
+  return i < 0 ? first.replace(TRAILING_MODE, "") : first.slice(0, i).replace(TRAILING_MODE, "") + first.slice(i);
+};
+
 // A title that ends in its own place (#1915): "Senior Product Designer - New York" on the ATS is "Senior Product Designer" in
 // New York on a job board. After a spaced dash, an en or em dash, a bar or a comma, a rest that is the posting's own city
 // (its first part, so "- New York, NY" counts) or a work mode ("Remote", "Hybrid", "Remote US") goes from the title. Any
@@ -227,14 +239,15 @@ const key = (
   fold: boolean,
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
-  city: boolean | "metro" | "mode" = fold && "mode",
+  city: boolean | "metro" | "mode" | "places" = fold && "places",
   titlePlace: boolean | "loose" = fold,
 ) => {
-  const place = city === "mode" ? withoutLeadingMode(location) : location;
-  const [c, l0] = [bare(company), (fold ? remoteFirst(place) : place).split(",")[0]].map(normPart(fold));
-  // true spells the city as it was keyed before #2298, with a metro area kept; "metro" drops that too, and "mode" also
-  // drops a work mode written before the place (#2302).
-  const l = city === "metro" || city === "mode" ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
+  const place = city === "mode" || city === "places" ? withoutLeadingMode(location) : location;
+  const where = fold ? remoteFirst(place) : place;
+  const [c, l0] = [bare(company), (city === "places" ? onePlace(where) : where).split(",")[0]].map(normPart(fold));
+  // true spells the city as it was keyed before #2298, with a metro area kept; "metro" drops that too, "mode" also
+  // drops a work mode written before the place (#2302), and "places" keeps only the first place, without a mode after it (#2384).
+  const l = city === "metro" || city === "mode" || city === "places" ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
   const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose") : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
@@ -246,6 +259,13 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored from #2302 until #2384, with every place up to the first comma and a mode after the city kept ("new york
+ * san francisco" for "New York; San Francisco"). The same as fingerprint for one place. baseKey looks it up so a posting
+ * saved under it is matched, not saved again.
+ */
+export const modeBeforeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "mode", true);
 
 /**
  * The key stored from #2298 until #2302, with a work mode before the place kept ("hybrid new york" for "Hybrid - New
