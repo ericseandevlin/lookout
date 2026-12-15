@@ -39,6 +39,22 @@ describe("cover letter strategies (#738)", () => {
     expect(fittingStory([story("health")], "Health care benefits and health care coverage. Dental care and vision care.")).toBeNull();
   });
 
+  it("does not count perks that name a theme (#2394)", () => {
+    expect(fittingStory([story("health")], "Comprehensive health, dental, and vision coverage. Mental health support.")).toBeNull();
+    expect(fittingStory([story("health")], "100% employer-paid health care. Free mental health days.")).toBeNull();
+    expect(fittingStory([story("family")], "Generous parental leave. Family health coverage. Fertility and family-forming benefits.")).toBeNull();
+    expect(fittingStory([story("education")], "Learning stipend. Tuition reimbursement for continued education. Education assistance program.")).toBeNull();
+    expect(fittingStory([story("finance")], "Competitive pay and 401(k) match. Financial wellness program. Equity and financial planning support.")).toBeNull();
+    expect(fittingStory([story("entertainment")], "Monthly streaming stipend and gaming nights. A game night every Friday.")).toBeNull();
+  });
+
+  it("still fits a company that works in the theme beside those perks (#2394)", () => {
+    expect(fittingStory([story("health")], "We run mental health clinics for teen patients. Plus health, dental, and vision coverage.")?.id).toBe("s1");
+    expect(fittingStory([story("education")], "An online school for adult learners. Tuition reimbursement for continued education.")?.id).toBe("s1");
+    expect(fittingStory([story("finance")], "Payments and investing for everyone. Financial wellness program.")?.id).toBe("s1");
+    expect(fittingStory([story("family")], "We help parents and families find childcare. Family health coverage.")?.id).toBe("s1");
+  });
+
   it("counts healthcare and hospitals as health words (#942)", () => {
     expect(fittingStory([story("health")], "We build software for hospitals. Our healthcare platform runs in 40 states.")?.id).toBe("s1");
     expect(fittingStory([story("health")], "Healthcare benefits and healthcare insurance. Healthcare, dental and vision.")).toBeNull();
