@@ -693,6 +693,10 @@ export const dateAnswer = (t: string) => {
   if (m) return iso(+m[3], mon(m[2]), +m[1]);
   // Part of a month: "Early January" is the 1st, "Mid-January" the 15th, "End of January 2027" its last day. With no year,
   // the next time it comes; this month's start that has passed is today (#2031).
+  // A week of a month: "Second week of January" is the 8th, the third the 15th, the last the 25th, which every month's last
+  // week holds. Not the 1st, a week or more before the person said (#2433).
+  m = t.match(new RegExp(String.raw`\b${WEEK_PART}\s+week\s+(?:of|in)\s+${NO_YEAR_MONTH}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
+  if (m) return m[3] ? iso(+m[3], mon(m[2]), weekDay(m[1])) : soonest(iso, mon(m[2]), weekDay(m[1]));
   m = t.match(new RegExp(String.raw`\b${MONTH_PART}[\s-]+(?:the\s+)?${NO_YEAR_MONTH}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
   if (m) return m[3] ? iso(+m[3], mon(m[2]), partDay(m[1])) : soonest(iso, mon(m[2]), partDay(m[1]));
   // A month and year with no day, "January 2027", "Jan. 2027", "01/2027" or "2027-01", is the first of that month (#1801).
@@ -723,6 +727,12 @@ export const dateAnswer = (t: string) => {
 const MONTH_PART = String.raw`(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)`;
 /** The day a part of a month names: early is the 1st, mid the 15th, late or end the last (iso caps 31 at the month's end). */
 const partDay = (part: string) => (/^(?:early|beginning|start)/i.test(part) ? 1 : /^mid/i.test(part) ? 15 : 31);
+const WEEK_PART = String.raw`(first|1st|second|2nd|third|3rd|fourth|4th|last|final)`;
+/** The first day of a month's week: the first is the 1st, the second the 8th, the last the 25th. */
+const weekDay = (w: string) => {
+  const n = ["first", "second", "third", "fourth"].findIndex((x, i) => new RegExp(`^(?:${x}|${i + 1}(?:st|nd|rd|th))$`, "i").test(w));
+  return n >= 0 ? 1 + 7 * n : 25;
+};
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 const COUNT_WORDS = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];

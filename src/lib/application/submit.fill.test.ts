@@ -662,6 +662,25 @@ describe("runFill (#385)", () => {
     }
   });
 
+  it("a week of a month is that week's first day, not the 1st (#2433)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 15, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["Second week of January", "2027-01-08"],
+        ["Third week of January", "2027-01-15"],
+        ["the 4th week of January", "2027-01-22"],
+        ["Last week of January", "2027-01-25"],
+        ["Final week of February 2027", "2027-02-25"],
+        ["First week of March 2027", "2027-03-01"],
+        ["Last week of December", "2026-12-25"],
+        ["Second week of December", "2026-12-15"],
+      ];
+      for (const [t, want] of cases) expect(dateAnswer(t), t).toBe(want);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a weekday, part of a month, a month alone, a fortnight or a month and day with no year is a date (#2031)", () => {
     // Thursday, December 3, 2026.
     vi.useFakeTimers({ now: new Date(2026, 11, 3, 12), toFake: ["Date"] });
