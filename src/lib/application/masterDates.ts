@@ -106,8 +106,9 @@ export function keepPresent(master: string, draft: string, now = new Date()): st
       const hit = ended.some((c) => c.name === name)
         ? undefined
         : (starts.find((o) => o.name === name) ?? (ended.length ? undefined : starts[0]));
-      // The last dash or word between the two dates: "2021 – Dec 2026", "2021 to Dec 2026" (#2263).
-      const sep = [...m[2].matchAll(/\s*(?:[–—-]|\b(?:to|through|thru|until|till)\b)\s*/gi)].at(-1);
+      // The last dash or word between the two dates: "2021 – Dec 2026", "2021 to Dec 2026" (#2263). A hyphen inside an ISO
+      // date ("2026-12") is part of the date, not the dash between two (#2431).
+      const sep = [...m[2].matchAll(/\s*(?:[–—]|(?<!\b(?:19|20)\d\d)-|-(?!\d{1,2}\b)|\b(?:to|through|thru|until|till)\b)\s*/gi)].at(-1);
       if (!hit || !sep) return l;
       return `${m[1]}${m[2].slice(0, sep.index)}${sep[0]}${hit.word}`;
     })
