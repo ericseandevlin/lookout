@@ -558,3 +558,26 @@ describe("MENA and SWANA are the Middle Eastern or North African answer (#2294)"
     expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "MENA", "Prefer not to say"])).toBe("MENA");
   });
 });
+
+describe("resolve: cisgender options need the profile's transgender No (#2376)", () => {
+  const split = ["Cisgender woman", "Cisgender man", "Transgender woman", "Transgender man", "Non-binary", "I don't wish to answer"];
+  const cis = ["Cis Woman", "Cis Man", "Trans Woman", "Trans Man", "Prefer not to say"];
+
+  it("fills the cisgender option when the profile says transgender No", () => {
+    expect(resolve({ answers: { gender: "Woman", transgender: "No" }, exact: {} }, "Gender", split)).toBe("Cisgender woman");
+    expect(resolve({ answers: { gender: "Man", transgender: "No" }, exact: {} }, "Gender identity", cis)).toBe("Cis Man");
+  });
+
+  it.each([["Yes"], [DECLINE], [undefined]])("asks instead when the transgender answer is %s", (transgender) => {
+    const answers = transgender ? { gender: "Woman", transgender } : { gender: "Woman" };
+    expect(resolve({ answers, exact: {} }, "Gender", split)).toBeNull();
+    expect(resolve({ answers: { ...answers, gender: "Man" }, exact: {} }, "Gender identity", cis)).toBeNull();
+  });
+
+  it("still fills plain options and the person's own saved wording", () => {
+    const answers = { gender: "Woman", transgender: "Yes" };
+    expect(resolve({ answers, exact: {} }, "Gender", ["Female", "Male", "Decline to self-identify"])).toBe("Female");
+    expect(resolve({ answers, exact: { [answerKey("Gender")]: "Transgender woman" } }, "Gender", split)).toBe("Transgender woman");
+    expect(resolve({ answers: { gender: "Non-binary", transgender: "Yes" }, exact: {} }, "Gender", split)).toBe("Non-binary");
+  });
+});

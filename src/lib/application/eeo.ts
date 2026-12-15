@@ -192,6 +192,9 @@ function categoryOf(prompt: string, options: string[]): EeoCategory | null {
 const VETERAN_KIND =
   /^\W*(?:are you|do you (?:identify|consider yourself)(?: as)?|would you describe yourself as)\s+(?:an?\s+)?(?:special\s+)?(?:disabled|recently[\s-]+separated|active[\s-]+duty\s+wartime|campaign[\s-]+badge|armed\s+forces\s+service\s+medal)\b/i;
 
+// A gender option that also says the person is not transgender: "Cisgender woman", "Cis Man" (#2376).
+const CISGENDER = /^\s*cis(gender)?\b/i;
+
 /** The answer to fill for one EEO question: the exact wording first, then the category answer. */
 export function resolve(profile: EeoProfile, prompt: string, options: string[] | null, multi = false): string | null {
   const opts = options ?? [];
@@ -209,5 +212,9 @@ export function resolve(profile: EeoProfile, prompt: string, options: string[] |
   // A combined race list says "White (Not Hispanic or Latino)": someone whose profile says Hispanic must never get one
   // of those. With nothing else that fits, ask them once instead of picking for them (#1024).
   const hispanic = cat === "race" && choice !== DECLINE && profile.answers.hispanic === "Yes";
-  return matchOption(choice, hispanic ? opts.filter((o) => !NOT_HISPANIC.test(o)) : opts);
+  const hit = matchOption(choice, hispanic ? opts.filter((o) => !NOT_HISPANIC.test(o)) : opts);
+  // "Cisgender woman" says the person is not transgender. Only the profile's own "No" says that; with "Yes", a decline or
+  // no answer, ask once instead (#2376).
+  if (cat === "gender" && hit && CISGENDER.test(hit) && profile.answers.transgender !== "No") return null;
+  return hit;
 }
