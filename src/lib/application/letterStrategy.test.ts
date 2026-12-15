@@ -84,6 +84,13 @@ describe("cover letter strategies (#738)", () => {
     expect(suggestStrategy({ title: "Design Engineer", text: "Build things." }, []).strategy).toBe("match");
   });
 
+  it("reads 'Staff' as senior only on the engineering, design and research ladders (#2421)", () => {
+    for (const title of ["Staff Engineer", "Staff Software Engineer", "Staff Product Designer", "Staff Data Scientist", "Staff Product Manager"])
+      expect(suggestStrategy({ title, text: "Build things." }, []).strategy).toBe("proof");
+    for (const title of ["Staff Accountant", "Staff Nurse, Med/Surg", "Staff Writer", "Staff Pharmacist"])
+      expect(suggestStrategy({ title, text: "Do the work." }, []).strategy).toBe("match");
+  });
+
   it("checks strategy names", () => {
     expect(isStrategy("proof")).toBe(true);
     expect(isStrategy("bold")).toBe(false);
