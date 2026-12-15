@@ -189,6 +189,8 @@ describe("keepPresent (walkthrough 12-08)", () => {
     expect(keepPresent("### Acme | Mumbai | Jan 2021 - Date", "### Acme | Mumbai | Jan 2021 – Dec 2026", dec)).toBe("### Acme | Mumbai | Jan 2021 – Date");
     expect(keepPresent("### Acme | Mumbai | Jan 2021 – Date", "### Acme | Mumbai | Jan 2021 - 2026", dec)).toBe("### Acme | Mumbai | Jan 2021 - Date");
     expect(keepPresent("### Acme | Mumbai | 2021 - Ongoing", "### Acme | Mumbai | 2021 - Dec 2026", dec)).toBe("### Acme | Mumbai | 2021 - Ongoing");
+  });
+
   it("puts present back after an ISO start and end, not inside the end (#2431)", () => {
     const dec = new Date("2026-12-08T12:00:00Z");
     expect(keepPresent("### Acme | NYC | 2021-03 - present", "### Acme | NYC | 2021-03 – 2026-12", dec)).toBe("### Acme | NYC | 2021-03 – present");
