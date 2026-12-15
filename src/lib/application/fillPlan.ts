@@ -145,6 +145,8 @@ export function inRange(answer: string, labels: string[]): number {
     if (cur === "eur") t = t.replace(/(\d)\.(?=\d{3}\b)/g, "$1").replace(/(\d),(?:00|-{1,2})(?!\d)/g, "$1");
     const text = t
       .replace(/(\d),(?=\d{3}\b)/g, "$1")
+      // "$100-125k" is 100k to 125k: a "k" on the top end only counts for both (#2386).
+      .replace(/(?<![\d.])(\d+(?:\.\d+)?)(\s?(?:-|–|to|and)\s?)(?=\d+(?:\.\d+)?\s?k\b)/g, "$1k$2")
       .replace(/(\d+(?:\.\d+)?)\s?k\b/g, (_, d: string) => String(Math.round(Number(d) * 1000)))
       .replace(/(\d)\.0+\b/g, "$1");
     return { text, cur };
@@ -157,7 +159,7 @@ export function inRange(answer: string, labels: string[]): number {
       .replace(/^<\s*/, "less than ")
       .replace(/^>\s*/, "more than ");
   const read = (t: string) => {
-    const { text: s, cur } = money(comparator(normChoice(t)).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, ""));
+    const { text: s, cur } = money(comparator(normChoice(t)).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
     const u = s.match(UNIT)?.[1];
     return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
   };

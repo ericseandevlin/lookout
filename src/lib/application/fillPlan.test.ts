@@ -574,6 +574,20 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     // Years and other numbers keep their dots.
     expect(pickOne("1.5", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(1);
   });
+  it("reads a 'k' on the top end for both, and 'per annum' or 'annually' as per year (#2386)", () => {
+    const k = ["$100-125k", "$125-150k", "$150-175k", "$175k+"];
+    expect(inRange("$110,000", k)).toBe(0);
+    expect(inRange("$140,000", k)).toBe(1);
+    expect(inRange("$180k", k)).toBe(3);
+    expect(inRange("$140,000", ["$100 to 125k", "$125 to 150k"])).toBe(1);
+    const pa = ["£50,000 - £59,999 per annum", "£60,000 - £69,999 per annum", "£70,000+ per annum"];
+    expect(inRange("£65,000", pa)).toBe(1);
+    expect(inRange("£72,000", pa)).toBe(2);
+    expect(inRange("$110,000", ["$100,000 - $125,000 annually", "$125,001 - $150,000 annually"])).toBe(0);
+    expect(inRange("$110,000", ["$100,000 - $125,000 yearly", "$125,001 - $150,000 yearly"])).toBe(0);
+    // Years keep their own reading: "1-2 years" is not 1k to 2k.
+    expect(inRange("1.5", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(1);
+  });
   it("reads only a plain number: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
     expect(inRange("7+ years", years)).toBe(-1);
     expect(inRange("About seven", years)).toBe(-1);
