@@ -557,6 +557,28 @@ describe("postingBlocks", () => {
       { t: "bullets", items: ["Own product design across the portfolio.", "Run user discovery with HCPs.", "Hold the team to a high bar."] },
     ]);
   });
+
+  const items = ["Figma expertise", "5+ years designing B2B SaaS products", "A portfolio of shipped work across web and mobile", "Clear writing and calm presentation to executives"];
+
+  it("keeps a list without periods a list under its heading (#2408)", () => {
+    const t = ["TEXT:", "We make design tools for teams.", "Requirements", ...items, "Benefits:", "Health, dental and vision.", "Four weeks off."].join("\n");
+    expect(postingBlocks(t)).toEqual([
+      { t: "para", text: "We make design tools for teams." },
+      { t: "heading", text: "Requirements" },
+      { t: "bullets", items },
+      { t: "heading", text: "Benefits" },
+      { t: "para", text: "Health, dental and vision." },
+      { t: "para", text: "Four weeks off." },
+    ]);
+  });
+
+  it("never makes a line with a bullet marker a heading (#2408)", () => {
+    const t = ["TEXT:", "Requirements", ...items.map((x) => `• ${x}`)].join("\n");
+    expect(postingBlocks(t)).toEqual([
+      { t: "heading", text: "Requirements" },
+      { t: "bullets", items },
+    ]);
+  });
 });
 
 describe("postingBlocks: Lookout's pay line from structured data (#1662)", () => {
