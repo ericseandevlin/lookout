@@ -45,6 +45,14 @@ describe("finishOutreach", () => {
     expect(finishOutreach({ people: [jane] }, [plural], "Box")).toHaveLength(1);
   });
 
+  it("matches the company without its legal form, so 'Stripe, Inc.' finds a Stripe recruiter (#2422)", () => {
+    const at = (company: string): PublicSource => ({ url: "https://example.com/team/1", title: `Jane Smith - Technical Recruiter - ${company}`, text: `Jane Smith is a Technical Recruiter at ${company}.` });
+    const jane = person("Jane Smith", "Technical Recruiter");
+    expect(finishOutreach({ people: [jane] }, [at("Stripe")], "Stripe, Inc.")).toHaveLength(1);
+    expect(finishOutreach({ people: [jane] }, [at("Acme")], "Acme LLC")).toHaveLength(1);
+    expect(finishOutreach({ people: [jane] }, [at("Dropbox")], "Box, Inc.")).toEqual([]);
+  });
+
   it("caps the list at two people", () => {
     const people = [person("Maya Ortiz", "Design Director", 1), person("Lee Chen", "Recruiter", 2), person("Sam Jones", "Product Lead", 3)];
     const sources = [source("Maya Ortiz", "Design Director", 1), source("Lee Chen", "Recruiter", 2), source("Sam Jones", "Product Lead", 3)];
@@ -71,5 +79,9 @@ describe("outreachQueries", () => {
     expect(queries.join(" ")).toContain("Acme");
     expect(queries.join(" ")).toContain("Product Designer");
     expect(queries.join(" ")).not.toContain("Sam Applicant");
+  });
+
+  it("searches the company without its legal form (#2422)", () => {
+    expect(outreachQueries("Stripe, Inc.", "Engineer")[0]).toBe('"Stripe" (recruiter OR "talent acquisition")');
   });
 });
