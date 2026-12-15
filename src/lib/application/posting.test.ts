@@ -572,6 +572,40 @@ describe("postingBlocks", () => {
     ]);
   });
 
+  it("keeps a heading over a short first item a heading, and the intro a paragraph (#2416)", () => {
+    const a = ["TEXT:", "About the role", "We build things.", "Requirements", "TypeScript", "React and Next.js", "3+ years of product work", "What we offer", "Remote first."].join("\n");
+    expect(postingBlocks(a)).toEqual([
+      { t: "heading", text: "About the role" },
+      { t: "para", text: "We build things." },
+      { t: "heading", text: "Requirements" },
+      { t: "bullets", items: ["TypeScript", "React and Next.js", "3+ years of product work"] },
+      { t: "heading", text: "What we offer" },
+      { t: "para", text: "Remote first." },
+    ]);
+    const b = ["TEXT:", "We build things.", "Requirements", "TypeScript", "React and Next.js", "Nice to have", "GraphQL", "Rust", "Benefits", "Remote first."].join("\n");
+    expect(postingBlocks(b)).toEqual([
+      { t: "para", text: "We build things." },
+      { t: "heading", text: "Requirements" },
+      { t: "bullets", items: ["TypeScript", "React and Next.js"] },
+      { t: "heading", text: "Nice to have" },
+      { t: "bullets", items: ["GraphQL", "Rust"] },
+      { t: "heading", text: "Benefits" },
+      { t: "para", text: "Remote first." },
+    ]);
+  });
+
+  it("keeps two sentences under a heading as paragraphs, and a section title with nothing after it as text (#2416)", () => {
+    expect(postingBlocks(["TEXT:", "Benefits", "Health, dental and vision.", "Four weeks off."].join("\n"))).toEqual([
+      { t: "heading", text: "Benefits" },
+      { t: "para", text: "Health, dental and vision." },
+      { t: "para", text: "Four weeks off." },
+    ]);
+    expect(postingBlocks(["TEXT:", "We build things.", "Benefits"].join("\n"))).toEqual([
+      { t: "para", text: "We build things." },
+      { t: "para", text: "Benefits" },
+    ]);
+  });
+
   it("never makes a line with a bullet marker a heading (#2408)", () => {
     const t = ["TEXT:", "Requirements", ...items.map((x) => `• ${x}`)].join("\n");
     expect(postingBlocks(t)).toEqual([
