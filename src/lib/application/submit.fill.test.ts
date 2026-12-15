@@ -384,6 +384,12 @@ describe("runFill (#385)", () => {
     expect(["18 months", "6 mos", "3 weeks", "Eight months", "7 years", "7"].map((t) => numberIn(t, years))).toEqual(["1.5", "0.5", "0.1", "0.7", "7", "7"]);
     expect(["2 years", "6 weeks"].map((t) => numberIn(t, "How many months of experience?"))).toEqual(["24", "1.4"]);
     expect(numberIn("1 month", "Notice period (weeks)")).toBe("4.3");
+    // A question asked in days (#2387): "2 weeks" is 14, not 2.
+    expect(numberIn("2 weeks", "Notice period (days)")).toBe("14");
+    expect(numberIn("1 month", "Notice period in days")).toBe("30.4");
+    expect(numberIn("30 days", "Notice period (weeks)")).toBe("4.3");
+    expect(numberIn("45", "Notice period (days)")).toBe("45");
+    expect(numberIn("3 days", "How many days a week can you be in the office?")).toBe("3");
     // Rates and money stay as read: the question or the answer is per a period, not a length of time.
     expect(numberIn("$12,500 a month", "Expected salary per year")).toBe("12500");
     expect(numberIn("40 hours a week", "How many hours per month?")).toBe("40");

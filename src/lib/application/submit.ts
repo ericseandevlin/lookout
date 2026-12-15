@@ -619,11 +619,11 @@ export function numberIn(t: string, prompt: string, now = new Date()) {
   if (!numberAnswer(t)) t = String(t || "").replace(A_YEAR, (_, u: string, half: string | undefined) => `${half ? "1.5" : "1"} ${u}`);
   const n = numberAnswer(t);
   const unitOf = (s: string) => {
-    const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
+    const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?|days?)\b/i);
     return m ? m[1][0].toLowerCase() : null;
   };
   const asked = unitOf(prompt), given = unitOf(t);
-  const perYear: Record<string, number> = { y: 1, m: 12, w: 52 };
+  const perYear: Record<string, number> = { y: 1, m: 12, w: 52, d: 365 };
   // A calendar year is not a count (#2315): "Since 2016" for a years question is the time from then to today, 10 in 2026,
   // and a lone year with no unit leaves the field blank instead of filling 2016. "10 years (since 2016)" keeps its 10.
   // A closed range is end minus start (#2319): "From 2016 to 2020" is 4 and "Started in 2016, left in 2019" 3, not 10.
