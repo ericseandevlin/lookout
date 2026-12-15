@@ -781,6 +781,17 @@ describe("asks in thousands (#1188)", () => {
     ["Salary (000 USD)", true],
     ["Desired salary (e.g. 150000)", false],
     ["Salary expectations (100000-150000)", false],
+    // A currency between "in" and the unit, and German forms' "TEUR" (#2399).
+    ["Expected compensation in $000s", true],
+    ["Expected salary in £000s", true],
+    ["Expected salary in £'000", true],
+    ["Expected salary in EUR k", true],
+    ["Desired salary in USD thousands", true],
+    ["Gross annual salary expectation (TEUR)", true],
+    ["Salary expectation in T€", true],
+    ["Expected salary in EUR", false],
+    ["Expected salary in USD, e.g. 150000", false],
+    ["Salary expectations in EUR kindly in full", false],
   ])("%j -> %s", (prompt, want) => expect(asksThousands(prompt)).toBe(want));
 
   it("gives a yearly ask in thousands", () => {
