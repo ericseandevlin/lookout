@@ -66,14 +66,15 @@ const CLOSED = [
   /\b(job|posting|position|listing|vacancy|opportunity|role|advert|advertisement|opening|requisition)( ad| advert| advertisement| post| posting| opening)? (is |has )?(now )?expired\b(?![- ]?date\b)(?=\s*(?:[.!?,;:|)\n-]|$)|\s+(?:on|as of|since|and|or)\b)/i,
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
   // Past tense too: "The position you tried to view has been removed", "The job posting you requested has been taken down" (#2309).
-  /(job|position|posting|role|page)( post| posting| ad| advert| listing)? you((['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open))| (tried|attempted) to (apply (for|to)|access|view|reach|open)| requested) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired|taken down)|is no longer (available|active|open))\b/i,
+  // Any job noun: "The requisition you are looking for has been closed" (#2373).
+  /(job|position|posting|role|page|requisition|opening|vacancy|listing|opportunity)( post| posting| ad| advert| listing)? you((['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open))| (tried|attempted) to (apply (for|to)|access|view|reach|open)| requested) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired|taken down)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
   // available anymore": the job must be the subject, as above (#1864).
   // "The job you're looking for isn't available anymore" too (#2150).
   /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)?( you(['’]re| are| were) looking for)? (is not|isn['’]t) (available|open|active|live) (anymore|any longer)\b/i,
   // A duty about such a screen is not one: "the screen that says the page you're looking for doesn't exist", "customers who
   // can't find the page they need", "users who couldn't find the page, across web" (#1553).
-  /(?<!\b(?:says|said|saying|reads|shows|showing|tells (?:them|users|people|you)|like|when|if|where|that|which) (?:that )?(?:the |this )?)page you(['’]re| are| were) looking for (doesn['’]t|does not|no longer) exists?|(?<!\bwho )(can(['’]|no)t|couldn['’]t|could not) find (that|this|the) page(?=\s*(?:[.!?\n]|$)|\s+you(?:['’]re| are| were)? (?:looking for|requested|wanted))/i,
+  /(?<!\b(?:says|said|saying|reads|shows|showing|tells (?:them|users|people|you)|like|when|if|where|that|which) (?:that )?(?:the |this )?)page you(['’]re| are| were) looking for (?:(?:has|may have|might have) (?:been )?moved or )?(doesn['’]t|does not|no longer) exists?|(?<!\bwho )(can(['’]|no)t|couldn['’]t|could not) find (that|this|the) page(?=\s*(?:[.!?\n]|$)|\s+you(?:['’]re| are| were)? (?:looking for|requested|wanted))/i,
   // A soft 404 that answers 200: "The page you requested could not be found", "This page cannot be found." (#1441).
   // "This/the X cannot be found" only as the end of the sentence, so "the job cannot be found on other boards" stays open.
   // "The page you requested does not exist." too, ending the sentence (#1754).
@@ -119,8 +120,8 @@ const CLOSED = [
   /\bwe(?:['’]ve| have) (?:now |already )?filled (?:this|the) (?:job|position|role|opening|vacancy)\s*(?:[.!?\n]|$)/i,
   // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
   limited(/\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b/i),
-  // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800).
-  /(?:^|\n)\s*(?:(?:this )?(?:job|position|role|posting|vacancy) (?:has been )?filled|not (?:currently )?accepting (?:new )?applications)\s*[.!]?\s*(?:\n|$)/i,
+  // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800), "Job Not Available" (#2373).
+  /(?:^|\n)\s*(?:(?:this )?(?:job|position|role|posting|vacancy) (?:has been )?filled|not (?:currently )?accepting (?:new )?applications|(?:job|position|role|posting|vacancy|listing) not available)\s*[.!]?\s*(?:\n|$)/i,
   // "This position is not currently accepting applications", but not from agencies or by email, as above.
   limited(/\b(is|are) not currently accepting (applications|applicants|candidates)\b/i),
   // "Applications closed" on its own line, "Closed for applications" too (#1887), and "The application deadline has passed".
