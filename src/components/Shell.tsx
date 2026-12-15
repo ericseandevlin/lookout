@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { answeredCount, kindOf } from "@/lib/kinds";
 import { initialsOf, isNewFind } from "@/lib/board";
 import type { AppState } from "@/lib/types";
-import { BoardIcon, CalendarIcon, CheckIcon, FileIcon, ListIcon, PanelIcon, ShieldIcon } from "./icons";
+import { BoardIcon, CalendarIcon, CheckIcon, FileIcon, HelpIcon, ListIcon, PanelIcon, ShieldIcon } from "./icons";
 import { useStore } from "./store";
 import { TooltipLayer } from "./Tooltip";
 import { ConfirmProvider } from "./Confirm";
@@ -186,6 +186,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </Fragment>
             );
           })}
+          <Link
+            href="/docs"
+            data-tip={closed ? "Help" : undefined}
+            aria-label="Help"
+            style={{
+              display: "flex", alignItems: "center", justifyContent: closed ? "center" : "flex-start", gap: 10, padding: "10px 12px", marginTop: 14,
+              borderRadius: 10, background: "transparent", color: "#C9C1B5",
+              fontSize: font.base, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap",
+            }}
+          >
+            <span style={{ width: 18, height: 18, flex: "none", display: "flex", alignItems: "center", justifyContent: "center" }}><HelpIcon size={17} /></span>
+            {!closed && <span style={{ flex: 1 }}>Help</span>}
+          </Link>
           {state.user.isAdmin && (
             <Link
               href="/admin"

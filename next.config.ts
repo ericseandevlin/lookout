@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["unpdf", "mammoth", "playwright-core"],
+  // The help pages are Markdown read at request time (#1330); copy them into the standalone server.
+  outputFileTracingIncludes: {
+    "/docs/[[...slug]]": ["./content/docs/**/*.md"],
+    "/sitemap.xml": ["./content/docs/**/*.md"],
+  },
   // The sign-in page is /signin; send the addresses people guess there instead of a 404 (2026-11-27 walkthrough).
   async redirects() {
     return ["/login", "/log-in", "/sign-in"].map((source) => ({ source, destination: "/signin", permanent: true }));
