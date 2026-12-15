@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -345,6 +345,19 @@ describe("placesDiffer (#1285)", () => {
     // "OR" is a state, and "or Remote" names no second place.
     expect(placesDiffer("Portland, OR", "Portland, OR or Remote")).toBe(false);
     expect(placesDiffer("Portland, OR", "Portland, ME")).toBe(true);
+  });
+
+  it("drops a Canadian or UK postcode like a ZIP code (#2358)", () => {
+    expect(region("Toronto, ON M5V 3L9")).toEqual(region("Toronto, ON"));
+    expect(region("Toronto, ON M5V3L9")).toEqual(region("Toronto, ON"));
+    expect(placesDiffer("Toronto, ON M5V 3L9", "Toronto, Ontario, Canada")).toBe(false);
+    expect(placesDiffer("Vancouver, BC V6B 1A1", "Vancouver, British Columbia")).toBe(false);
+    expect(placesDiffer("Vancouver, BC V6B 1A1", "Toronto, ON M5V 3L9")).toBe(true);
+    expect(placesDiffer("London, EC1A 1BB", "London, UK")).toBe(false);
+    expect(placesDiffer("London, EC1A 1BB, United Kingdom", "London, ON")).toBe(true);
+    expect(placesDiffer("Manchester, M1 1AE", "Manchester, United Kingdom")).toBe(false);
+    // A postcode alone names no region, so it isn't read as a country of its own.
+    expect(region("Manchester, M1 1AE")).toEqual({ state: null, country: null, code: null });
   });
 
   it("reads a state or region outside the US and Canada as its country (#1702)", () => {
