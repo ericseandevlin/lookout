@@ -205,6 +205,19 @@ const onePlace = (location: string) => {
   return i < 0 ? first.replace(TRAILING_MODE, "") : first.slice(0, i).replace(TRAILING_MODE, "") + first.slice(i);
 };
 
+// The country first, as iCIMS and Taleo write it (#2396): "US-NY-New York" and "CA-ON-Toronto" are "New York, NY" and
+// "Toronto, ON", and "USA - New York" is "New York", as LinkedIn writes them. The middle code must be a state of that
+// country, and a work mode ("USA - Remote") stays as it is.
+const CODED_PLACE = /^\s*(us|usa|ca|can)\s*-\s*([a-z]{2})\s*-\s*([^-–—,;|/]+?)\s*$/i;
+const COUNTRY_THEN_CITY = /^\s*(?:us|usa|united states)\s*[-–—]\s*([^-–—,;|/]+?)\s*$/i;
+const cityFirst = (location: string) => {
+  const c = CODED_PLACE.exec(location);
+  if (c && STATES.get(c[2].toLowerCase()) === `${/^us/i.test(c[1]) ? "us" : "ca"}-${c[2].toLowerCase()}`) return `${c[3]}, ${c[2]}`;
+  const t = COUNTRY_THEN_CITY.exec(location);
+  if (t && !/\b(?:remote|hybrid|on[\s-]?site|in[\s-]?office|anywhere)\b/i.test(t[1])) return t[1];
+  return location;
+};
+
 // A title that ends in its own place (#1915): "Senior Product Designer - New York" on the ATS is "Senior Product Designer" in
 // New York on a job board. After a spaced dash, an en or em dash, a bar or a comma, a rest that is the posting's own city
 // (its first part, so "- New York, NY" counts) or a work mode ("Remote", "Hybrid", "Remote US") goes from the title. Any
@@ -239,15 +252,17 @@ const key = (
   fold: boolean,
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
-  city: boolean | "metro" | "mode" | "places" = fold && "places",
+  city: boolean | "metro" | "mode" | "places" | "coded" = fold && "coded",
   titlePlace: boolean | "loose" = fold,
 ) => {
-  const place = city === "mode" || city === "places" ? withoutLeadingMode(location) : location;
+  const place = city === "mode" || city === "places" || city === "coded" ? withoutLeadingMode(location) : location;
   const where = fold ? remoteFirst(place) : place;
-  const [c, l0] = [bare(company), (city === "places" ? onePlace(where) : where).split(",")[0]].map(normPart(fold));
+  const one = city === "places" ? onePlace(where) : city === "coded" ? cityFirst(onePlace(where)) : where;
+  const [c, l0] = [bare(company), one.split(",")[0]].map(normPart(fold));
   // true spells the city as it was keyed before #2298, with a metro area kept; "metro" drops that too, "mode" also
-  // drops a work mode written before the place (#2302), and "places" keeps only the first place, without a mode after it (#2384).
-  const l = city === "metro" || city === "mode" || city === "places" ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
+  // drops a work mode written before the place (#2302), "places" keeps only the first place, without a mode after it (#2384),
+  // and "coded" also reads a country-first place as its city (#2396).
+  const l = city === "metro" || city === "mode" || city === "places" || city === "coded" ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
   const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose") : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
@@ -259,6 +274,13 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored from #2384 until #2396, with a country-first place kept as written ("us ny new york" for "US-NY-New
+ * York"). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not
+ * saved again.
+ */
+export const onePlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "places", true);
 
 /**
  * The key stored from #2302 until #2384, with every place up to the first comma and a mode after the city kept ("new york
