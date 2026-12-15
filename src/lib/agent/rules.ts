@@ -45,6 +45,9 @@ export const noDashes = (s: string) =>
     .replace(/,\s*,/g, ",")
     .trim();
 
+// A gap that already says the pay is under the floor. It must be about pay, so "Role is on the factory floor" doesn't count (#2368).
+const FLOOR_GAP = (g: string) => /\bfloor\b/i.test(g) && (PAY_GAP.test(g) || /\$|\b(range|your floor)\b/i.test(g));
+
 /**
  * Hard rules applied on top of the model's score. The model's score is a
  * ceiling candidate; rules can only lower it. Returns null when the find
@@ -57,7 +60,7 @@ export function applyRules(s: Scored, floor: number | null) {
   const topComp = s.compMax ?? s.compMin; // One number counts as the top, even a starting pay (Eric, #877).
   if (floor && topComp && topComp < floor) {
     cap = Math.min(cap, 3);
-    if (!gap.some((g) => /floor/i.test(g))) gap.unshift("Top of the posted range is below your floor");
+    if (!gap.some(FLOOR_GAP)) gap.unshift("Top of the posted range is below your floor");
   }
   if (!s.locationFit) cap = Math.min(cap, 3);
   if (!topComp && !gap.some((g) => PAY_GAP.test(g))) gap.push("No comp posted");
