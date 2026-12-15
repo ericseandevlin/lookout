@@ -239,14 +239,27 @@ const workMode = (rest: string) => {
   return !!m && (!m[1] || MODE_WORD.test(m[1]) || known(m[1]));
 };
 const TITLE_SPLIT = /\s+-\s+|\s*[–—|]\s*|\s*,\s*/g;
-const placelessTitle = (title: string, city: string, loose = false) => {
+type Own = ReturnType<typeof region> | null;
+// The posting's own state or country at the end of the title goes too (#2414): "Senior Product Designer - US" in "Remote,
+// US", "- Canada" in "Remote, Canada" and "- NY" in "New York, NY" are "Senior Product Designer" there. Only the place the
+// posting itself is in, so "Designer - Canada" in "Remote, US" keeps it, and "Designer - US" and "Designer - Canada" stay
+// two jobs (placesDiffer tells their places apart).
+const ownPlace = (rest: string, own: Own) => {
+  if (!own) return false;
+  const r = rest.replace(/\b([a-z]) (?=[a-z]\b)/g, "$1");
+  const state = STATES.get(r);
+  const country = COUNTRIES.get(r);
+  const abroad = COUNTRY_NAME[r.replace(/^the (?=\S)/, "")] ?? r.replace(/^the (?=\S)/, "");
+  return (!!state && state === own.state) || (!!country && country === own.country) || (!state && !country && ABROAD.has(abroad) && abroad === own.country);
+};
+const placelessTitle = (title: string, city: string, loose = false, own: Own = null) => {
   for (const m of title.matchAll(TITLE_SPLIT)) {
     const head = title.slice(0, m.index).trim();
     const rest = title.slice(m.index + m[0].length);
     if (!normPart(true)(head)) continue;
     const place = spellCity(normPart(true)(rest.split(",")[0]));
     const mode = normPart(true)(rest);
-    if ((city && place === city) || (loose ? LOOSE_WORK_MODE.test(mode) : workMode(mode))) return head;
+    if ((city && place === city) || (loose ? LOOSE_WORK_MODE.test(mode) : workMode(mode)) || ownPlace(mode, own)) return head;
   }
   return title;
 };
@@ -259,7 +272,9 @@ const key = (
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
   city: boolean | "metro" | "mode" | "places" | "coded" | "named" = fold && "named",
-  titlePlace: boolean | "loose" = fold,
+  // true drops a city or work mode at the end of the title (#1915), "loose" with the rule as first written (#2056), and
+  // "region" also the posting's own state or country (#2414).
+  titlePlace: boolean | "loose" | "region" = fold && "region",
 ) => {
   const late = city === "mode" || city === "places" || city === "coded" || city === "named";
   const place = late ? withoutLeadingMode(location) : location;
@@ -270,7 +285,7 @@ const key = (
   // drops a work mode written before the place (#2302), "places" keeps only the first place, without a mode after it (#2384),
   // "coded" also reads a country-first place as its city (#2396), and "named" reads one with full names too (#2415).
   const l = city === "metro" || late ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
-  const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose") : title);
+  const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose", titlePlace === "region" ? region(one) : null) : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
     createHash("sha1")
@@ -281,6 +296,13 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored from #2415 until #2414, with the posting's own state or country at the end of the title kept ("senior
+ * product designer us" for "Senior Product Designer - US" in "Remote, US"). The same as fingerprint for a title without
+ * one. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const ownRegionTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "named", true);
 
 /**
  * The key stored from #2396 until #2415, with a country-first place read only in codes ("United States-Texas-Dallas" keyed
