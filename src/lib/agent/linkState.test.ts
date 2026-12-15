@@ -1069,3 +1069,25 @@ describe("'Role not found' and the other job nouns read as gone (#2281)", () => 
     expect(classifyPage(200, text).state).toBe("open");
   });
 });
+
+describe("classifyPage: not-available banner, requisition you are looking for, moved or no longer exists (#2373)", () => {
+  it.each([
+    "Job Not Available\nSearch other jobs",
+    "Senior Designer\nPosition not available\n",
+    "The requisition you are looking for has been closed or is no longer available.",
+    "The opening you are looking for is no longer available.",
+    "Oops, the page you're looking for has moved or no longer exists.",
+    "The page you are looking for may have been moved or does not exist.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Senior Designer\nJob not available to contractors; full-time only.",
+    "Relocation: not available\nThis role is hybrid in NYC.",
+    "You will own the requisition you are looking for in Workday and keep it open.",
+    "Fix the screen where the page you're looking for has moved or no longer exists.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
