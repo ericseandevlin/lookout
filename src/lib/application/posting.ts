@@ -590,6 +590,10 @@ export function postingBody(text: string): string {
 /** The job title from the fact lines on top, for context. */
 export const postingTitle = (text: string) => text.match(/^(?:Role|Title|Job Title)\s*:\s*(.+)$/im)?.[1].trim() ?? "";
 
+// The section titles postings use, as a whole line with an optional ":" (#2416).
+const SECTION_TITLE =
+  /^(?:about (?:the|this) (?:role|job|position|team|opportunity)|about us|who we are|who you are|the role|your role|requirements|(?:minimum|basic|required|preferred|key) (?:requirements|qualifications)|qualifications|(?:key )?responsibilities|what you(?:'|’)?ll do|what you(?:'|’)?ll bring|what you bring|what we(?:'|’)?re looking for|what we offer|nice to haves?|nice-to-haves?|bonus points|benefits|perks(?: (?:and|&) benefits)?|why join us)\s*:?$/i;
+
 export function postingBlocks(text: string): PostingBlock[] {
   const lines = text
     .replace(/^STRUCTURED DATA:[\s\S]*?(?=^TEXT:)/m, "")
@@ -607,27 +611,38 @@ export function postingBlocks(text: string): PostingBlock[] {
   }
   const isHeading = (l: string, next?: string) => !!next && l.length <= 60 && !/[.,;!?]$/.test(l) && l.split(/\s+/).length <= 8 && (/:$/.test(l) || next.length > l.length);
   const out: PostingBlock[] = facts.length ? [{ t: "facts", rows: facts }] : [];
+  const bullet = /^[•·*-]\s/;
+  const listy = (x?: string) => !!x && x.length <= 120 && !/[.!?]$/.test(x);
   let run: string[] = [];
+  let underHeading = false;
   const flush = () => {
-    // Three or more short lines in a row read as a list on the original page.
-    if (run.length >= 3 && run.every((r) => r.length <= 260)) out.push({ t: "bullets", items: run.map((r) => r.replace(/^[•·*-]\s*/, "")) });
+    // Three or more short lines in a row read as a list on the original page, and so do two or more unpunctuated lines
+    // right under a heading ("Nice to have", "GraphQL", "Rust") (#2416).
+    const list = run.length >= 3 ? run.every((r) => r.length <= 260) : run.length === 2 && underHeading && run.every((r) => bullet.test(r) || listy(r));
+    if (list) out.push({ t: "bullets", items: run.map((r) => r.replace(/^[•·*-]\s*/, "")) });
     else for (const r of run) out.push({ t: "para", text: r.replace(/^[•·*-]\s*/, "") });
     run = [];
+    underHeading = false;
   };
   // A list whose items have no final period is still a list (#2408): a short line right under a heading, or one between
   // two other unpunctuated lines, is an item, not a heading. So is any line with a bullet marker. A line ending in ":"
-  // is still a heading.
-  const bullet = /^[•·*-]\s/;
-  const listy = (x?: string) => !!x && x.length <= 120 && !/[.!?]$/.test(x);
+  // is still a heading, and so is a common section title (#2416): "Requirements" over a shorter first item ("TypeScript")
+  // failed the length test, so the run was never cut and the intro, the items and the next heading became one list.
   let lastHeading = false;
   body.forEach((l, i) => {
-    const item = bullet.test(l) || (!/:$/.test(l) && (lastHeading || (listy(body[i - 1]) && run.length > 0 && listy(body[i + 1]))));
+    const section = !bullet.test(l) && !!body[i + 1] && SECTION_TITLE.test(l);
+    const item = !section && (bullet.test(l) || (!/:$/.test(l) && ((lastHeading && listy(l)) || (listy(body[i - 1]) && run.length > 0 && listy(body[i + 1])))));
     lastHeading = false;
-    if (!item && isHeading(l, body[i + 1])) {
-      lastHeading = true;
+    if (section || (!item && isHeading(l, body[i + 1]))) {
       flush();
+      lastHeading = true;
+      underHeading = true;
       out.push({ t: "heading", text: l.replace(/:$/, "") });
-    } else run.push(l);
+    } else {
+      // A sentence ends a list: what follows it is a new run, so the intro under a heading stays a paragraph.
+      if (!item && !listy(l) && run.length > 0 && run.every((r) => bullet.test(r) || listy(r))) flush();
+      run.push(l);
+    }
   });
   flush();
   return out;
