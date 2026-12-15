@@ -54,6 +54,17 @@ describe("isJunkKeyword", () => {
     expect(isJunkKeyword("user interviews", "Design the checkout flow.\nWe never ask for payment during interviews.")).toBe(true);
   });
 
+  it("keeps E-Verify and EEO-1 reporting when an HR ops job does them (#2432)", () => {
+    const hr = "HR Operations Manager\nOwn I-9 and E-Verify compliance for every new hire.\nPrepare EEO-1 reporting each year.";
+    for (const k of ["E-Verify", "E-Verify compliance", "EEO-1 reporting"]) expect(isJunkKeyword(k, hr), k).toBe(false);
+    expect(stripBoilerplate(hr)).toBe(hr);
+    // Only in a notice, or with no posting, they still drop; so do "EEO" and "verify the recruiter".
+    const notice = "Design the checkout flow.\nAcme is an equal opportunity employer and participates in E-Verify.";
+    expect(isJunkKeyword("E-Verify", notice)).toBe(true);
+    for (const k of ["E-Verify", "EEO", "verify the recruiter"]) expect(isJunkKeyword(k), k).toBe(true);
+    expect(isJunkKeyword("EEO", hr)).toBe(true);
+  });
+
   it("keeps candidate, applicant and accommodation terms when the job is about them (#1457)", () => {
     const job = [
       "You will own the candidate experience and our applicant tracking systems for recruiters.",

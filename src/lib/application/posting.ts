@@ -15,7 +15,7 @@ const BOILERPLATE = [
 // action plans) and health plans ("California residents"). A line is the notice only with words that speak to applicants
 // (#1495), the same way fraud needs hiring words (#509) and privacy law needs a notice (#651).
 const FRAUD_NOTICE = /never (ask|request).*(payment|money|bank|fee)|official (company )?email|do not hire (someone )?through|verify (the|that the) (opportunity|recruiter)|real human connection|live conversations? with/i;
-const EEO = /equal (employment )?opportunity|\beeo\b|reasonable accommodation|affirmative action|e-verify|protected (veteran|class)|without regard to (race|sex|age)|fair chance|arrest (and|or) conviction|background check (is|will be)|pay transparency (act|law)/i;
+const EEO = /equal (employment )?opportunity|\beeo\b(?!-\d)|reasonable accommodation|affirmative action|e-verify|protected (veteran|class)|without regard to (race|sex|age)|fair chance|arrest (and|or) conviction|background check (is|will be)|pay transparency (act|law)/i;
 const EEO_NOTICE = /\b(is|are) (an?|proud)\b|applicant|candidate|\bapplying\b|\bapply\b|qualified|employer\b|employment|on the basis of|because of|regardless of|without regard|committed to|participat|https?:\/\/|\bcontact\b|please|if you (need|require)|(request|need)(s|ing)? (an?|for|for an?) (reasonable )?accommodation|hiring process|offer of employment|we (are|will|do)\b/i;
 const FRAUD_AUDIENCE = /\byou(r)?\b|communicat|contact|legitimate|personal (information|details)|sensitive|beware|caution/i;
 const PRIVACY = /california residents|personal (information|data) (we|that we) collect/i;
@@ -30,7 +30,8 @@ const NOTICE = /applicant|candidate|employee|employer|\bapplying\b|we collect|yo
 const FRAUD = /scam|fraud|phishing|impersonat/i;
 const HIRING = /recruit|candidate|applicant|job (offer|seeker|opening|posting)|offer letter|hiring process|\binterviews?\b|employment (offer|opportunit)|on (our )?behalf/i;
 
-// A short heading ("EEO Statement", "Equal Opportunity Employer") is the notice itself.
+// A short heading ("EEO Statement", "Equal Opportunity Employer") is the notice itself. The "EEO-1" report is a task, not
+// the notice: "Prepare EEO-1 reporting each year" stays (#2432).
 const short = (p: string) => p.split(/\s+/).length <= 5;
 
 const isBoilerplate = (p: string) =>
@@ -52,14 +53,15 @@ export function stripBoilerplate(text: string) {
 // The hiring process itself, and a hiring word on its own ("Interviews", "Applications"). Candidate, applicant and
 // accommodation only on their own or as the hiring process ("ideal candidate", "qualified applicants", "reasonable
 // accommodation"): "candidate experience", "applicant tracking systems" and "accommodation booking" are the job (#1457).
+// "E-Verify" and the "EEO-1" report are the job for HR ops roles: they count when the posting body names them (#2432).
 // Opportunity only alone or in the hiring sense ("exciting opportunity", "career opportunities"): "market opportunity" and
 // "business opportunities" are the job for product and strategy roles (#1609).
 const JUNK =
-  /^(candidates?|applicants?|accommodations?)$|\b(ideal|successful|qualified|strong|right|selected|prospective|potential|eligible|interested|great) (candidates?|applicants?)\b|\b(candidates?|applicants?) (must|should|will|who|with)\b|reasonable accommodation|verify|equal opportunit|\beeo\b|open (roles|positions)|\bapply\b|\b(hiring|interview|application|recruiting) process|job (posting|description)|^((career|job|employment|exciting|great|unique|amazing|rare|this|an?) )?opportunit(y|ies)$|^(the )?(recruit\w*|hiring|interviews?|applications?)$/i;
+  /^(candidates?|applicants?|accommodations?)$|\b(ideal|successful|qualified|strong|right|selected|prospective|potential|eligible|interested|great) (candidates?|applicants?)\b|\b(candidates?|applicants?) (must|should|will|who|with)\b|reasonable accommodation|(?<!\be-?)verify|equal opportunit|\beeo\b(?!-\d)|open (roles|positions)|\bapply\b|\b(hiring|interview|application|recruiting) process|job (posting|description)|^((career|job|employment|exciting|great|unique|amazing|rare|this|an?) )?opportunit(y|ies)$|^(the )?(recruit\w*|hiring|interviews?|applications?)$/i;
 // Words that are boilerplate in most postings but the job itself in some (fraud analyst, insurance PM, social media manager) (#509).
 // Hiring words too: "user interviews", "web applications" and "hiring designers" are the job (#803), and so are
 // "candidate experience" and "applicant tracking systems" (#1457).
-const TOPIC = /scam|fraud|benefit|insurance|401\s?\(?k|\bpto\b|parental|privacy|e-?mail|social media|recruit|hiring|interview|application|candidate|applicant|accommodation/i;
+const TOPIC = /e-?verify|\beeo-\d|scam|fraud|benefit|insurance|401\s?\(?k|\bpto\b|parental|privacy|e-?mail|social media|recruit|hiring|interview|application|candidate|applicant|accommodation/i;
 
 /**
  * Keywords that describe the hiring process or the posting itself, not the job. With the posting, a topic word
