@@ -168,6 +168,9 @@ export function matchOption(choice: string, options: string[]): string | null {
   // A race answer that fits several options ("Asian" on a list with East, South and Southeast Asian) is not a guess
   // to make: ask once and remember the exact wording (#954).
   if (hits.length > 1 && RACES.has(choice)) return null;
+  // "Bisexual or pansexual" joins two identities: a form that lists Bisexual and Pansexual apart asks which, so ask the
+  // person once rather than pick the first (#2412).
+  if (choice === "Bisexual or pansexual" && hits.some((o) => /bisexual/i.test(o) && !/pansexual/i.test(o)) && hits.some((o) => /pansexual/i.test(o) && !/bisexual/i.test(o))) return null;
   return hits[0] ?? null;
 }
 
