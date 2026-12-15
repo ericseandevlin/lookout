@@ -6,6 +6,7 @@ import { webSearch, type SearchHit } from "@/lib/ai/search";
 import type { Drafted, DraftInputs } from "./draft";
 import { humanize } from "./resumeLayout";
 import { BRAND } from "@/lib/brand";
+import { bareCompany } from "@/lib/agent/rules";
 
 /** One public page or search excerpt a suggested person came from. */
 export type PublicSource = { url: string; title: string; text: string };
@@ -68,7 +69,8 @@ export function finishOutreach(d: z.infer<typeof OutreachDraft>, sources: Public
     const source = p.sourceUrls.map((url) => byUrl.get(url)).find((s) => {
       if (!s) return false;
       const evidence = norm(`${s.title}\n${s.text}`);
-      const need = [norm(name), norm(role), norm(company)];
+      // "Stripe, Inc." on the posting is "Stripe" on a public profile: the legal form drops (#2422).
+      const need = [norm(name), norm(role), norm(bareCompany(company))];
       return need.every((t) => t && has(evidence, t));
     });
     if (!source) continue;
@@ -90,7 +92,7 @@ const cleanTerm = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 120);
 
 /** Public people searches contain only the company and role, never the applicant's identity. */
 export function outreachQueries(company: string, title: string) {
-  const c = cleanTerm(company);
+  const c = cleanTerm(bareCompany(company));
   const t = cleanTerm(title);
   return [`"${c}" (recruiter OR "talent acquisition")`, `"${c}" "${t}" (manager OR lead OR team)`];
 }
