@@ -460,6 +460,9 @@ const withoutZone = (p: string) => {
  * A job listed at several places is read by its first, the one the fingerprint keeps: "New York, NY; San Francisco, CA"
  * is New York, not California (#1700). "Portland, OR or Remote" has no second place, and a list in brackets stays whole.
  */
+// Postcodes with letters drop like ZIP codes (#2358): Canadian "M5V 3L9" and UK "EC1A 1BB", "M1 1AE". Without this,
+// "Toronto, ON M5V 3L9" was an unknown country, not Ontario, and one posting became two finds.
+const POSTCODE = /\b(?:[a-z]\d[a-z] ?\d[a-z]\d|[a-z]{1,2}\d[a-z\d]? ?\d[a-z]{2})\b/g;
 const OTHER_PLACES = /\s*[;|]\s*(?![^()]*\))|\s+\/\s+(?![^()]*\))|\s+(?:or|and)\s+(?=[^,()]+,)(?![^()]*\))/;
 export function region(raw: string) {
   const location = remoteFirst(raw.split(OTHER_PLACES)[0]);
@@ -481,6 +484,7 @@ export function region(raw: string) {
   for (const { text: part, paren, open } of parts) {
     // Dotted codes come out of normPart as single letters: "D.C." is "d c", read as "dc" (#1303).
     const p = normPart(true)(part)
+      .replace(POSTCODE, " ")
       .replace(/\b\d+\b/g, " ")
       .replace(/\s+/g, " ")
       .trim()
