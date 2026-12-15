@@ -1103,3 +1103,25 @@ describe("classifyPage: a not-found question is a prompt, not a verdict (#2378)"
     expect(classifyPage(200, t).state).toBe("gone");
   });
 });
+
+describe("classifyPage: job unavailable, may have been removed or filled, no longer listed on the site (#2398)", () => {
+  it.each([
+    "Job unavailable",
+    "Job unavailable\nThis job may have been removed or filled.",
+    "This job may have been removed or filled.",
+    "Sorry, this position may have been filled or removed.",
+    "The role might have been closed.",
+    "This position is no longer listed on our careers site.",
+    "This job is no longer listed on the job board.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "This job may have been posted on other sites as well. Apply now.",
+    "Senior Designer\nJob unavailable to contractors; full-time only.",
+    "This role is no longer listed as remote on our careers site, it is hybrid. Apply now.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});

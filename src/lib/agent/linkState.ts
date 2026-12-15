@@ -111,8 +111,11 @@ const CLOSED = [
   // "This job is unavailable", "This position is currently unavailable." Only as the end of the sentence, so "this role is
   // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
   // "This job is inactive", "This job has been deactivated by the employer", "This job is no longer listed" too, ending the
-  // sentence the same way, so "this role is inactive until Q2" stays open (#2150).
-  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted|taken offline)|is no longer (?:listed|published))(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?\s*(?:[.!?\n]|$)/i,
+  // sentence the same way, so "this role is inactive until Q2" stays open (#2150). "On our careers site" may end it (#2398).
+  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted|taken offline)|is no longer (?:listed|published))(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?(?:\s+(?:on|at) (?:our|this|the) (?:careers? (?:site|page)|web ?site|site|job board|board))?\s*(?:[.!?\n]|$)/i,
+  // "This job may have been removed or filled", "this position may have been filled or removed", ending the sentence, so
+  // "this job may have been posted on other sites" stays open (#2398).
+  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:may|might) have been (?:removed|filled|closed|deleted|taken down|expired)(?:,? (?:or|and) (?:removed|filled|closed|deleted|taken down|expired))?\s*(?:[.!?\n]|$)/i,
   // "This job is no longer published" and "This job has been taken offline", in the pattern above (#2252).
   // "We couldn't find the job you were looking for", "Sorry, we can't find that job", ending the sentence; "we" must say it,
   // so "candidates who can't find the job" in a duty stays open (#2252).
@@ -121,8 +124,9 @@ const CLOSED = [
   /\bwe(?:['’]ve| have) (?:now |already )?filled (?:this|the) (?:job|position|role|opening|vacancy)\s*(?:[.!?\n]|$)/i,
   // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
   limited(/\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b/i),
-  // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800), "Job Not Available" (#2373).
-  /(?:^|\n)\s*(?:(?:this )?(?:job|position|role|posting|vacancy) (?:has been )?filled|not (?:currently )?accepting (?:new )?applications|(?:job|position|role|posting|vacancy|listing) not available)\s*[.!]?\s*(?:\n|$)/i,
+  // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800), "Job Not Available" (#2373),
+  // "Job unavailable" (#2398).
+  /(?:^|\n)\s*(?:(?:this )?(?:job|position|role|posting|vacancy) (?:has been )?filled|not (?:currently )?accepting (?:new )?applications|(?:job|position|role|posting|vacancy|listing) (?:not available|unavailable))\s*[.!]?\s*(?:\n|$)/i,
   // "This position is not currently accepting applications", but not from agencies or by email, as above.
   limited(/\b(is|are) not currently accepting (applications|applicants|candidates)\b/i),
   // "Applications closed" on its own line, "Closed for applications" too (#1887), and "The application deadline has passed".
