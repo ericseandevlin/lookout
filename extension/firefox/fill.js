@@ -503,6 +503,8 @@
     const to = asked || given;
     if (to === given && !months) return n;
     const total = Number(n) + Number(months || 0) / 12;
+    // Days are whole and a week is 7 of them (#2390): "3 weeks" is 21 and "1 month" 30, not 21.1 and 30.4.
+    if (to === "d") return String(Math.round(total * { y: 365, m: 365 / 12, w: 7, d: 1 }[given]));
     return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
   }
 
