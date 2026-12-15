@@ -779,6 +779,17 @@ describe("asks in thousands (#1188)", () => {
     expect(r?.note).toContain("asks in thousands, so $175,000 is entered as 175");
   });
 
+  it("rounds down at their max and up at the floor (#2356)", () => {
+    // $172,500 is 172.5 thousand: 173 would be over their max.
+    const top = suggestSalary({ target: "172,500", min: 127500, max: 172500, thousands: true });
+    expect(top?.amount).toBe("172");
+    expect(top?.note).toContain("rounded down to stay within their max ($172,500)");
+    // $152,400 is 152.4 thousand: 152 would be under the floor.
+    const low = suggestSalary({ floor: "152,400", min: 120000, max: 160000, thousands: true });
+    expect(low?.amount).toBe("153");
+    expect(low?.note).toContain("rounded up to stay at or above your floor ($152,400)");
+  });
+
   it("uses thousands for the floor or target when there is no range", () => {
     expect(suggestSalary({ target: "165k", thousands: true })?.amount).toBe("165");
   });
