@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -284,6 +284,31 @@ describe("dedupe keys", () => {
     // The keys before it are frozen too.
     for (const old of [metroAreaFingerprint, looseModeFingerprint, placedTitleFingerprint, withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint])
       expect(old("Acme", "Designer", "Hybrid - Paris")).not.toBe(fingerprint("Acme", "Designer", "Hybrid - Paris"));
+  });
+  it("keys several places by the first, and a mode after the city like the city (#2384)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const [many, one] of [
+      ["New York; San Francisco", "New York, NY"],
+      ["New York | San Francisco", "New York, NY; San Francisco, CA"],
+      ["New York / Remote", "New York, NY"],
+      ["NYC / SF", "New York, NY"],
+      ["San Francisco - Hybrid", "San Francisco, CA"],
+      ["NYC - Hybrid", "New York, NY (Hybrid)"],
+      ["Austin – On-site", "Austin, TX"],
+      ["Remote - New York, NY", "New York, NY (Remote)"],
+      ["Hybrid - Boston; Remote", "Boston, MA"],
+    ])
+      expect(k(many), many).toBe(k(one));
+    // One place stays as it was; Remote keeps its country; a place named after a mode word stays.
+    expect(k("Remote - US")).toBe(k("Remote, US"));
+    expect(k("Remote - US")).not.toBe(k("US"));
+    expect(k("San Francisco")).not.toBe(k("Oakland"));
+    expect(k("Hybrid")).not.toBe(k(""));
+    // The key from before #2384 keeps every place, and is the same as the new one for one place.
+    expect(modeBeforeFingerprint("Acme", "Designer", "New York; San Francisco")).not.toBe(fingerprint("Acme", "Designer", "New York; San Francisco"));
+    expect(modeBeforeFingerprint("Acme", "Designer", "Hybrid - New York, NY")).toBe(fingerprint("Acme", "Designer", "Hybrid - New York, NY"));
+    for (const old of [leadingModeFingerprint, metroAreaFingerprint, legacyFingerprint])
+      expect(old("Acme", "Designer", "Paris | Lyon")).not.toBe(fingerprint("Acme", "Designer", "Paris | Lyon"));
   });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));
