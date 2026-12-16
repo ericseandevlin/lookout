@@ -101,10 +101,20 @@ export function fillField(prompt: string, inp: DraftInputs): Drafted | null {
   if (/^last name/.test(p)) return rest.length ? fact(rest.join(" "), "account name") : null;
   // Labels often carry a required marker: "Name *", "Full name (required)", "Name:" (#817).
   const bare = p.replace(/\(\s*required\s*\)/g, "").replace(/[*:]/g, "").trim();
-  if (/^(full )?name$/.test(bare)) return inp.name.trim() ? fact(inp.name.trim(), "account name") : null;
+  // "Full Legal Name" is the account name too (#2472).
+  if (/^(full )?(legal )?name$/.test(bare)) return inp.name.trim() ? fact(inp.name.trim(), "account name") : null;
   if (/^e-?mail/.test(p)) return fact(inp.email, "account email");
   if (/linkedin/.test(p) && inp.linkedinUrl) return fact(linkedinUrl(inp.linkedinUrl), "LinkedIn on your profile");
   return null;
+}
+
+/**
+ * The account holds one name, so a middle name or initial can't be read from it: "Maya Ortiz Reyes" may have no middle
+ * name at all. A basic field is approved without review, so a model guess would go out unseen; ask instead (#2472).
+ */
+export function middleNameAsk(prompt: string): Drafted | null {
+  if (!/^\s*middle (?:name|initial)\b/i.test(prompt)) return null;
+  return { content: "", note: "Your account has one name with no separate middle name, so this is left to you.", sources: [], question: `What goes in "${prompt.replace(/[*:]+\s*$/, "").trim()}"? Leave it empty if you have none.` };
 }
 
 // --- The ATS resume.

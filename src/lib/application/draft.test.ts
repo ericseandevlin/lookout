@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWERS_SYSTEM, RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { ANSWERS_SYSTEM, RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, middleNameAsk, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -19,6 +19,21 @@ describe("fillField", () => {
     expect(fillField("Name", inp)?.content).toBe("Maya Ortiz Reyes");
     expect(fillField("Email", inp)?.content).toBe("maya@example.com");
     expect(fillField("LinkedIn Profile", inp)?.content).toBe("https://www.linkedin.com/in/maya");
+  });
+
+  it("fills Full Legal Name from the account and asks for a middle name or initial (#2472)", () => {
+    expect(fillField("Full Legal Name", inp)?.content).toBe("Maya Ortiz Reyes");
+    expect(fillField("Full Legal Name*", inp)?.content).toBe("Maya Ortiz Reyes");
+    expect(fillField("Full legal name of your current employer", inp)).toBeNull();
+    expect(fillField("Middle Initial", inp)).toBeNull();
+    for (const l of ["Middle Initial", "Middle Name (optional)", "Middle initial:"]) {
+      const a = middleNameAsk(l);
+      expect(a?.content).toBe("");
+      expect(a?.question).toMatch(/Leave it empty if you have none/);
+    }
+    expect(middleNameAsk("Middle Initial:")?.question).toContain('"Middle Initial"');
+    expect(middleNameAsk("Middle school attended")).toBeNull();
+    expect(middleNameAsk("First Name")).toBeNull();
   });
 
   it("fills legal, given and family name labels from the account (#1489)", () => {
