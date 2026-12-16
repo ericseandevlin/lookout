@@ -113,6 +113,11 @@ const RESUME = /^((upload|attach)( your| a)? )?(r[eé]sum[eé]|cv|curriculum vit
 // On an upload, the word anywhere names it: "Please upload your resume", "Your CV" (#935).
 const RESUME_WORD = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/iu;
 const COVER = /cover\s*letter/i;
+// Wording that sets a box apart from the letter: "Anything else not covered in your resume or cover letter", "In lieu of a
+// cover letter, tell us why", "Additional information (instead of a cover letter)". The letter typed there left the
+// real slot empty (#2503).
+const NOT_COVER =
+  /\b(?:not(?: (?:covered|included|mentioned))?(?: in)?|no|instead of|in lieu of|in place of|rather than|in addition to|separate from|besides|beyond|other than|apart from|aside from|outside(?: of)?)\s+(?:(?:a|an|the|your)\s+)?(?:(?:r[eé]sum[eé]|cv)\s*(?:or|and|\/|&)\s*(?:(?:a|an|the|your)\s+)?)?cover\s*letter/iu;
 // Documents that aren't the resume, and wording that sets the resume apart from the upload (#1937).
 const OTHER_DOC = /portfolio|(?:work|writing) samples?|transcripts?|references?/i;
 const NOT_RESUME = /\b(?:not|in addition to|separate from|besides|beyond|other than|apart from|aside from)\s+(?:(?:a|an|the|your)\s+)?(?:r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/iu;
@@ -158,7 +163,7 @@ export function kindFor(label: string, fieldType: string): ApplicationItemKind {
   // went into the same input first and the letter replaced it (#1633).
   if (/file/i.test(fieldType) && BOTH.test(l) && !l.includes("?")) return "resume";
   // "Would you like to include a cover letter?" is a Yes/No question, not the upload (#804).
-  if (COVER.test(l) && !l.includes("?") && !/select|checkbox/i.test(fieldType)) return "cover_letter";
+  if (COVER.test(l) && !l.includes("?") && !/select|checkbox/i.test(fieldType) && !NOT_COVER.test(l)) return "cover_letter";
   if (/portfolio|work samples?/i.test(l) && /file/i.test(fieldType)) return "portfolio";
   if (isBasicField(l) && !/textarea|long/i.test(fieldType)) return "field";
   return "answer";

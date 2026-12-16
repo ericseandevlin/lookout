@@ -117,6 +117,16 @@ describe("kindFor", () => {
     expect(kindFor("Would you like to include a cover letter?", "select")).toBe("answer");
     expect(kindFor("Why do you want to work here? (No cover letter needed)", "textarea")).toBe("answer");
     expect(kindFor("I have attached a cover letter", "checkbox")).toBe("answer");
+    // A box that only mentions the letter is a question, so the letter keeps its own slot (#2503).
+    for (const l of [
+      "Anything else not covered in your resume or cover letter",
+      "Additional information (optional, instead of a cover letter)",
+      "In lieu of a cover letter, tell us why you want to join",
+      "Writing sample (in addition to your cover letter)",
+      "Tell us about yourself (no cover letter)",
+    ])
+      expect(kindFor(l, "textarea"), l).toBe("answer");
+    for (const l of ["Paste your cover letter", "Cover Letter / Additional Information", "Please attach your cover letter, not your resume"]) expect(kindFor(l, "textarea"), l).toBe("cover_letter");
     expect(kindFor("Cover letter", "textarea")).toBe("cover_letter");
     expect(kindFor("Cover Letter (optional)", "file")).toBe("cover_letter");
   });
