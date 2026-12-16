@@ -109,3 +109,16 @@ describe("a label with a slash or a bracketed word (#2400)", () => {
     expect(phoneCountry(phone)).toBe("United States");
   });
 });
+
+describe("a label with a dash, '#', ',', '|' or a symbol (#2504)", () => {
+  it.each(["Mobile – +44 7911 123456", "Mobile — +44 7911 123456", "Cell #: +44 7911 123456", "📱 +44 7911 123456", "☎️ +44 7911 123456", "Mobile, +44 7911 123456", "Mobile | +44 7911 123456"])(
+    "%s dials from United Kingdom",
+    (phone) => {
+      expect(phoneCountry(phone)).toBe("United Kingdom");
+    },
+  );
+
+  it.each(["Cell #: (415) 555-0100", "📱 415 555 0100", "Mobile – 415-555-0100"])("%s stays United States", (phone) => {
+    expect(phoneCountry(phone)).toBe("United States");
+  });
+});
