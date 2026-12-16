@@ -1163,3 +1163,22 @@ describe("classifyPage: has already been filled, advert no longer available (#24
     expect(classifyPage(200, t).state).toBe("open");
   });
 });
+
+describe("classifyPage: the employer has closed this job (#2475)", () => {
+  it.each([
+    "The employer has closed this job.",
+    "The recruiter has closed this job.\nSimilar jobs",
+    "The hiring company has closed this job posting.",
+    "Sorry, the employer has removed this listing.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Make sure the recruiter has closed the requisition in Workday.",
+    "You will check the hiring manager has filled this role's interview panel before the onsite.",
+    "If the employer has closed this job, we will email you.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
