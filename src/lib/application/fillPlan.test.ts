@@ -182,6 +182,14 @@ describe("pickOne (#695)", () => {
     expect(pickOne("Full time", ["Select", "Full-time", "Part-time"])).toBe(1);
     expect(pickOne("Onsite", ["Remote", "Hybrid", "On-site"])).toBe(2);
     expect(pickOne("Bachelors", ["Associate's", "Bachelor's", "Master's"])).toBe(1);
+    // A last word "degree" on either side doesn't count (#2522).
+    expect(pickOne("Bachelors", ["Associate's Degree", "Bachelor's Degree", "Master's Degree"])).toBe(1);
+    expect(pickOne("Masters", ["Bachelor's Degree", "Master's Degree"])).toBe(1);
+    expect(pickOne("Bachelor's degree", ["High school", "Bachelors", "Masters"])).toBe(1);
+    expect(sameOption("Master's degree", ["Bachelors", "Masters"])).toBe("Masters");
+    expect(pickOptions("Bachelors\nMasters", ["Bachelor's Degree", "Master's Degree", "Doctorate"])).toEqual(["Bachelor's Degree", "Master's Degree"]);
+    // "Degree" alone stays an option of its own.
+    expect(pickOne("Degree", ["No degree", "Degree"])).toBe(1);
     expect(pickOne("Nonbinary", ["Man", "Woman", "Non-binary"])).toBe(2);
     expect(pickOne("Part time ✱", ["Full-time", "Part-time"])).toBe(1);
     expect(pickOptions("Full time\nContract", ["Full-time", "Part-time", "Contract"])).toEqual(["Full-time", "Contract"]);

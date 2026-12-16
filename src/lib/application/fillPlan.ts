@@ -96,7 +96,8 @@ const normChoice = (t: string) =>
  * "On-site" and "Bachelors" is "Bachelor's" (#1518). Only ever compared whole, so "No" still never matches "None".
  */
 // A separator between two digits stays as a mark: "1-2" is a range, never "12", and "1.5" is never "15" (#1549).
-const compactChoice = (t: string) => normChoice(t).replace(/(\d)[\s'".-]+(?=\d)/g, "$1~").replace(/[\s'".-]+/g, "");
+// A last word "degree" is not part of it, so "Bachelors" is "Bachelor's Degree" and "Master's degree" is "Masters" (#2522).
+const compactChoice = (t: string) => normChoice(t).replace(/(\S)\s+degree$/, "$1").replace(/(\d)[\s'".-]+(?=\d)/g, "$1~").replace(/[\s'".-]+/g, "");
 
 /**
  * The form option an answer names, compared whole the way the filler does: case, a required mark, curly quotes, dashes
