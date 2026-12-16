@@ -378,3 +378,12 @@ describe("repeated follow-ups (#2084)", () => {
     for (const p of ["Why do you want to work here?", "Website", "Describe a project you are proud of", "Explain your interest in this role"]) expect(isFollowUp(p), p).toBe(false);
   });
 });
+
+describe("kindFor: Full Legal Name and Middle Initial are basic fields (#2469)", () => {
+  it.each(["Full Legal Name", "Full Legal Name*", "Full legal name:", "Middle Initial", "Middle Initial (optional)"])("%j is a field", (l) => {
+    expect(kindFor(l, "text")).toBe("field");
+  });
+  it.each(["Full legal name of your current employer", "Is your full legal name different from the name on your ID?"])("%j stays a question", (l) => {
+    expect(kindFor(l, "text")).toBe("answer");
+  });
+});
