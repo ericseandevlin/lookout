@@ -165,8 +165,16 @@ export function inRange(answer: string, labels: string[]): number {
   // which sit just under it.
   const hedged = (t: string) =>
     t.replace(/^(?:about|around|approximately|approx\.?|roughly|circa|ca\.|c\.|~|≈)\s*(?=[$£€]?\d)/, "").replace(/(\d[^,;]*?)\s*,?\s*(?:approx\.?|approximately|or so)$/, "$1");
+  // "One to three years", "Five or more years": number words in an option or answer are the number (#2516). "Twenty-five"
+  // and "twenty five" are 25.
+  const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+  const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+  const words = (t: string) =>
+    t
+      .replace(new RegExp(String.raw`\b(${TENS.join("|")})(?:\s*-\s*|\s+)(${ONES.slice(1, 10).join("|")})\b`, "g"), (_: string, a: string, b: string) => String(20 + 10 * TENS.indexOf(a) + ONES.indexOf(b)))
+      .replace(new RegExp(String.raw`\b(${[...ONES, ...TENS].join("|")})\b`, "g"), (w: string) => String(ONES.includes(w) ? ONES.indexOf(w) : 20 + 10 * TENS.indexOf(w)));
   const read = (t: string) => {
-    const { text: raw, cur } = money(comparator(hedged(normChoice(t))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
+    const { text: raw, cur } = money(comparator(hedged(words(normChoice(t)))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
     // "50%", "50 %" and "50 percent" are 50 with the unit percent, so "50%" is "26-50%" (#2446).
     const s = raw.replace(/\s*%|\bper ?cent(?:age)?\b/g, " percent ");
     const u = s.match(UNIT)?.[1];

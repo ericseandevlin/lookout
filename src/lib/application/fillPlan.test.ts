@@ -522,6 +522,20 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
     expect(inRange("2.5", years)).toBe(-1);
   });
+  it("reads number words in an option or answer (#2516)", () => {
+    const words = ["Less than one year", "One to three years", "Three to five years", "Five or more years"];
+    expect(pickOne("7 years", words)).toBe(3);
+    expect(pickOne("2", words)).toBe(1);
+    expect(pickOne("2 years", words)).toBe(1);
+    expect(pickOne("0.5", words)).toBe(0);
+    expect(inRange("Two years", ["0-1 years", "2-3 years"])).toBe(1);
+    expect(inRange("Twenty-five years", ["Under 20 years", "20 or more years"])).toBe(1);
+    expect(inRange("twenty five", ["Under 20 years", "20 or more years"])).toBe(1);
+    // Ends shared by two bands still pick nothing, as with digits.
+    expect(inRange("3", words)).toBe(-1);
+    // A word that is no number is left alone.
+    expect(inRange("No one", words)).toBe(-1);
+  });
   it("reads a pay answer against pay bands (#2322)", () => {
     const bands = ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999", "$200,000 or more"];
     for (const a of ["$150,000", "150000", "150,000", "$150k", "$150,000 per year", "$150,000.00", "$150k/yr", "USD 150,000", "150000 USD"]) expect(pickOne(a, bands), a).toBe(2);
@@ -649,9 +663,10 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(inRange("1", ["Up to 1 year", "Up to 3 years", "Over 3 years"])).toBe(0);
     expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
   });
-  it("reads only a number or a band: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
+  it("reads only a number or a band: '7+ years' picks nothing, and '12' is never '1-2' (#1549)", () => {
     expect(inRange("7+ years", years)).toBe(-1);
-    expect(inRange("About seven", years)).toBe(-1);
+    // A number word is the number since #2516, and "about" is the number itself since #2487.
+    expect(inRange("About seven", years)).toBe(2);
     expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years"])).toBe(-1);
   });
 });
