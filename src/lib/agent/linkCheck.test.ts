@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/lib/db/schema";
 
 // An in-process Postgres with the real migrations, standing in for the app database.
@@ -97,6 +97,32 @@ describe("closeGonePostings", () => {
     const f = await find(id);
     expect(f.stage).toBe("Closed");
     expect(f.linkCheck).toMatchObject({ state: "gone", reason: "the job board says it's closed" });
+  });
+
+  // LinkedIn's guest page: the closed banner sits in the top card, above the description box pageToText reads (#2460).
+  describe("a LinkedIn job's top card (#2460)", () => {
+    const url = "https://www.linkedin.com/jobs/view/4012345678/";
+    const desc = "<p>" + "We are looking for a Senior Product Designer to lead design for our payments platform. ".repeat(6) + "</p>";
+    const page = (banner: string) => `<html><head><title>Acme hiring Senior Product Designer | LinkedIn</title></head><body>
+      <section class="top-card-layout"><h1 class="top-card-layout__title">Senior Product Designer</h1>${banner}</section>
+      <div class="description__text"><section class="show-more-less-html">
+      <div class="show-more-less-html__markup show-more-less-html__markup--clamp-after-5">${desc}</div></section></div></body></html>`;
+    const land = (html: string) => fetchPage.mockImplementation(async () => ({ url, html }));
+    afterEach(() => fetchPage.mockReset());
+
+    it("reads 'No longer accepting applications' as gone", async () => {
+      const id = await addFind(url);
+      land(page('<figure class="closed-job"><figcaption class="closed-job__flavor--closed">No longer accepting applications</figcaption></figure>'));
+      await closeGonePostings(userId, T0);
+      expect((await find(id)).linkCheck).toMatchObject({ state: "gone", reason: "page says it's closed" });
+    });
+
+    it("leaves a live job open, and a hidden banner too", async () => {
+      const id = await addFind(url);
+      land(page('<figure class="closed-job" style="display:none"><figcaption>No longer accepting applications</figcaption></figure><button>Apply</button>'));
+      await closeGonePostings(userId, T0);
+      expect((await find(id)).linkCheck).toMatchObject({ state: "open" });
+    });
   });
 
   // breezy-hr.breezy.hr/p/<id> -> breezy-hr.breezy.hr/ (#1928).
