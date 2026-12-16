@@ -587,6 +587,10 @@ describe("hourly and monthly salary questions (#949)", () => {
     expect(r?.note).toContain("$190,000 a year divided by 2,080 working hours: $91 per hour");
     expect(suggestSalary({ floor: "150k", min: 160000, max: 200000, per: "month" })?.amount).toBe("$15,833");
     expect(suggestSalary({ target: "156k", per: "week" })?.amount).toBe("$3,000");
+    // #2582
+    const f = suggestSalary({ floor: "150k", min: 160000, max: 200000, per: "fortnight" });
+    expect(f?.amount).toBe("$7,308");
+    expect(f?.note).toContain("$190,000 a year divided by 26 fortnights: $7,308 per fortnight");
   });
 
   it("never rounds a rate under the floor or over their max (#2077)", () => {
@@ -663,6 +667,15 @@ describe("words about hours or contract length are not the pay period (#1002)", 
     // #2564
     ["Desired salary? We pay twice a month.", null],
     ["Desired salary? Paid twice-monthly.", null],
+    // #2582
+    ["Expected pay per fortnight", "fortnight"],
+    ["What is your expected fortnightly salary?", "fortnight"],
+    ["Salary expectations (AUD, before tax, per fortnight)", "fortnight"],
+    ["Desired pay ($/fortnight)", "fortnight"],
+    ["Desired salary? We pay fortnightly.", null],
+    ["Salary expectations, paid every fortnight", null],
+    ["What are your salary expectations? You can start in a fortnight.", null],
+    ["Expected annual salary? We need a fortnight's notice of your start.", null],
     ["Desired salary? Payroll runs twice monthly.", null],
     ["Desired annual salary? Paid twice per month.", null],
     ["Desired monthly salary? We pay twice a month.", "month"],
