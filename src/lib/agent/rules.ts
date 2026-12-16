@@ -659,6 +659,12 @@ const AGGREGATOR =
 const BOARD_LIST =
   /^(?:[a-z]+\.)?builtin[a-z]*\.com\/jobs(?:[/?]|$)|^dice\.com\/jobs(?:[/?]|$)|^ycombinator\.com\/jobs(?:[/?]|$)|^remoteok\.(?:com|io)\/remote-[^/?]+-jobs(?:[/?]|$)|^weworkremotely\.com\/categories\//i;
 
+// School and government boards discovery searches (#1662), their list pages (#2438): USAJOBS' /search/results, one agency's
+// governmentjobs.com/careers/<agency> (its postings are .../jobs/<id>/<slug>), K12JobSpot's /Search/ (postings /Job/<id>), and
+// an AppliTrack district's onlineapp page with no ?AppliTrackJobId=.
+const PUBLIC_LIST =
+  /^usajobs\.gov\/search\/|^governmentjobs\.com\/careers\/[^/?]+\/?(?:\?|$)|^k12jobspot\.com\/search\/|(?:^|\.)applitrack\.com\/(?:[^/?]+\/)?onlineapp\/(?:default\.aspx)?(?:\?(?!(?:[^#]*&)?applitrackjobid=)|$)/i;
+
 // ATS hosts where every posting has an ID jobKey reads, so an address there without one is the board, not a job.
 const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com)$/i;
 
@@ -751,7 +757,8 @@ export function listPage(u: string): boolean {
   try {
     const url = new URL(u);
     host = url.hostname;
-    if (BOARD_LIST.test(host.replace(/^www\./i, "") + url.pathname + url.search)) return true;
+    const page = host.replace(/^www\./i, "") + url.pathname + url.search;
+    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page)) return true;
   } catch {
     return false;
   }
