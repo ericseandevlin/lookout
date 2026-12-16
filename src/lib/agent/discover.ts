@@ -210,6 +210,9 @@ async function gatherHits(ctx: Context, queries: string[], usage: Usage, report:
 
 const Picks = z.object({ picks: z.array(z.number().int()).describe("Indexes of the most promising single job postings") });
 
+// Single postings in the field, not only the ones that fit: asked for fits, the model picked too few of 54 results for a
+// nurse, and the top-up filled the rest from unpicked sites (agencies, articles) that would not open or were no job
+// (2026-12-16 walkthrough, #2349). The scorer judges fit once it reads the page.
 async function pickHits(ctx: Context, hits: SearchHit[], usage: Usage) {
   if (hits.length <= MAX_PICKS) return hits;
   const list = hits.map((h, i) => `[${i}] ${h.title}\n${h.url}\n${h.snippet.slice(0, 200)}`).join("\n\n");
@@ -220,7 +223,7 @@ async function pickHits(ctx: Context, hits: SearchHit[], usage: Usage) {
     usage,
     maxTokens: 800,
     system: "You triage search results for a recruiter.",
-    user: `${profileBlock(ctx)}\n\n<results>\n${list}\n</results>\n\nPick up to ${MAX_PICKS} results that are most likely a single, currently open job posting that fits this candidate. Skip list pages (a careers home, or a category, area or city page such as "Nursing careers" or "Jobs in Columbus"), articles, salary guides, staffing agency pitches and expired posts. Return their indexes.`,
+    user: `${profileBlock(ctx)}\n\n<results>\n${list}\n</results>\n\nPick up to ${MAX_PICKS} results that are most likely a single, currently open job posting in this candidate's field, the best fits first. A near fit counts: the scorer judges fit after reading the page. Skip list pages (a careers home, or a category, area or city page such as "Nursing careers" or "Jobs in Columbus"), articles, salary guides, people's profiles, social posts, staffing agency pitches and expired posts. Return their indexes.`,
   }).catch((e) => {
     console.warn("[discover] picks failed, using top results", e instanceof Error ? e.message : e);
     return { picks: [] as number[] };
