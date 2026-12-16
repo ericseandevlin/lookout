@@ -69,6 +69,9 @@ const CLOSED = [
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
   // Past tense too: "The position you tried to view has been removed", "The job posting you requested has been taken down" (#2309).
   // Any job noun: "The requisition you are looking for has been closed" (#2373).
+  // "This advert has been withdrawn", "This advertisement was removed by the employer", as UK boards say (#2474). Only with
+  // "this" and ending the sentence, so a marketing duty like "after our TV advert was removed from air" stays open.
+  /\bthis (?:job )?(?:advert|advertisement) (?:has (?:now |already )?been|was) (?:withdrawn|removed|closed|filled|deleted|archived|unpublished|cancell?ed|taken down)(?:\s+by (?:the |this )?(?:employer|company|recruiter|advertiser|hiring (?:team|company)))?\s*(?:[.!?\n]|$)/i,
   // "Has already been filled" and "has now been removed" too (#2461).
   /(job|position|posting|role|page|requisition|opening|vacancy|listing|opportunity)( post| posting| ad| advert| listing)? you((['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open))| (tried|attempted) to (apply (for|to)|access|view|reach|open)| requested) ((has|is|was|might have|may have) (?:already |now )?(been )?(filled|removed|closed|deleted|expired|taken down)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
