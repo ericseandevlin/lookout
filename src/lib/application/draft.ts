@@ -196,7 +196,49 @@ export function hasKeyword(text: string, keyword: string): boolean {
   if (tail && wordsIn(text, tail)) return true;
   const js = /^([a-z][a-z0-9]*?)(?:\.js|js)$/i.exec(k);
   const base = js ? js[1] : /^[a-z][a-z0-9]*$/i.test(k) ? k : null;
-  return !!base && [`${base}.js`, `${base}js`].some((v) => v.toLowerCase() !== k.toLowerCase() && wordsIn(text, v));
+  if (base && [`${base}.js`, `${base}js`].some((v) => v.toLowerCase() !== k.toLowerCase() && wordsIn(text, v))) return true;
+  return aliasForms(k).some((v) => wordsIn(text, v) && (v === v.toLowerCase() || caps(text, v)));
+}
+
+/** A name the ALIASES table writes in capitals appears so in the text: "REST", never the word "rest". */
+const caps = (text: string, v: string) =>
+  v
+    .split(" ")
+    .filter((w) => /[A-Z]/.test(w))
+    .every((w) => new RegExp(`(?<![A-Za-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`).test(text));
+
+// Names that mean the same tool or field, each group read every way (#2539): "Postgres" backs "PostgreSQL", "K8s" backs
+// "Kubernetes", "Golang" backs "Go". Whole words only. "ML" and "TS" are left out: "500 mL" and "TS clearance" are no skill.
+// A name in capitals must be in capitals in the text, so "took a rest day" doesn't back "RESTful".
+const MS_APPS = ["excel", "word", "powerpoint", "office", "teams", "project", "visio", "outlook", "access", "sql server", "dynamics"];
+const ALIASES: string[][] = [
+  ["postgresql", "postgres"],
+  ["kubernetes", "k8s"],
+  ["golang", "go"],
+  ["google cloud platform", "google cloud", "gcp"],
+  ["amazon web services", "aws"],
+  ["REST", "restful"],
+  ["ci cd", "cicd"],
+  ["javascript", "js"],
+  ["mongodb", "mongo"],
+  [".net", "dotnet"],
+  ["user experience", "ux"],
+  ["user interface", "ui"],
+  ["accessibility", "a11y"],
+  ["internationalization", "internationalisation", "i18n"],
+  ...MS_APPS.map((a) => [`microsoft ${a}`, `ms ${a}`]),
+];
+
+/** The keyword with one of its words or phrases swapped for another name in its ALIASES group. */
+function aliasForms(keyword: string): string[] {
+  const k = norm(keyword);
+  const out = new Set<string>();
+  for (const group of ALIASES)
+    for (const name of group) {
+      if (!k.includes(` ${name.toLowerCase()} `)) continue;
+      for (const other of group) if (other !== name) out.add(k.replace(` ${name.toLowerCase()} `, ` ${other} `).trim());
+    }
+  return [...out];
 }
 
 /**
