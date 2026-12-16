@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, ownRegionTitleFingerprint, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -412,6 +412,21 @@ describe("dedupe keys", () => {
     expect(commaStateFingerprint("Acme", "Product Designer", "Austin TX")).not.toBe(fp("Austin TX"));
     for (const l of ["Austin, TX", "Remote, US", "US-NY-New York", "Hybrid - New York, NY"]) expect(commaStateFingerprint("Acme", "Product Designer", l)).toBe(fp(l));
     expect(commaStateFingerprint("Acme", "Designer - TX", "Austin TX")).toBe(ownRegionTitleFingerprint("Acme", "Designer - TX", "Austin TX"));
+  });
+  it("keys 'Fully Remote' and 'Remote - Worldwide' as 'Remote' (#2533)", () => {
+    const fp = (l: string) => fingerprint("Acme", "Product Designer", l);
+    for (const l of ["Fully Remote", "100% Remote", "Completely remote", "Remote - Worldwide", "Remote Worldwide", "Remote - Global", "Remote – Anywhere", "Worldwide", "Anywhere", "Global Remote"]) expect(fp(l)).toBe(fp("Remote"));
+    expect(fp("Fully Remote, US")).toBe(fp("Remote, US"));
+    expect(fp("Fully Remote - US")).toBe(fp("Remote - US"));
+    expect(fp("100% Remote (Canada)")).toBe(fp("Remote (Canada)"));
+    // A country still counts, and a place stays as it is.
+    expect(placesDiffer("Fully Remote - US", "Remote - Canada")).toBe(true);
+    expect(fp("Fully Remote")).not.toBe(fp("Remote Sensing Lab"));
+    expect(fp("Global City")).not.toBe(fp("Remote"));
+    expect(fp("New York, NY")).not.toBe(fp("Remote"));
+    // The key from before #2533 keeps the words, and is the same as the new one for any other place.
+    expect(spacedStateFingerprint("Acme", "Product Designer", "Fully Remote")).not.toBe(fp("Fully Remote"));
+    for (const l of ["Austin TX", "Remote, US", "Remote", "US-NY-New York", "Hybrid - New York, NY"]) expect(spacedStateFingerprint("Acme", "Product Designer", l)).toBe(fp(l));
   });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));
