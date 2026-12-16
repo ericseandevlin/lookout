@@ -550,6 +550,17 @@ describe("runFill (#385)", () => {
     expect(page.did).toContain(`fill ${label}=${want}`);
   });
 
+  it("an answer on several lines goes in a one-line box with a space for each break, and in a text area as written (#2500)", async () => {
+    const id = await seed("approved", [
+      { kind: "answer", prompt: "Preferred locations", content: "Boston\nRemote" },
+      { kind: "answer", prompt: "Anything else", content: "Boston\nRemote" },
+    ]);
+    page = fakePage([{ kind: "control", label: "Preferred locations", type: "text" }, { kind: "control", label: "Anything else", tag: "textarea" }]);
+    await runFill(id, "test");
+    expect(page.did).toContain("fill Preferred locations=Boston Remote");
+    expect(page.did).toContain("fill Anything else=Boston\nRemote");
+  });
+
   it("a date field with no date in the answer is not filled (#1242)", async () => {
     const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Open to discuss" }]);
     page = fakePage([{ kind: "control", label: "Earliest start date", type: "date" }]);
@@ -1243,6 +1254,14 @@ describe("runFill controls (#567)", () => {
       expect(r.log.find((l) => l.prompt === "Cover Letter")).toMatchObject({ ok: true, how: "typed the letter" });
       expect(uploads()).toEqual(["upload Resume=Pat Lee - Acme Inc. Resume.docx"]);
       expect(page.did).toContain(`fill Cover Letter=${LETTER.content}`);
+    });
+
+    it("is typed on one line into a one-line text box, words kept apart (#2500)", async () => {
+      const id = await seed("approved", [RESUME, LETTER]);
+      page = fakePage([{ kind: "file", label: "Resume", type: "file" }, { kind: "control", label: "Cover Letter", type: "text" }]);
+      const r = await runFill(id, "test");
+      expect(r.log.find((l) => l.prompt === "Cover Letter")).toMatchObject({ ok: true, how: "typed the letter" });
+      expect(page.did).toContain("fill Cover Letter=Dear Acme team, I lead design systems. Pat Lee");
     });
 
     it("is typed into its own text box, not a Portfolio upload, when the form has two uploads (#1635)", async () => {

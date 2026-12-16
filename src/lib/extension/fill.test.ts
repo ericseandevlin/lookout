@@ -855,6 +855,25 @@ describe("extension fill: uploads", () => {
     expect(fileName(p, "cv")).toBe("new.docx");
   });
 
+  it("types a cover letter into a one-line box with a space for each line break (#2500)", async () => {
+    const p = page(`<form><div><label for="t">Cover Letter</label><input type="text" id="t"></div></form>`);
+    const log = await p.fill({ steps: [{ prompt: "Cover Letter", kind: "file", itemKind: "cover_letter", content: "Dear team,\n\nI build design systems.\nThanks,\nAnn", file: docx("Letter.docx") }] });
+    expect(p.value("#t")).toBe("Dear team, I build design systems. Thanks, Ann");
+    expect(log[0].how).toBe("typed the letter");
+  });
+
+  it("types an answer on several lines into a one-line box with spaces, and into a text area as written (#2500)", async () => {
+    const p = page(`<label for="a">Preferred locations</label><input id="a" type="text"><label for="b">Anything else</label><textarea id="b"></textarea>`);
+    await p.fill({
+      steps: [
+        { prompt: "Preferred locations", kind: "text", content: "Boston\nRemote", required: true },
+        { prompt: "Anything else", kind: "text", content: "Boston\nRemote", required: true },
+      ],
+    });
+    expect(p.value("#a")).toBe("Boston Remote");
+    expect(p.value("#b")).toBe("Boston\nRemote");
+  });
+
   it("types a cover letter into its own text box, not a Portfolio upload (#1635)", async () => {
     const p = page(`<form><div><label for="cv">Resume</label><input type="file" id="cv"></div><div><label for="pf">Portfolio</label><input type="file" id="pf"></div><div><label for="t">Cover Letter</label><textarea id="t"></textarea></div></form>`);
     const log = await p.fill({

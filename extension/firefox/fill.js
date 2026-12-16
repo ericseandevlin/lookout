@@ -712,9 +712,14 @@
     return spanDay(ymo, yd, yend, y);
   }
 
+  /** Text for a one-line box: each run of line breaks, with the spaces around it, is one space (#2500). */
+  const oneLine = (t) => (/[\r\n]/.test(t) ? t.replace(/[^\S\r\n]*[\r\n]+\s*/g, " ").trim() : t);
+
   /** Set a value the way typing would, so React and friends notice. */
   function setValue(el, value) {
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    // A one-line box drops line breaks and runs the words together ("Dear team,I build"): a break is a space there (#2500).
+    if (!(el instanceof HTMLTextAreaElement) && typeof value === "string") value = oneLine(value);
     Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
