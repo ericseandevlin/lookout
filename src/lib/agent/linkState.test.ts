@@ -1144,6 +1144,26 @@ describe("'The job you requested was not found' reads as gone (#2558)", () => {
   });
 });
 
+describe("'This job is archived' and 'This job is paused' read as gone (#2559)", () => {
+  it.each([
+    "This job is archived.",
+    "Acme Careers\nThis job is paused\nSee other jobs",
+    "This role has been paused.",
+    "Sorry, this position is currently paused.",
+    "This job posting is archived",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Senior Designer. This role is paused until Q2 while we close the funding round.",
+    "Ops Lead. Make sure the job is archived in Greenhouse once it is filled.",
+    "Recruiter. When this job is paused, tell the candidates.",
+  ])("keeps %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
 describe("classifyPage: not-available banner, requisition you are looking for, moved or no longer exists (#2373)", () => {
   it.each([
     "Job Not Available\nSearch other jobs",
