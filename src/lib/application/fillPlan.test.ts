@@ -619,6 +619,18 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     // A bound two options share still picks nothing.
     expect(inRange("2", ["2 years or less", "2-4 years"])).toBe(-1);
   });
+  it("reads 'Within 2 weeks' as up to 2 weeks (#2583)", () => {
+    const n = ["Immediately", "Within 2 weeks", "Within a month"];
+    expect(pickOne("2 weeks", n)).toBe(1);
+    expect(pickOne("1 week", n)).toBe(1);
+    expect(pickOne("3 weeks", n)).toBe(2);
+    expect(pickOne("1 month", n)).toBe(2);
+    expect(pickOne("2 weeks", ["Immediately", "Within two weeks", "Within one month"])).toBe(1);
+    expect(pickOne("1 month", ["Immediately", "Within 2 weeks", "Within 1 month"])).toBe(2);
+    expect(sameOption("2 weeks", n)).toBe("Within 2 weeks");
+    // Beyond every option, nothing.
+    expect(pickOne("3 months", n)).toBe(-1);
+  });
   it("reads <, >, <=, >=, ≤ and ≥ before a number as a bound (#2370)", () => {
     const y = ["<1 year", "1-3 years", "3-5 years", ">5 years"];
     expect(pickOne("0.5", y)).toBe(0);
