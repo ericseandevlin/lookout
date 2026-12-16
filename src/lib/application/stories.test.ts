@@ -48,6 +48,19 @@ describe("the cover letter's personal line", () => {
     expect(checkStory(letter, undefined, [], "Duolingo").note).toContain("Has Duolingo's work");
   });
 
+  it("says once that no story fits (#2458)", () => {
+    const d = checkStory(
+      { ...letter, note: "Led with the payments work. I left out a personal opening line because none of your stories fits this company." },
+      undefined,
+      [],
+      "Recorded Future",
+    );
+    expect(d.note).toMatch(/^Led with the payments work\. None of your stories fits Recorded Future/);
+    expect(d.note.match(/stor(y|ies)/gi)?.length).toBe(2);
+    expect(checkStory({ ...letter, note: "No story fit, so there's no personal line." }, undefined, [], "Acme").note).toMatch(/^None of your stories fits Acme/);
+    expect(checkStory(letter, undefined, [], "Acme").note).toMatch(/^Led with the design system work\. None/);
+  });
+
   it("leaves an empty draft alone", () => {
     const empty = { ...letter, content: "", question: "What should go here?" };
     expect(checkStory(empty, { storyId: "s1" }, stories, "X")).toBe(empty);
