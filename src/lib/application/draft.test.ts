@@ -37,6 +37,17 @@ describe("fillField", () => {
     expect(fillField("Last Name / Family Name", inp)?.content).toBe("Ortiz Reyes");
     expect(fillField("Surname/Last Name", inp)?.content).toBe("Ortiz Reyes");
     expect(fillField("First Name / Last Name", { ...inp, name: "Maya" })?.content).toBe("Maya");
+    expect(fillField("Legal First Name and Last Name", inp)?.content).toBe("Maya Ortiz Reyes");
+  });
+
+  it("leaves a first-and-last-name field for someone else to the model (#2450)", () => {
+    for (const label of [
+      "Emergency contact first name and last name",
+      "Reference 1: First Name / Last Name",
+      "Supervisor's first name and last name",
+      "Is your last name different from the first name on your ID?",
+    ])
+      expect(fillField(label, inp), label).toBeNull();
   });
 
   it("fills a full-name label that carries a required marker (#817)", () => {

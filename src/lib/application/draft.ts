@@ -92,9 +92,11 @@ export function fillField(prompt: string, inp: DraftInputs): Drafted | null {
   if (PREFERRED_NAME.test(p)) return first ? fact(first, "account name") : null;
   // One field for both, "First Name / Last Name" or "Last Name, First Name", gets the whole name in the label's order (#2448).
   // "Last Name / Family Name" names the last name twice and stays the last name (#1892).
+  // Only when the label opens with a name part: "Emergency contact first name and last name" or
+  // "Reference 1: First Name / Last Name" asks for someone else's name and goes to the model (#2450).
   const firstAt = p.search(/\b(?:first|given) name\b/);
   const lastAt = p.search(/\b(?:last|family) name\b|\bsurname\b/);
-  if (firstAt >= 0 && lastAt >= 0 && first && rest.length) return fact(lastAt < firstAt ? `${rest.join(" ")}, ${first}` : inp.name.trim().replace(/\s+/g, " "), "account name");
+  if (/^(?:first|last) name\b/.test(p) && firstAt >= 0 && lastAt >= 0 && first && rest.length) return fact(lastAt < firstAt ? `${rest.join(" ")}, ${first}` : inp.name.trim().replace(/\s+/g, " "), "account name");
   if (/^first name/.test(p)) return first ? fact(first, "account name") : null;
   if (/^last name/.test(p)) return rest.length ? fact(rest.join(" "), "account name") : null;
   // Labels often carry a required marker: "Name *", "Full name (required)", "Name:" (#817).
