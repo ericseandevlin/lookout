@@ -187,13 +187,27 @@ const joined = (s: string) => s.replace(/(?<=[a-z0-9])-(?=[a-z0-9])/gi, "");
  * Does the text contain the keyword, as whole words? A compound matches hyphenated or closed up (#2278). A JavaScript
  * tool matches as "X.js" or "XJS" too: "React" is backed by "React.js" and "ReactJS", and "Node.js" by "NodeJS" (#2484).
  * Not the bare name for an "X.js" keyword: "Next.js" is not backed by the word "next".
+ * A name that ends in an acronym or a number matches split or closed up: "Power BI" and "PowerBI", "SOC 2" and "SOC2" (#2529).
  */
 export function hasKeyword(text: string, keyword: string): boolean {
   if (wordsIn(text, keyword)) return true;
   const k = keyword.trim();
+  const tail = splitTail(k);
+  if (tail && wordsIn(text, tail)) return true;
   const js = /^([a-z][a-z0-9]*?)(?:\.js|js)$/i.exec(k);
   const base = js ? js[1] : /^[a-z][a-z0-9]*$/i.test(k) ? k : null;
   return !!base && [`${base}.js`, `${base}js`].some((v) => v.toLowerCase() !== k.toLowerCase() && wordsIn(text, v));
+}
+
+/**
+ * The other way to write a name that ends in an acronym in capitals or a number (#2529): "Power BI" as "PowerBI", "SOC 2" as
+ * "SOC2", and back. Only two parts, the first all letters, so "data base" and "TypeScript" have none.
+ */
+function splitTail(k: string): string | null {
+  const spaced = /^([A-Za-z]{2,})\s+([A-Z]{2,}|\d+)$/.exec(k);
+  if (spaced) return `${spaced[1]}${spaced[2]}`;
+  const closed = /^([A-Za-z]*[a-z])([A-Z]{2,})$/.exec(k) ?? /^([A-Za-z]{2,})(\d+)$/.exec(k);
+  return closed ? `${closed[1]} ${closed[2]}` : null;
 }
 
 function wordsIn(text: string, keyword: string): boolean {
