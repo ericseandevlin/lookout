@@ -522,6 +522,23 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
     expect(inRange("2.5", years)).toBe(-1);
   });
+  it("reads months or weeks against a band in years when no option holds it in its own unit (#2517)", () => {
+    const ys = ["0-1 years", "1-3 years", "3-5 years", "5+ years"];
+    expect(pickOne("6 months", ys)).toBe(0);
+    expect(pickOne("18 months", ys)).toBe(1);
+    expect(pickOne("6 months", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(0);
+    expect(pickOne("26 weeks", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(0);
+    expect(pickOne("12 months", ["1 year", "2 years", "3 years"])).toBe(0);
+    // An option in the answer's own unit still wins.
+    expect(pickOne("18 months", ["Less than 6 months", "6-18 months", "2+ years"])).toBe(1);
+    // A converted number on two bands' shared end stays blank, as in its own unit.
+    expect(inRange("24 months", ["1-2 years", "2+ years"])).toBe(-1);
+    // Weeks against months: "2 weeks" is still never "1-2 months".
+    expect(pickOne("2 weeks", ["Immediately", "1-2 months", "3 months"])).toBe(-1);
+    // Days, hours and percent never convert.
+    expect(inRange("180 days", ys)).toBe(-1);
+    expect(inRange("50%", ys)).toBe(-1);
+  });
   it("reads number words in an option or answer (#2516)", () => {
     const words = ["Less than one year", "One to three years", "Three to five years", "Five or more years"];
     expect(pickOne("7 years", words)).toBe(3);

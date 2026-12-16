@@ -128,6 +128,8 @@ export const sameOption = (answer: string, options: string[]): string | undefine
  */
 export function inRange(answer: string, labels: string[]): number {
   const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?|percent)\b/;
+  // Months and weeks in a year, to read a number against a band in another of these units (#2517). Days, hours and percent never convert.
+  const PER_YEAR: Record<string, number> = { y: 1, m: 12, w: 52 };
   // Pay bands: "$150,000", "$125k" and "150000 USD" are plain numbers, so "$150,000" is "$150,000 - $199,999" (#2322).
   // Pounds, euros and Canadian and Australian dollars read the same way, and the currency is kept to compare (#2332).
   const CURRENCIES: [string, RegExp][] = [
@@ -209,19 +211,22 @@ export function inRange(answer: string, labels: string[]): number {
   const inside = (b: Band) =>
     (b.lo < ab!.lo || (b.lo === ab!.lo && (b.loIn || !ab!.loIn))) && (ab!.hi < b.hi || (ab!.hi === b.hi && (b.hiIn || !ab!.hiIn)));
   type Mode = "exact" | "same" | "inside";
-  const holds = (label: string, mode: Mode): Band | null => {
+  const holds = (label: string, mode: Mode, conv = false): Band | null => {
     const l = read(label);
-    if (a.unit && l.unit && a.unit !== l.unit) return null;
+    if (!conv && a.unit && l.unit && a.unit !== l.unit) return null;
+    // The second pass: a number in months or weeks on a band in years, or the reverse. "6 months" is 0.5 years (#2517).
+    if (conv && !(a.unit && l.unit && a.unit !== l.unit && PER_YEAR[a.unit] && PER_YEAR[l.unit])) return null;
+    const v = conv ? (n * PER_YEAR[l.unit!]) / PER_YEAR[a.unit!] : n;
     // "$80,000" never lands on a pound band (#2332).
     if (a.cur && l.cur && a.cur !== l.cur) return null;
     const b = band(l.text);
     if (ab) return b && (mode === "inside" ? inside(b) : same(b, mode === "exact")) ? b : null;
-    if (!b) return l.text === a.text ? { lo: n, hi: n, loIn: true, hiIn: true } : null;
-    return (n > b.lo || (b.loIn && n === b.lo)) && (n < b.hi || (b.hiIn && n === b.hi)) ? b : null;
+    if (!b) return (conv ? l.text !== "" && Number(l.text) === v : l.text === a.text) ? { lo: v, hi: v, loIn: true, hiIn: true } : null;
+    return (v > b.lo || (b.loIn && v === b.lo)) && (v < b.hi || (b.hiIn && v === b.hi)) ? b : null;
   };
-  const pick = (mode: Mode) => {
+  const pick = (mode: Mode, conv = false) => {
     const hits = labels.flatMap((l, i) => {
-      const b = holds(l, mode);
+      const b = holds(l, mode, conv);
       return b ? [{ i, b }] : [];
     });
     // When bands nest, the tightest wins: "25%" is "Up to 25%", not "Up to 50%" (#2446). Bands that only overlap, or
@@ -230,7 +235,9 @@ export function inRange(answer: string, labels: string[]): number {
     return inner.length === 1 ? inner[0].i : -1;
   };
   const hit = pick(ab ? "exact" : "same");
-  if (hit >= 0 || !ab) return hit;
+  // A plain number no option holds in its own unit tries the options in another unit: "18 months" is "1-2 years" (#2517).
+  if (!ab) return hit >= 0 ? hit : pick("same", true);
+  if (hit >= 0) return hit;
   const loose = pick("same");
   return loose >= 0 ? loose : pick("inside");
 }
