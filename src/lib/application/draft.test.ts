@@ -141,6 +141,16 @@ describe("keywords", () => {
     expect(hasKeyword("Designed the UI kit", "user experience")).toBe(false);
   });
 
+  it("matches a slash pair written in the other order (#2540)", () => {
+    expect(hasKeyword("Led UI/UX design for the app", "UX/UI design")).toBe(true);
+    expect(hasKeyword("Led UX/UI design for the app", "UI/UX design")).toBe(true);
+    expect(hasKeyword("Led UX / UI design", "UI/UX")).toBe(true);
+    expect(hasKeyword("Ran Scrum/Agile ceremonies", "Agile/Scrum")).toBe(true);
+    // Both parts, in either order, side by side.
+    expect(hasKeyword("Led UX design", "UI/UX design")).toBe(false);
+    expect(hasKeyword("Led UX research and UI design", "UI/UX")).toBe(false);
+  });
+
   it("matches a name ending in an acronym or number split or closed up (#2529)", () => {
     expect(hasKeyword("Built dashboards in PowerBI", "Power BI")).toBe(true);
     expect(hasKeyword("Built dashboards in Power BI", "PowerBI")).toBe(true);
