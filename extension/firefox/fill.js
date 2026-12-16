@@ -343,8 +343,12 @@
   /** Same rule as inRange in fillPlan.ts: the one option whose range holds a plain number answer, "7 years" is "6-9 years" (#2282). */
   function inRange(answer, labels) {
     const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?|percent)\b/;
-    // Months and weeks in a year, to read a number against a band in another of these units (#2517). Days, hours and percent never convert.
+    // Months and weeks in a year, to read a number against a band in another of these units (#2517). Days and weeks convert
+    // exactly, so "14 days" is "2 weeks" (#2523), but days never become months or years: "30 days" is not a month. Hours and
+    // percent never convert.
     const PER_YEAR = { y: 1, m: 12, w: 52 };
+    const per = (from, to) =>
+      from === "d" && to === "w" ? 1 / 7 : from === "w" && to === "d" ? 7 : PER_YEAR[from] && PER_YEAR[to] ? PER_YEAR[to] / PER_YEAR[from] : 0;
     // Pay bands: "$150,000", "$125k" and "150000 USD" are plain numbers, so "$150,000" is "$150,000 - $199,999" (#2322).
     // Pounds, euros and Canadian and Australian dollars read the same way, and the currency is kept to compare (#2332).
     const CURRENCIES = [
@@ -427,8 +431,8 @@
       const l = read(label);
       if (!conv && a.unit && l.unit && a.unit !== l.unit) return null;
       // The second pass: a number in months or weeks on a band in years, or the reverse. "6 months" is 0.5 years (#2517).
-      if (conv && !(a.unit && l.unit && a.unit !== l.unit && PER_YEAR[a.unit] && PER_YEAR[l.unit])) return null;
-      const v = conv ? (n * PER_YEAR[l.unit]) / PER_YEAR[a.unit] : n;
+      if (conv && !(a.unit && l.unit && a.unit !== l.unit && per(a.unit, l.unit))) return null;
+      const v = conv ? n * per(a.unit, l.unit) : n;
       // "$80,000" never lands on a pound band (#2332).
       if (a.cur && l.cur && a.cur !== l.cur) return null;
       const b = band(l.text);

@@ -574,6 +574,16 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(pickOne("$150,000 a year", ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999"])).toBe(2);
     expect(pickOne("$150k a year", ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999"])).toBe(2);
   });
+  it("reads days against weeks, never against months (#2523)", () => {
+    const weeks = ["1 week", "2 weeks", "1 month"];
+    expect(pickOne("14 days", weeks)).toBe(1);
+    expect(pickOne("7 days", weeks)).toBe(0);
+    expect(pickOne("2 weeks", ["7 days", "14 days", "30 days"])).toBe(1);
+    expect(pickOne("10 days", ["Immediately", "1-2 weeks", "3-4 weeks"])).toBe(1);
+    // A month is not a set number of days.
+    expect(pickOne("30 days", weeks)).toBe(-1);
+    expect(pickOne("1 month", ["7 days", "14 days", "30 days"])).toBe(-1);
+  });
   it("reads a pay answer against pay bands (#2322)", () => {
     const bands = ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999", "$200,000 or more"];
     for (const a of ["$150,000", "150000", "150,000", "$150k", "$150,000 per year", "$150,000.00", "$150k/yr", "USD 150,000", "150000 USD"]) expect(pickOne(a, bands), a).toBe(2);
