@@ -1124,6 +1124,26 @@ describe("'Role not found' and the other job nouns read as gone (#2281)", () => 
   });
 });
 
+describe("'The job you requested was not found' reads as gone (#2558)", () => {
+  it.each([
+    "The job you requested was not found.",
+    "Sorry, the job you are looking for was not found.",
+    "Oops! The position you're looking for was not found\nSee all jobs",
+    "The job posting you have requested was not found.",
+    "Acme Careers\nThe requisition you were looking for is not found",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Senior Designer. Fix the screen where the job you are looking for was not found.",
+    "Support Lead. When the job you requested was not found in search, reindex it.",
+    "Platform Engineer. Make sure the page you requested was not found in the cache before you fetch it again.",
+  ])("keeps %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
 describe("classifyPage: not-available banner, requisition you are looking for, moved or no longer exists (#2373)", () => {
   it.each([
     "Job Not Available\nSearch other jobs",
