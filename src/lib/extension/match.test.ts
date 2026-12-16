@@ -163,6 +163,16 @@ describe("sameJob", () => {
     // An employer param alone names no job, so it does not change the key.
     expect(jobKey("https://career4.successfactors.com/career?company=acmeP")).toBe("url:career4.successfactors.com/career");
   });
+  it("tells two employers' jobs apart on ADP Workforce Now and Paycom by ?cid= and ?clientkey= (#2515)", () => {
+    const adp = (cid: string, extra = "") => `https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=${cid}&ccId=19000101_000001&jobId=465912&lang=en_US${extra}`;
+    expect(sameJob([adp("bbbb-2222")], [adp("aaaa-1111")])).toBe(false);
+    expect(sameJob([adp("AAAA-1111", "&source=CC2")], [adp("aaaa-1111")])).toBe(true);
+    const paycom = (key: string) => `https://www.paycomonline.net/v4/ats/web.php/jobs/ViewJobDetails?job=12345&clientkey=${key}`;
+    expect(sameJob([paycom("BBBB")], [paycom("AAAA")])).toBe(false);
+    expect(sameJob([paycom("AAAA")], [paycom("AAAA")])).toBe(true);
+    // Off ADP, ?cid= is a tracking ID and does not split one job in two.
+    expect(sameJob(["https://careers.acme.com/apply?jobId=101&cid=newsletter"], ["https://careers.acme.com/apply?jobId=101"])).toBe(true);
+  });
   it("matches a SuccessFactors career site's apply page to its posting by host and ID (#1869)", () => {
     const job = "https://jobs.acme.com/job/New-York-Senior-Designer-NY-10001/1234567801/";
     expect(jobKey(job)).toBe("jobid:jobs.acme.com:1234567801");
