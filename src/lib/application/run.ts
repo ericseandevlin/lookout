@@ -34,7 +34,7 @@ import {
   answersPrompt,
   askedAs,
   checkAnswer,
-  fillField, PREFERRED_NAME,
+  fillField, middleNameAsk, PREFERRED_NAME,
   linkedinUrl,
   withLinkedin,
   keywordReport,
@@ -698,7 +698,9 @@ async function draftAll(id: string, userId: string, opp: typeof schema.opportuni
     const saved = savedHit ? { content: savedHit, note: "From your saved answers. Edit them on your profile.", sources: ["saved answer"], question: null } : null;
     // A preferred name they typed once ("Bob") beats the account's first name ("Robert") (#1048).
     const fact = saved && PREFERRED_NAME.test(it.prompt) ? saved : ((it.kind === "field" ? fillField(it.prompt, inp) : null) ?? saved);
-    if (fact) out.set(it.id, fact);
+    // A middle name or initial with no saved answer goes to the person, never a model guess (#2472).
+    const filled = fact ?? (it.kind === "field" ? middleNameAsk(it.prompt) : null);
+    if (filled) out.set(it.id, filled);
     else rest.push({ id: it.id, index, kind: it.kind, prompt: it.prompt, required: it.required, options: it.options, multi: it.fieldType === "multiselect", follows: follows[index] });
   }
   // All three letter strategies are written in the draft, so a pick on the review page only swaps stored text (#1484).
