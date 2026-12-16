@@ -165,6 +165,9 @@ const CLOSED = [
   /\b(hiring|recruiting|recruitment) (?:(is|has been) (now |currently )?(paused|on hold|suspended)|has (now )?(ended|closed|concluded)) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity)\b/i,
   // "This role is on hold", only as the end of the sentence (#1864).
   /\b(this|the) (job|position|posting|role|opening|vacancy|requisition)( posting| post| ad)? is (currently |now )?on hold\s*(?:[.!?\n]|$)/i,
+  // "This job is archived", "This job is paused", "This role has been paused", the same way. Only with "this", so a duty like
+  // "make sure the job is archived" stays open, and "this role is paused until Q2" stays open too (#2559).
+  /\bthis (job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? (?:is (currently |now )?(?:paused|archived)|has (?:now )?been paused)\s*(?:[.!?\n]|$)/i,
   // "This posting has ended", "This job listing has now ended", "This position is filled", "This role is now filled",
   // only as the end of the sentence and with the job as the subject, so "the position is filled on a rolling basis" and
   // "our contract for the role has ended" stay open (#1995). "Until the position is filled" is a condition, as above.
