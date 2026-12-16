@@ -43,7 +43,8 @@ const CLOSED = [
   // Not "the opportunity to work fully remote is no longer available": the noun leads into something else (#1007).
   // Not "This role is no longer available as fully remote" or "no longer available in Austin": the job changed, it did not
   // end (#1494).
-  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?(?:(?:job|role|position) )?)\b(job|position|posting|role|opening|requisition|listing|vacancy|opportunity|page)\b(?!\s+to\b)[^.!?\n]{0,30}?\bno longer (available|active|posted|live|open(?! to\b))\b(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)/i,
+  // UK "This advert is no longer available" too (#2461).
+  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?(?:(?:job|role|position) )?)\b(job|position|posting|role|opening|requisition|listing|vacancy|opportunity|page|advert|advertisement)\b(?!\s+to\b)[^.!?\n]{0,30}?\bno longer (available|active|posted|live|open(?! to\b))\b(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)/i,
   // "Open" likewise: "Our San Francisco office is no longer open" is about the office (#1298).
   // A colon starts one only after a status label: "Visa sponsorship: No longer available" is about the visa (#1007).
   /(?:^|[.!?\n]\s*|\b(?:text|status|job status|posting status|job|posting|position|role):\s*)(?:sorry[,!]?\s*)?no longer (available|active|posted|live|open(?! to\b))\b(?!\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)/im,
@@ -68,7 +69,8 @@ const CLOSED = [
   // "The job you are trying to apply for is no longer available", "attempting to view" too (#1251). "Apply to" too (#1441).
   // Past tense too: "The position you tried to view has been removed", "The job posting you requested has been taken down" (#2309).
   // Any job noun: "The requisition you are looking for has been closed" (#2373).
-  /(job|position|posting|role|page|requisition|opening|vacancy|listing|opportunity)( post| posting| ad| advert| listing)? you((['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open))| (tried|attempted) to (apply (for|to)|access|view|reach|open)| requested) ((has|is|was|might have|may have) (been )?(filled|removed|closed|deleted|expired|taken down)|is no longer (available|active|open))\b/i,
+  // "Has already been filled" and "has now been removed" too (#2461).
+  /(job|position|posting|role|page|requisition|opening|vacancy|listing|opportunity)( post| posting| ad| advert| listing)? you((['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open))| (tried|attempted) to (apply (for|to)|access|view|reach|open)| requested) ((has|is|was|might have|may have) (?:already |now )?(been )?(filled|removed|closed|deleted|expired|taken down)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
   // available anymore": the job must be the subject, as above (#1864).
   // "The job you're looking for isn't available anymore" too (#2150).

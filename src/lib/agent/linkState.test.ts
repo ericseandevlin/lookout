@@ -1125,3 +1125,22 @@ describe("classifyPage: job unavailable, may have been removed or filled, no lon
     expect(classifyPage(200, t).state).toBe("open");
   });
 });
+
+describe("classifyPage: has already been filled, advert no longer available (#2461)", () => {
+  it.each([
+    "Sorry, the position you are looking for has already been filled.\nSimilar jobs",
+    "The job you were looking for has now been removed.",
+    "This advert is no longer available.\nSimilar jobs",
+    "Sorry, this advertisement is no longer available.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "This advert is no longer available to contractors.",
+    "Visa sponsorship for this advert is no longer available.",
+    "You will own the requisition you are looking for and close it once it has already been reviewed.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
