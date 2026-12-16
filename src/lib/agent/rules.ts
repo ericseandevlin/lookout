@@ -737,6 +737,15 @@ const PUBLIC_LIST =
 const INTL_LIST =
   /^reed\.co\.uk\/jobs(?:\/[^/?]+)?\/?(?:\?|$)|^(?:totaljobs\.com|cwjobs\.co\.uk|stepstone\.[a-z]{2,3}(?:\.[a-z]{2})?)\/jobs(?:[/?]|$)|^seek\.(?:com\.au|co\.nz)\/(?:[^/?]+-jobs|jobs)(?:[/?]|$)|^themuse\.com\/search(?:[/?]|$)|^(?:[a-z]{2}\.)?jooble\.org\/(?:searchresult|jobs-)/i;
 
+// Board category pages named for the jobs they list (#2572): Naukri's /<title>-jobs and /<title>-jobs-in-<city>, startup.jobs'
+// /<title>-jobs, Careerjet's /<title>-jobs.html, Jobspresso's /remote-<tag>-jobs/, Jobsora's /jobs-<title>. A posting on these
+// boards carries an ID ("...-011224001234", "...-123456"), so a path with a long number stays a posting.
+const JOBS_SLUG = /\/[^/?#]+-jobs(?:-in-[^/?#]+)?(?:\.html?)?\/?$|\/jobs-[^/?#]+\/?$/i;
+const slugList = (url: URL) => JOBS_SLUG.test(url.pathname) && !NAMES_ID.test(url.pathname + url.search);
+// Remotive's /remote-jobs/<category> (postings /remote-jobs/<category>/<slug>-<id>) and Adzuna's /jobs/<title> (postings
+// /details/<id> or /jobs/details/<id>) (#2572).
+const CATEGORY_LIST = /^remotive\.com\/remote-jobs\/[^/?]+\/?(?:\?|$)|^adzuna\.[a-z]{2,3}(?:\.[a-z]{2})?\/jobs(?!\/details\/)(?:[/?]|$)/i;
+
 // ATS hosts where every posting has an ID jobKey reads, so an address there without one is the board, not a job.
 const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com)$/i;
 
@@ -830,7 +839,8 @@ export function listPage(u: string): boolean {
     const url = new URL(u);
     host = url.hostname;
     const page = host.replace(/^www\./i, "") + url.pathname + url.search;
-    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page) || INTL_LIST.test(page)) return true;
+    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page) || INTL_LIST.test(page) || CATEGORY_LIST.test(page)) return true;
+    if (slugList(url)) return true;
   } catch {
     return false;
   }
