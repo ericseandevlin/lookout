@@ -176,8 +176,10 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["£50,000 - £74,999", "£75,000 - £99,999", "£100,000+"],
       ["€50.000 - €69.999", "€70.000 - €89.999", "€90.000+"],
       ["C$100k-C$125k", "CA$125,000+", "$100,000 - $149,999"],
+      ["<1 year", "1-2 years", "3+ years"],
+      ["1-4 years", "5-9 years", "10 years or more"],
     ];
-    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", "7", "7 years", "0.5", "10", "11 years of experience", "2 weeks", "2 months", "7+ years", "$150,000", "150000", "$160k", "$160,000 per year", "USD 95,000", "$60/hour", "$60", "1", "$80,000", "3", "£80,000", "80000 GBP", "€75.000", "75.000,00 €", "EUR 75,000", "C$110,000", "130000 CAD", "US$120,000", "1.5", ""];
+    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", "7", "7 years", "0.5", "10", "11 years of experience", "2 weeks", "2 months", "7+ years", "$150,000", "150000", "$160k", "$160,000 per year", "USD 95,000", "$60/hour", "$60", "1", "$80,000", "3", "£80,000", "80000 GBP", "€75.000", "75.000,00 €", "EUR 75,000", "C$110,000", "130000 CAD", "US$120,000", "1.5", "Less than 1 year", "<1 year", "More than 10 years", "10+ years", "3 to 5 years", "6 to 10 years", "1 year or less", ""];
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 

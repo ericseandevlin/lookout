@@ -592,7 +592,24 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     // Years keep their own reading: "1-2 years" is not 1k to 2k.
     expect(inRange("1.5", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(1);
   });
-  it("reads only a plain number: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
+  it("picks the option naming the same band in other words (#2447)", () => {
+    expect(pickOne("Less than 1 year", ["<1 year", "1-2 years", "3+ years"])).toBe(0);
+    expect(pickOne("<1 year", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(0);
+    expect(pickOne("More than 10 years", ["1-4 years", "5-9 years", "10+ years"])).toBe(2);
+    expect(pickOne("10+ years", ["1-4 years", "5-9 years", "10 years or more"])).toBe(2);
+    expect(pickOne("3 to 5 years", ["0-2 years", "3-5 years", "6+"])).toBe(1);
+    expect(sameOption("3 to 5 years", ["0-2 years", "3-5 years", "6+"])).toBe("3-5 years");
+    expect(sameOption("1 year or less", ["Up to 1 year", "2-4 years"])).toBe("Up to 1 year");
+    expect(sameOption("$100,000 - $150,000", ["Under $100k", "$100k-$150k", "$150k+"])).toBe("$100k-$150k");
+    // An exact band wins over one whose ends differ only in whether they count.
+    expect(inRange("More than 10 years", ["10+ years", "Over 10 years"])).toBe(1);
+    // A different band, other units or another currency pick nothing.
+    expect(inRange("7+ years", ["0-2 years", "3-5 years", "6-9 years"])).toBe(-1);
+    expect(inRange("3 to 5 months", ["0-2 years", "3-5 years"])).toBe(-1);
+    expect(inRange("£100,000+", ["$50,000-$99,999", "$100,000+"])).toBe(-1);
+    expect(inRange("1-2 years", ["0-2 years", "3-5 years"])).toBe(-1);
+  });
+  it("reads only a number or a band: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
     expect(inRange("7+ years", years)).toBe(-1);
     expect(inRange("About seven", years)).toBe(-1);
     expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years"])).toBe(-1);

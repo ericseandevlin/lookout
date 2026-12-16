@@ -380,28 +380,43 @@
       const u = (s.match(UNIT) || [])[1];
       return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
     };
-    const a = read(answer);
-    if (!/^\d+(?:\.\d+)?$/.test(a.text)) return -1;
-    const n = Number(a.text);
     const N = String.raw`(\d+(?:\.\d+)?)`;
-    const holds = (label) => {
+    // The band a text names: its low and high ends and whether each is in it. "<1" is below 1, "10+" is 10 and up.
+    const band = (t) => {
+      let m;
+      if ((m = t.match(new RegExp(`^(?:between )?${N} ?(?:-|to|and) ?${N}$`)))) return { lo: +m[1], hi: +m[2], loIn: true, hiIn: true };
+      if ((m = t.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return { lo: +m[1], hi: Infinity, loIn: true, hiIn: false };
+      if ((m = t.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return { lo: +m[1], hi: Infinity, loIn: false, hiIn: false };
+      if ((m = t.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: false };
+      if ((m = t.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: true };
+      if ((m = t.match(new RegExp(`^(?:at least|minimum|min) ${N}$`)))) return { lo: +m[1], hi: Infinity, loIn: true, hiIn: false };
+      // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
+      if ((m = t.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: true };
+      return null;
+    };
+    const a = read(answer);
+    const num = /^\d+(?:\.\d+)?$/.test(a.text);
+    const ab = num ? null : band(a.text);
+    if (!num && !ab) return -1;
+    const n = Number(a.text);
+    // An answer that is itself a band picks the option naming the same band: "3 to 5 years" is "3-5 years" (#2447).
+    const same = (b, exact) => b.lo === ab.lo && b.hi === ab.hi && (!exact || (b.loIn === ab.loIn && b.hiIn === ab.hiIn));
+    const holds = (label, exact) => {
       const l = read(label);
       if (a.unit && l.unit && a.unit !== l.unit) return false;
       // "$80,000" never lands on a pound band (#2332).
       if (a.cur && l.cur && a.cur !== l.cur) return false;
-      let m;
-      if ((m = l.text.match(new RegExp(`^(?:between )?${N} ?(?:-|to|and) ?${N}$`)))) return n >= +m[1] && n <= +m[2];
-      if ((m = l.text.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return n >= +m[1];
-      if ((m = l.text.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return n > +m[1];
-      if ((m = l.text.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return n < +m[1];
-      if ((m = l.text.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return n <= +m[1];
-      if ((m = l.text.match(new RegExp(`^(?:at least|minimum|min) ${N}$`)))) return n >= +m[1];
-      // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
-      if ((m = l.text.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return n <= +m[1];
-      return l.text === a.text;
+      const b = band(l.text);
+      if (ab) return !!b && same(b, exact);
+      if (!b) return l.text === a.text;
+      return (n > b.lo || (b.loIn && n === b.lo)) && (n < b.hi || (b.hiIn && n === b.hi));
     };
-    const hits = labels.flatMap((l, i) => (holds(l) ? [i] : []));
-    return hits.length === 1 ? hits[0] : -1;
+    const pick = (exact) => {
+      const hits = labels.flatMap((l, i) => (holds(l, exact) ? [i] : []));
+      return hits.length === 1 ? hits[0] : -1;
+    };
+    const hit = pick(true);
+    return hit >= 0 || !ab ? hit : pick(false);
   }
 
   /**
