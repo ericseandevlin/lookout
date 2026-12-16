@@ -16,6 +16,8 @@ import { DELAWARE_BIDS_URL, DelawareBidsResponse, delawareBidsQuery, toDelawareB
 import { loadContext, makeReport, profileBlock, type Context } from "./discover";
 import { ensureSearchProfile } from "./searchProfile";
 import { BRAND } from "@/lib/brand";
+import { dayKey } from "@/lib/spend";
+import { env } from "@/lib/env";
 
 /**
  * RFP discovery (#272): SAM.gov, plus city and state portals the geo answer points at (NYC City Record
@@ -25,7 +27,8 @@ import { BRAND } from "@/lib/brand";
 
 const BATCH = 6;
 const MAX_SCORED = 30;
-const today = () => new Date().toISOString().slice(0, 10);
+// The app's local date, not UTC's (#2444), as discover uses (#1388).
+const today = () => dayKey(new Date(), env.timezone);
 
 
 async function fetchSam(params: URLSearchParams) {

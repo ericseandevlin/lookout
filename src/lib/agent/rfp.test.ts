@@ -155,6 +155,20 @@ describe("discoverRfp (#272)", () => {
     }
   });
 
+  it("tells the model the app's local date, not UTC's (#2444)", async () => {
+    vi.stubEnv("APP_TZ", "America/New_York");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2031-03-05T02:00:00Z")); // 9pm on Mar 4 in New York
+      sam = () => Response.json({ opportunitiesData: [notice("n1")] });
+      await discoverRfp(searchId, userId, "manual");
+      expect(completeJSON.mock.calls[0][0].system).toContain("Today is 2031-03-04.");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("doesn't score a notice already on the board again", async () => {
     await discoverRfp(searchId, userId, "scheduled");
     completeJSON.mockClear();

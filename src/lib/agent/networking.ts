@@ -9,8 +9,11 @@ import { cleanEvents, eventQueries, EventsDraft, eventsDue, suggestInterests, ty
 import { getActiveSearch } from "@/lib/searches";
 import { loadContext, type Context } from "./discover";
 import { ensureSearchProfile } from "./searchProfile";
+import { dayKey } from "@/lib/spend";
+import { env } from "@/lib/env";
 
-const today = () => new Date().toISOString().slice(0, 10);
+// The app's local date, as discover uses (#1388): from 7pm in New York UTC is tomorrow, and tonight's events dropped (#2444).
+const today = () => dayKey(new Date(), env.timezone);
 const MAX_PAGES = 6;
 
 const EVENTS_SYSTEM = `You find networking events for one person from web pages: meetups, panels, industry nights, conferences, talks.
