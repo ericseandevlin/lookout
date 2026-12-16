@@ -123,6 +123,7 @@ export const sameOption = (answer: string, options: string[]): string | undefine
  * months", and only one option may hold it: "10" on a list with "6-10" and "10+" picks nothing. "12" is still never "1-2"
  * (#1549). An answer that is a band picks the option naming the same band: "3 to 5 years" is "3-5 years" (#2447).
  * A percentage is a unit too: "50%" is "26-50%", and when bands nest the tightest wins, so "25%" is "Up to 25%" (#2446).
+ * With no option naming the same band, an answer band held whole by one option picks it: "15+ years" is "10+ years" (#2486).
  * fill.js carries the same rule.
  */
 export function inRange(answer: string, labels: string[]): number {
@@ -191,19 +192,24 @@ export function inRange(answer: string, labels: string[]): number {
   // "<1 year", "3 to 5 years" is "3-5 years" (#2447). Ends that differ only in whether they count still match, so "More
   // than 10 years" is "10+ years", but only when no option names the band exactly. "7+ years" is never "6-9 years".
   const same = (b: Band, exact: boolean) => b.lo === ab!.lo && b.hi === ab!.hi && (!exact || (b.loIn === ab!.loIn && b.hiIn === ab!.hiIn));
-  const holds = (label: string, exact: boolean): Band | null => {
+  // An answer band wholly inside one option's band: "15+ years" and "12-15 years" are "10+ years" (#2486). An end the
+  // option leaves out can't hold an end the answer keeps, so "More than 10" is inside "10+" but "10+" is not inside "More than 10".
+  const inside = (b: Band) =>
+    (b.lo < ab!.lo || (b.lo === ab!.lo && (b.loIn || !ab!.loIn))) && (ab!.hi < b.hi || (ab!.hi === b.hi && (b.hiIn || !ab!.hiIn)));
+  type Mode = "exact" | "same" | "inside";
+  const holds = (label: string, mode: Mode): Band | null => {
     const l = read(label);
     if (a.unit && l.unit && a.unit !== l.unit) return null;
     // "$80,000" never lands on a pound band (#2332).
     if (a.cur && l.cur && a.cur !== l.cur) return null;
     const b = band(l.text);
-    if (ab) return b && same(b, exact) ? b : null;
+    if (ab) return b && (mode === "inside" ? inside(b) : same(b, mode === "exact")) ? b : null;
     if (!b) return l.text === a.text ? { lo: n, hi: n, loIn: true, hiIn: true } : null;
     return (n > b.lo || (b.loIn && n === b.lo)) && (n < b.hi || (b.hiIn && n === b.hi)) ? b : null;
   };
-  const pick = (exact: boolean) => {
+  const pick = (mode: Mode) => {
     const hits = labels.flatMap((l, i) => {
-      const b = holds(l, exact);
+      const b = holds(l, mode);
       return b ? [{ i, b }] : [];
     });
     // When bands nest, the tightest wins: "25%" is "Up to 25%", not "Up to 50%" (#2446). Bands that only overlap, or
@@ -211,8 +217,10 @@ export function inRange(answer: string, labels: string[]): number {
     const inner = hits.filter((h) => hits.every((o) => o.b.lo <= h.b.lo && h.b.hi <= o.b.hi));
     return inner.length === 1 ? inner[0].i : -1;
   };
-  const hit = pick(true);
-  return hit >= 0 || !ab ? hit : pick(false);
+  const hit = pick(ab ? "exact" : "same");
+  if (hit >= 0 || !ab) return hit;
+  const loose = pick("same");
+  return loose >= 0 ? loose : pick("inside");
 }
 
 /**

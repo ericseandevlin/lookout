@@ -403,19 +403,21 @@
     const n = Number(a.text);
     // An answer that is itself a band picks the option naming the same band: "3 to 5 years" is "3-5 years" (#2447).
     const same = (b, exact) => b.lo === ab.lo && b.hi === ab.hi && (!exact || (b.loIn === ab.loIn && b.hiIn === ab.hiIn));
-    const holds = (label, exact) => {
+    // An answer band wholly inside one option's band: "15+ years" and "12-15 years" are "10+ years" (#2486).
+    const inside = (b) => (b.lo < ab.lo || (b.lo === ab.lo && (b.loIn || !ab.loIn))) && (ab.hi < b.hi || (ab.hi === b.hi && (b.hiIn || !ab.hiIn)));
+    const holds = (label, mode) => {
       const l = read(label);
       if (a.unit && l.unit && a.unit !== l.unit) return null;
       // "$80,000" never lands on a pound band (#2332).
       if (a.cur && l.cur && a.cur !== l.cur) return null;
       const b = band(l.text);
-      if (ab) return b && same(b, exact) ? b : null;
+      if (ab) return b && (mode === "inside" ? inside(b) : same(b, mode === "exact")) ? b : null;
       if (!b) return l.text === a.text ? { lo: n, hi: n, loIn: true, hiIn: true } : null;
       return (n > b.lo || (b.loIn && n === b.lo)) && (n < b.hi || (b.hiIn && n === b.hi)) ? b : null;
     };
-    const pick = (exact) => {
+    const pick = (mode) => {
       const hits = labels.flatMap((l, i) => {
-        const b = holds(l, exact);
+        const b = holds(l, mode);
         return b ? [{ i, b }] : [];
       });
       // When bands nest, the tightest wins: "25%" is "Up to 25%", not "Up to 50%" (#2446). Bands that only overlap, or
@@ -423,8 +425,10 @@
       const inner = hits.filter((h) => hits.every((o) => o.b.lo <= h.b.lo && h.b.hi <= o.b.hi));
       return inner.length === 1 ? inner[0].i : -1;
     };
-    const hit = pick(true);
-    return hit >= 0 || !ab ? hit : pick(false);
+    const hit = pick(ab ? "exact" : "same");
+    if (hit >= 0 || !ab) return hit;
+    const loose = pick("same");
+    return loose >= 0 ? loose : pick("inside");
   }
 
   /**
