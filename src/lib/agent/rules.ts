@@ -271,21 +271,24 @@ const key = (
   fold: boolean,
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
-  city: boolean | "metro" | "mode" | "places" | "coded" | "named" = fold && "named",
+  city: boolean | "metro" | "mode" | "places" | "coded" | "named" | "spaced" = fold && "spaced",
   // true drops a city or work mode at the end of the title (#1915), "loose" with the rule as first written (#2056), and
   // "region" also the posting's own state or country (#2414).
   titlePlace: boolean | "loose" | "region" = fold && "region",
 ) => {
-  const late = city === "mode" || city === "places" || city === "coded" || city === "named";
+  const spaced = city === "spaced";
+  const late = city === "mode" || city === "places" || city === "coded" || city === "named" || spaced;
   const place = late ? withoutLeadingMode(location) : location;
   const where = fold ? remoteFirst(place) : place;
-  const one = city === "places" ? onePlace(where) : city === "coded" || city === "named" ? cityFirst(onePlace(where), city === "named") : where;
-  const [c, l0] = [bare(company), one.split(",")[0]].map(normPart(fold));
+  const one = city === "places" ? onePlace(where) : city === "coded" || city === "named" || spaced ? cityFirst(onePlace(where), city !== "coded") : where;
+  const [c, l1] = [bare(company), one.split(",")[0]].map(normPart(fold));
+  const l0 = spaced ? withoutSpacedState(l1).city : l1;
   // true spells the city as it was keyed before #2298, with a metro area kept; "metro" drops that too, "mode" also
   // drops a work mode written before the place (#2302), "places" keeps only the first place, without a mode after it (#2384),
-  // "coded" also reads a country-first place as its city (#2396), and "named" reads one with full names too (#2415).
+  // "coded" also reads a country-first place as its city (#2396), "named" reads one with full names too (#2415), and
+  // "spaced" drops a state code written after the city without a comma (#2527).
   const l = city === "metro" || late ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
-  const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose", titlePlace === "region" ? region(one) : null) : title);
+  const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose", titlePlace === "region" ? region(one, spaced) : null) : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
     createHash("sha1")
@@ -296,6 +299,23 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+/**
+ * The key stored from #2414 until #2527, with a state code written after the city without a comma kept in the city ("austin
+ * tx" for "Austin TX"). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is
+ * matched, not saved again.
+ */
+export const commaStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "named", "region");
+
+// A state or province code after the city with no comma between (#2527): "Austin TX", "New York NY 10001", "Sydney NSW". Codes
+// only, never a state's name ("Kansas City" stays), and only after a word of the city's own. Australia's three short codes
+// are read as SUBDIVISION reads them.
+const SPACED_STATE = /^(.*[a-z].*?) ([a-z]{2,3})(?: \d+)?$/;
+const withoutSpacedState = (folded: string): { city: string; code: string | null } => {
+  const m = SPACED_STATE.exec(folded);
+  if (!m || !(US_STATES[m[2]] || CA_PROVINCES[m[2]] || /^(?:nsw|vic|qld)$/.test(m[2]))) return { city: folded, code: null };
+  return { city: m[1], code: m[2] };
+};
 
 /**
  * The key stored from #2415 until #2414, with the posting's own state or country at the end of the title kept ("senior
@@ -545,16 +565,20 @@ const withoutZone = (p: string) => {
 // "Toronto, ON M5V 3L9" was an unknown country, not Ontario, and one posting became two finds.
 const POSTCODE = /\b(?:[a-z]\d[a-z] ?\d[a-z]\d|[a-z]{1,2}\d[a-z\d]? ?\d[a-z]{2})\b/g;
 const OTHER_PLACES = /\s*[;|]\s*(?![^()]*\))|\s+\/\s+(?![^()]*\))|\s+(?:or|and)\s+(?=[^,()]+,)(?![^()]*\))/;
-export function region(raw: string) {
+export function region(raw: string, spaced = true) {
   const location = remoteFirst(raw.split(OTHER_PLACES)[0]);
   let state: string | null = null;
   let country: string | null = null;
   let other: string | null = null;
   let code: string | null = null;
+  // A state code after the city with no comma names the place like one after a comma: "Portland OR" is Oregon, not the
+  // Portland in Maine (#2527). spaced false reads the place as frozen keys before #2527 did.
+  const glued = spaced ? withoutSpacedState(normPart(true)(location.split(",")[0])).code : null;
   // A known state or country in parentheses names the place too: "Remote (US)" is not "Remote (Canada)" (#1426). Other
   // words there ("(hybrid)", "(NYC)") say nothing, so they never make two places of one. After "Remote" or nothing, an
   // unknown word is the place itself: "Remote (Germany)" is not "Remote (US)" (#1555).
   const parts = [
+    ...(glued ? [{ text: glued, paren: false, open: false }] : []),
     ...location.split(",").slice(1).map((text) => ({ text, paren: false, open: false })),
     ...[...location.matchAll(/\(([^()]*)\)/g)].map((m) => ({
       text: m[1],

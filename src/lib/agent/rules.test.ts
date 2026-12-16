@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, codedPlaceFingerprint, ownRegionTitleFingerprint, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, ownRegionTitleFingerprint, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -387,6 +387,31 @@ describe("dedupe keys", () => {
     expect(ownRegionTitleFingerprint("Acme", "Designer - New York", "New York, NY")).toBe(fingerprint("Acme", "Designer - New York", "New York, NY"));
     for (const old of [codedPlaceFingerprint, onePlaceFingerprint, modeBeforeFingerprint, placedTitleFingerprint, legacyFingerprint])
       expect(old("Acme", "Designer - US", "Remote, US")).not.toBe(fingerprint("Acme", "Designer - US", "Remote, US"));
+  });
+  it("reads a state code after the city without a comma (#2527)", () => {
+    const fp = (l: string) => fingerprint("Acme", "Product Designer", l);
+    expect(fp("Austin TX")).toBe(fp("Austin, TX"));
+    expect(fp("Austin TX (Hybrid)")).toBe(fp("Austin, TX"));
+    expect(fp("New York NY 10001")).toBe(fp("New York, NY"));
+    expect(fp("Kansas City MO")).toBe(fp("Kansas City, MO"));
+    expect(fp("Toronto ON, Canada")).toBe(fp("Toronto, Ontario, Canada"));
+    expect(fp("Sydney NSW, Australia")).toBe(fp("Sydney, Australia"));
+    expect(fp("Washington DC")).toBe(fp("Washington, DC"));
+    // Codes only: a city whose last word is a state's name, or a word that is no code, stays whole.
+    expect(fp("Kansas City")).not.toBe(fp("Kansas"));
+    expect(fp("Dublin 2, Ireland")).not.toBe(fp("Dublin, Ireland"));
+    expect(fp("TX")).not.toBe(fp(""));
+    // The state counts as the place, so one city in two states is two places.
+    expect(region("Portland OR")).toMatchObject({ state: "us-or", country: "us" });
+    expect(placesDiffer("Portland OR", "Portland, ME")).toBe(true);
+    expect(placesDiffer("Portland OR", "Portland, Oregon")).toBe(false);
+    expect(placeId("Portland OR")).toBe("us-or");
+    expect(region("Chennai TN, India")).toMatchObject({ state: null, country: "india" });
+    expect(region("Sydney NSW")).toMatchObject({ country: "australia" });
+    // The key from before #2527 keeps the code in the city, and is the same as the new one for any other place.
+    expect(commaStateFingerprint("Acme", "Product Designer", "Austin TX")).not.toBe(fp("Austin TX"));
+    for (const l of ["Austin, TX", "Remote, US", "US-NY-New York", "Hybrid - New York, NY"]) expect(commaStateFingerprint("Acme", "Product Designer", l)).toBe(fp(l));
+    expect(commaStateFingerprint("Acme", "Designer - TX", "Austin TX")).toBe(ownRegionTitleFingerprint("Acme", "Designer - TX", "Austin TX"));
   });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));
