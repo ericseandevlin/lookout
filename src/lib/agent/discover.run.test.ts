@@ -477,6 +477,10 @@ describe("discover (#379)", () => {
     results.set("design systems lead site:greenhouse.io", []);
     replies.picks = () => ({ picks: [3, 3, 7, 99] });
     await discover(searchId);
+    // It asks for single postings in the field, best fits first, not only fits: the scorer judges fit (#2349).
+    const pick = completeJSON.mock.calls.map((c) => c[0] as Call & { user: string }).find((c) => c.name === "picks");
+    expect(pick?.user).toContain("in this candidate's field, the best fits first");
+    expect(pick?.user).not.toContain("job posting that fits this candidate");
     // The model's 2 picks first, then the top results up to 8 (#1662).
     expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([3, 7, 0, 1, 2, 4, 5, 6].map((n) => `https://jobs.example.com/p${n}`));
 
