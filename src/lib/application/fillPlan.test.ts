@@ -592,6 +592,16 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     // Years keep their own reading: "1-2 years" is not 1k to 2k.
     expect(inRange("1.5", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(1);
   });
+  it("reads a hedged number as the number (#2487)", () => {
+    const yrs = ["Less than 1 year", "1-3 years", "3-5 years", "5-10 years", "10+ years"];
+    for (const [a, i] of [["about 4 years", 2], ["approximately 7 years", 3], ["around 12 years", 4], ["~4 years", 2], ["roughly 7", 3], ["Approx. 7 years", 3], ["4 years approx.", 2], ["7 years or so", 3], ["About 8 years of experience", 3]] as const)
+      expect(pickOne(a, yrs), a).toBe(i);
+    expect(sameOption("about 4 years", yrs)).toBe("3-5 years");
+    expect(pickOne("About $150,000", ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999"])).toBe(2);
+    // "Nearly" and "almost" sit under the number, so they are left alone; a word that isn't a hedge reads nothing.
+    expect(inRange("nearly 5 years", yrs)).toBe(-1);
+    expect(inRange("Aboutface 4 years", yrs)).toBe(-1);
+  });
   it("picks the option naming the same band in other words (#2447)", () => {
     expect(pickOne("Less than 1 year", ["<1 year", "1-2 years", "3+ years"])).toBe(0);
     expect(pickOne("<1 year", ["Less than 1 year", "1-2 years", "3+ years"])).toBe(0);
