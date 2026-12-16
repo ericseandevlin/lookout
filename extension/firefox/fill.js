@@ -341,7 +341,7 @@
 
   /** Same rule as inRange in fillPlan.ts: the one option whose range holds a plain number answer, "7 years" is "6-9 years" (#2282). */
   function inRange(answer, labels) {
-    const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?)\b/;
+    const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?|percent)\b/;
     // Pay bands: "$150,000", "$125k" and "150000 USD" are plain numbers, so "$150,000" is "$150,000 - $199,999" (#2322).
     // Pounds, euros and Canadian and Australian dollars read the same way, and the currency is kept to compare (#2332).
     const CURRENCIES = [
@@ -376,7 +376,9 @@
         .replace(/^<\s*/, "less than ")
         .replace(/^>\s*/, "more than ");
     const read = (t) => {
-      const { text: s, cur } = money(comparator(norm(t)).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
+      const { text: raw, cur } = money(comparator(norm(t)).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
+      // "50%", "50 %" and "50 percent" are 50 with the unit percent, so "50%" is "26-50%" (#2446).
+      const s = raw.replace(/\s*%|\bper ?cent(?:age)?\b/g, " percent ");
       const u = (s.match(UNIT) || [])[1];
       return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
     };
@@ -403,17 +405,23 @@
     const same = (b, exact) => b.lo === ab.lo && b.hi === ab.hi && (!exact || (b.loIn === ab.loIn && b.hiIn === ab.hiIn));
     const holds = (label, exact) => {
       const l = read(label);
-      if (a.unit && l.unit && a.unit !== l.unit) return false;
+      if (a.unit && l.unit && a.unit !== l.unit) return null;
       // "$80,000" never lands on a pound band (#2332).
-      if (a.cur && l.cur && a.cur !== l.cur) return false;
+      if (a.cur && l.cur && a.cur !== l.cur) return null;
       const b = band(l.text);
-      if (ab) return !!b && same(b, exact);
-      if (!b) return l.text === a.text;
-      return (n > b.lo || (b.loIn && n === b.lo)) && (n < b.hi || (b.hiIn && n === b.hi));
+      if (ab) return b && same(b, exact) ? b : null;
+      if (!b) return l.text === a.text ? { lo: n, hi: n, loIn: true, hiIn: true } : null;
+      return (n > b.lo || (b.loIn && n === b.lo)) && (n < b.hi || (b.hiIn && n === b.hi)) ? b : null;
     };
     const pick = (exact) => {
-      const hits = labels.flatMap((l, i) => (holds(l, exact) ? [i] : []));
-      return hits.length === 1 ? hits[0] : -1;
+      const hits = labels.flatMap((l, i) => {
+        const b = holds(l, exact);
+        return b ? [{ i, b }] : [];
+      });
+      // When bands nest, the tightest wins: "25%" is "Up to 25%", not "Up to 50%" (#2446). Bands that only overlap, or
+      // name the same span, still pick nothing, so "10" on "6-10" and "10+" stays blank.
+      const inner = hits.filter((h) => hits.every((o) => o.b.lo <= h.b.lo && h.b.hi <= o.b.hi));
+      return inner.length === 1 ? inner[0].i : -1;
     };
     const hit = pick(true);
     return hit >= 0 || !ab ? hit : pick(false);
