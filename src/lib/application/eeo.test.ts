@@ -35,6 +35,18 @@ describe("classify", () => {
     expect(classify("Why do you want this job?")).toBeNull();
   });
 
+  it("asks the person a question about transgender or non-binary, never fills the transgender answer (#2552)", () => {
+    expect(classify("Do you identify as transgender or non-binary?")).toBeNull();
+    expect(classify("Do you identify as transgender, non-binary, or gender non-conforming?")).toBeNull();
+    expect(classify("Do you identify as transgender or nonbinary?")).toBeNull();
+    expect(classify("Do you identify as transgender or genderqueer?")).toBeNull();
+    const profile = { answers: { gender: "Non-binary", transgender: "No" }, exact: {} };
+    expect(resolve(profile, "Do you identify as transgender or non-binary?", ["Yes", "No", "Prefer not to say"])).toBeNull();
+    // Transgender alone, or with non-binary only as an example, is still the transgender question.
+    expect(classify("Do you identify as transgender?")).toBe("transgender");
+    expect(classify("Do you identify as transgender? (including non-binary people who use that term)")).toBe("transgender");
+  });
+
   it("reads a bare Sex question as gender, and Sexual orientation as orientation (#816)", () => {
     expect(classify("Sex")).toBe("gender");
     expect(classify("Sex *")).toBe("gender");
