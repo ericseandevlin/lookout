@@ -150,6 +150,19 @@ export function testForms(term: string): string[] {
 }
 
 /**
+ * An acronym of three capitals or more in the other number (#2535): "APIs" for "API", "KPI" for "KPIs", "REST APIs" for
+ * "REST API". Only as the last word and only with a lowercase "s", so "AWS" and "SaaS" stay exact, and never two letters,
+ * so "IT" is not "its". Null for any other keyword.
+ */
+export function acronymNumber(term: string): string | null {
+  const m = /^(.*\s)?([A-Z]{3,})(s?)$/.exec(term.trim());
+  if (!m) return null;
+  const [, head = "", acronym, s] = m;
+  if (s) return `${head}${acronym}`;
+  return /S$/.test(acronym) ? null : `${head}${acronym}s`;
+}
+
+/**
  * The person's own line that backs a term, or null. Their note for that skill first (their words for
  * exactly this), then a resume line that names the term, then the line the model cited, but only if
  * that line really is in their resume or notes today.
@@ -167,6 +180,9 @@ export function namesKeyword(line: string, term: string) {
   // The act and the thing: "ran usability tests" backs "usability testing", and "usability testing" backs "usability tests"
   // (#2528). Only the last word, and only after at least one other word, so "Testing" alone stays exact.
   if (testForms(term).some((t) => hasKeyword(line, t))) return true;
+  // An acronym in the other number: "built REST APIs" backs "REST API", and "an API" backs "APIs" (#2535).
+  const acronym = acronymNumber(term);
+  if (acronym && hasKeyword(line, acronym)) return true;
   // "US GAAP" is the GAAP a US resume means: "GAAP, SOX controls" backs it (2026-12-10 walkthrough). Only an acronym after it.
   const us = /^u\.?s\.?\s+([A-Z]{3,})$/i.exec(term.trim());
   if (us && us[1] === us[1].toUpperCase() && hasKeyword(line, us[1])) return true;

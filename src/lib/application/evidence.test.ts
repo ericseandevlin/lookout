@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationReport } from "@/lib/db/schema";
-import { KEYWORD_PLAN_SYSTEM, namesKeyword, otherNumber, testForms, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
+import { KEYWORD_PLAN_SYSTEM, acronymNumber, namesKeyword, otherNumber, testForms, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
 import { upsertNote } from "./skills";
 
 const posting = `Role: Design Engineer
@@ -358,6 +358,23 @@ describe("one or many of the same thing backs a keyword (#1662)", () => {
     expect(otherNumber("search boxes")).toBe("search box");
     expect(namesKeyword("Redesigned the business process for vendor onboarding", "business processes")).toBe(true);
     expect(otherNumber("data pipelines")).toBe("data pipeline");
+  });
+});
+
+describe("an acronym in the other number backs a keyword (#2535)", () => {
+  it("backs 'APIs' with 'API' and the reverse", () => {
+    expect(namesKeyword("Built an API for partner billing", "APIs")).toBe(true);
+    expect(namesKeyword("Built public APIs for partner billing", "API")).toBe(true);
+    expect(namesKeyword("Built REST APIs for partner billing", "REST API")).toBe(true);
+    expect(namesKeyword("Set team KPIs each quarter", "KPI")).toBe(true);
+    expect(namesKeyword("Owned the SDK for iOS and Android", "SDKs")).toBe(true);
+  });
+  it("leaves short codes, names and acronyms ending in S alone", () => {
+    for (const t of ["IT", "AWS", "SaaS", "iOS", "QA", "Kubernetes", "design systems"]) expect(acronymNumber(t)).toBeNull();
+    expect(namesKeyword("Grew its team to 12", "IT")).toBe(false);
+    expect(namesKeyword("Built an API", "SDKs")).toBe(false);
+    expect(acronymNumber("APIs")).toBe("API");
+    expect(acronymNumber("REST API")).toBe("REST APIs");
   });
 });
 
