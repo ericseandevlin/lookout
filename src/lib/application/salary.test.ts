@@ -660,6 +660,12 @@ describe("words about hours or contract length are not the pay period (#1002)", 
     ["Hourly rate for a contract lasting about a year", "hour"],
     ["What is your expected semi-monthly salary?", null],
     ["Expected semimonthly pay", null],
+    // #2564
+    ["Desired salary? We pay twice a month.", null],
+    ["Desired salary? Paid twice-monthly.", null],
+    ["Desired salary? Payroll runs twice monthly.", null],
+    ["Desired annual salary? Paid twice per month.", null],
+    ["Desired monthly salary? We pay twice a month.", "month"],
     ["Weekly pay for a role of 40 hours per week", "week"],
     ["Desired monthly salary for a contract that runs for a year", "month"],
     // #1156
