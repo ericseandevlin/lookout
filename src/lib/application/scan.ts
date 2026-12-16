@@ -137,8 +137,10 @@ const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:lega
 // So may a name part or a town: "Postal/Zip Code", "Town/City", "Surname/Last Name", "Last Name / Family Name" (#1892).
 const FIELD_TAIL =
   /^(?:(?:address|url|link|number|profile)\s*|(?:line\s*)?\d\s*|(?:or|and|\/|,)\s*(?:website|portfolio|linkedin|github|telephone|phone|mobile|e-?mail|zip(?: code)?|postal code|post code|postcode|city|town|state|province|region|country|(?:last|family|first|given) name|surname)\s*)*$/i;
+// A bracket that names someone else makes the label theirs: "Email (referrer)", "Name (Emergency Contact)" (#2502).
+const OTHER_PERSON = /\((?:\s*(?:of|for)\b|[^)]*\b(?:referr|referee|refer(?:red|ence)|emergency|next of kin|manager|supervisor|spouse|partner|parent|guardian))[^)]*\)/i;
 function isBasicField(label: string) {
-  if (!FIELD.test(label) || label.includes("?")) return false;
+  if (!FIELD.test(label) || label.includes("?") || OTHER_PERSON.test(label)) return false;
   // A spaced slash joins two names, so it isn't a word: "Last Name / Family Name" is two (#1892).
   const words = label.replace(/\([^)]*\)/g, " ").replace(/[*:]/g, " ").replace(/\s*\/\s*/g, "/").trim().split(/\s+/);
   return words.length <= 4 && !words.some((w) => /^(of|for)$/i.test(w)) && FIELD_TAIL.test(words.join(" ").replace(FIELD, "").trim());

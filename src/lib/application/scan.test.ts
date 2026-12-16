@@ -134,6 +134,12 @@ describe("kindFor", () => {
     expect(kindFor("Phone number for a reference", "text")).toBe("answer");
   });
 
+  it("treats a field whose bracket names someone else as an answer (#2502)", () => {
+    for (const l of ["Email (referrer)", "Email Address (of the person who referred you)", "Name (Emergency Contact)", "Full name (referrer)", "Phone (for a reference)", "Phone number (manager)", "Name (Spouse/Partner)"])
+      expect(kindFor(l, "text"), l).toBe("answer");
+    for (const l of ["Name (first and last)", "Email (required)", "Phone (mobile)", "Current Location (City, State)", "Preferred Name (optional)"]) expect(kindFor(l, "text"), l).toBe("field");
+  });
+
   it("treats a field word followed by more than the field's name as an answer (#725)", () => {
     for (const l of ["Current company size", "Email me job updates", "Name pronunciation", "Location preference", "Phone screen availability"]) expect(kindFor(l, "text"), l).toBe("answer");
     for (const l of ["Website URL", "Portfolio link", "GitHub URL", "Mobile number", "Address"]) expect(kindFor(l, "text"), l).toBe("field");
