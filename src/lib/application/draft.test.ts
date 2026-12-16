@@ -31,6 +31,14 @@ describe("fillField", () => {
     expect(fillField("Zip Code", inp)).toBeNull();
   });
 
+  it("fills one field for first and last name with the whole name, in the label's order (#2448)", () => {
+    for (const label of ["First Name / Last Name", "First Name, Last Name", "Given Name / Surname *"]) expect(fillField(label, inp)?.content, label).toBe("Maya Ortiz Reyes");
+    expect(fillField("Last Name, First Name", inp)?.content).toBe("Ortiz Reyes, Maya");
+    expect(fillField("Last Name / Family Name", inp)?.content).toBe("Ortiz Reyes");
+    expect(fillField("Surname/Last Name", inp)?.content).toBe("Ortiz Reyes");
+    expect(fillField("First Name / Last Name", { ...inp, name: "Maya" })?.content).toBe("Maya");
+  });
+
   it("fills a full-name label that carries a required marker (#817)", () => {
     for (const label of ["Name *", "Full Name *", "Full name (required)", "Name:", "Full Name*"]) expect(fillField(label, inp)?.content).toBe("Maya Ortiz Reyes");
     expect(fillField("Name pronunciation", inp)).toBeNull();

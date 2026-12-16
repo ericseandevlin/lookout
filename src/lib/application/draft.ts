@@ -90,6 +90,11 @@ export function fillField(prompt: string, inp: DraftInputs): Drafted | null {
   const [first, ...rest] = inp.name.trim().split(/\s+/);
   const fact = (content: string, source: string): Drafted => ({ content, note: `From your ${source}.`, sources: [source], question: null });
   if (PREFERRED_NAME.test(p)) return first ? fact(first, "account name") : null;
+  // One field for both, "First Name / Last Name" or "Last Name, First Name", gets the whole name in the label's order (#2448).
+  // "Last Name / Family Name" names the last name twice and stays the last name (#1892).
+  const firstAt = p.search(/\b(?:first|given) name\b/);
+  const lastAt = p.search(/\b(?:last|family) name\b|\bsurname\b/);
+  if (firstAt >= 0 && lastAt >= 0 && first && rest.length) return fact(lastAt < firstAt ? `${rest.join(" ")}, ${first}` : inp.name.trim().replace(/\s+/g, " "), "account name");
   if (/^first name/.test(p)) return first ? fact(first, "account name") : null;
   if (/^last name/.test(p)) return rest.length ? fact(rest.join(" "), "account name") : null;
   // Labels often carry a required marker: "Name *", "Full name (required)", "Name:" (#817).
