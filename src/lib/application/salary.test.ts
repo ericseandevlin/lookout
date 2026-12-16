@@ -1228,3 +1228,24 @@ describe("askCurrency: a dollar sign after the country's name, NT$ and RM (#2570
     expect(askCurrency("Expected salary for a role in Canada")).toBeNull();
   });
 });
+
+describe("askPer: 'per calendar month' and 'day-rate' (#2571)", () => {
+  it.each([
+    ["Expected compensation per calendar month?", "month"],
+    ["Salary expectations (per calendar month, gross)", "month"],
+    ["What is your expected day-rate?", "day"],
+    ["Expected day-rate (GBP)", "day"],
+    ["Desired pay-rate per hour", "hour"],
+  ])("%s asks per %s", (q, per) => {
+    expect(isSalaryQuestion(q)).toBe(true);
+    expect(askPer(q)).toBe(per);
+  });
+  it("a monthly or day-rate ask gets the yearly target divided down", () => {
+    expect(suggestSalary({ target: "$120,000", per: askPer("Expected salary per calendar month?") })?.amount).toBe("$10,000");
+    expect(suggestSalary({ target: "$130,000", per: askPer("What is your expected day-rate?") })?.amount).toBe("$500");
+  });
+  it("day-to-day and a yearly ask stay as before", () => {
+    expect(askPer("Expected salary? You will own the day-to-day of the team.")).toBeNull();
+    expect(askPer("Expected annual salary, paid per calendar month")).toBeNull();
+  });
+});

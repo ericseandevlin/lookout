@@ -127,10 +127,10 @@ const WHAT_PAY_SOUGHT = /\bwhat (\w+ ){0,2}(pay|rate)\b[^.?!]{0,30}?\b(looking f
 // Rate wording ("Desired hourly rate", "Expected rate per hour", "Desired day rate") is an ask too (#953, #1194), and so
 // is a period word before "pay" ("Desired hourly pay") (#1376), and so are "pay range", "base pay" and "target pay" (#1437).
 // OTE and on-target earnings are pay words too, and weekly, monthly and annual rates count like hourly ones (#1722).
-// So are "remuneration" (UK, Ireland, Australia) and "CTC", cost to company (India) (#1753).
+// So are "remuneration" (UK, Ireland, Australia) and "CTC", cost to company (India) (#1753). "Day-rate" with a hyphen too (#2571).
 const SALARY_ASK = {
   test: (s: string) =>
-    /salary|compensation|\bcomp\b(?!\s*time\b)|wages?\b|pay (expectation|requirement)|expected (base|annual|pay)|desired (base|pay)|\b(desired|expected) (hourly|daily|weekly|monthly|annual|yearly) (base|pay)\b|expect to (earn|make)\b|\b(hourly|pay|bill|day|daily|weekly|monthly|annual|yearly) rate\b|\bote\b|\bon[\s-]?target earnings\b|\bremunerat\w*|\bctc\b|\brate (expectation|requirement)|\b(desired|expected) rate\b|\bpay range\b|\b(base|annual|target|ideal|preferred) pay\b|\b(target|ideal|preferred) base\b/i.test(s) ||
+    /salary|compensation|\bcomp\b(?!\s*time\b)|wages?\b|pay (expectation|requirement)|expected (base|annual|pay)|desired (base|pay)|\b(desired|expected) (hourly|daily|weekly|monthly|annual|yearly) (base|pay)\b|expect to (earn|make)\b|\b(hourly|pay|bill|day|daily|weekly|monthly|annual|yearly)[\s-]rate\b|\bote\b|\bon[\s-]?target earnings\b|\bremunerat\w*|\bctc\b|\brate (expectation|requirement)|\b(desired|expected) rate\b|\bpay range\b|\b(base|annual|target|ideal|preferred) pay\b|\b(target|ideal|preferred) base\b/i.test(s) ||
     TO_BE_PAID.test(s) ||
     WHAT_PAY_SOUGHT.test(s) ||
     (HOPE_TO_EARN.test(s) && !MAKES_SOMETHING.test(s)),
@@ -256,11 +256,13 @@ function periodIn(prompt: string): "year" | Per | null {
   // "p/h" and "$/h" are an hourly rate too (#1376).
   if (/\bhourly\b|\b(per|an|each) (hour|hr)\b|\/\s?h(ou)?r\b|\/\s?h\b/i.test(prompt)) return "hour";
   // A day rate (#1194). "Day-to-day" is not a period; "8 hours a day" and "5 days a week" were taken out above.
-  if (/\bdaily\b|\b(per|a|each) day\b(?!-)|\/\s?day\b|\bday rate\b/i.test(prompt)) return "day";
+  // "Day-rate" written with a hyphen too (#2571).
+  if (/\bdaily\b|\b(per|a|each) day\b(?!-)|\/\s?day\b|\bday[\s-]rate\b/i.test(prompt)) return "day";
   if (/\bweekly\b|\b(per|a|each) w(ee)?k\b|\/\s?w(ee)?k\b/i.test(prompt) && !/\bbi-?weekly\b/i.test(prompt)) return "week";
   // Semi-monthly is paid twice a month: left yearly, like bi-weekly (#1002).
   // Short forms as with "per hr": "per mo", "per wk" (#1395).
-  if (/\bmonthly\b|\b(per|a|each) (month|mo|mth)\b|\/\s?mo(nth)?\b/i.test(prompt) && !/\bsemi-?monthly\b/i.test(prompt)) return "month";
+  // "Per calendar month" is what "pcm" stands for (#2571).
+  if (/\bmonthly\b|\b(per|a|each) (calendar )?(month|mo|mth)\b|\/\s?mo(nth)?\b/i.test(prompt) && !/\bsemi-?monthly\b/i.test(prompt)) return "month";
   return null;
 }
 
