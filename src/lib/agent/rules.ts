@@ -798,6 +798,19 @@ const jobsSearch = (url: URL) =>
     .some((p) => JOB_PARAM.test(pairName(p)));
 
 /**
+ * A career site's category, area or place page: "/career-areas/nursing", "/careers/whats-your-passion/nursing-careers",
+ * "/jobs/location/OH/Columbus/", a staffing agency's ".../state/ohio/city/columbus/". Health
+ * systems' careers sites return these for "ICU nurse Columbus", they took every pick, and a nurse's first search read
+ * 8 pages and added nothing (2026-12-16 walkthrough, #2349). One that names a job ID is a posting.
+ */
+const AREA_PATH = /\/(?:career-areas?|job-categor(?:y|ies)|categor(?:y|ies)|departments?|job-famil(?:y|ies)|locations?|city|state)\/[^/?#]+/i;
+const AREA_PAGE = /\/[^/]*-(?:careers|jobs)\/?$/i;
+const areaPage = (url: URL) => {
+  if (NAMES_ID.test(url.pathname + url.search)) return false;
+  return AREA_PATH.test(url.pathname) || AREA_PAGE.test(url.pathname);
+};
+
+/**
  * A job board search link that names one job, as that job's own page on the same country site (#1813): LinkedIn's
  * ?currentJobId= beside a search or collection, Indeed's ?vjk= on a search page, Glassdoor's ?jl= on a listing page. These
  * are read and deduped like any other copy of the job; listPage would drop them as searches. Any other link is unchanged.
@@ -837,7 +850,7 @@ export function listPage(u: string): boolean {
   if (!jobKey(u)?.startsWith("url:")) return false;
   if (ATS_HOST.test(host)) return true;
   const url = new URL(u);
-  if (jobsSearch(url)) return true;
+  if (jobsSearch(url) || areaPage(url)) return true;
   const { pathname, search } = url;
   if (PAYLOCITY_BOARD.test(host + pathname)) return true;
   const ats = ATS_POSTING.find(([h]) => h.test(host));

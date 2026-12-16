@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import type { RunReport } from "@/lib/db/schema";
 import type { RunInfo } from "@/lib/types";
-import { addedCopy, dropLine, noNewBody } from "@/lib/agent/runOutcome";
+import { addedCopy, dropLine, noNewBody, noPostingsBody } from "@/lib/agent/runOutcome";
 import { USER_CAP_MESSAGE } from "@/lib/spend";
 import { Body, Dismiss, Eyebrow, Shell, Title, primaryBtn } from "./Banner";
 import { CheckIcon, XIcon } from "./icons";
@@ -140,7 +140,7 @@ export function Finished({ run, onDismiss, onRetry, retrying, retryError }: { ru
       ? addedCopy(run.added, run.trigger === "url").body
       : run.found || run.report?.tally?.known || run.report?.tally?.unscored
         ? noNewBody(run.found, run.report?.tally, run.trigger === "url")
-        : "Nothing new matched your profile. It'll look again on your schedule.";
+        : noPostingsBody(run.report?.read, run.report?.tally);
   return (
     <Shell>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>

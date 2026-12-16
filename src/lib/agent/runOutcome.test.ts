@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneStep, dropLine, noNewBody, whyNoneAdded, addedCopy } from "./runOutcome";
+import { doneStep, dropLine, noNewBody, noPostingsBody, whyNoneAdded, addedCopy } from "./runOutcome";
 
 const tally = (t: Partial<{ postings: number; known: number; dealbreaker: number; belowFloor: number; added: number; unscored: number }>) => ({ postings: 0, known: 0, dealbreaker: 0, belowFloor: 0, added: 0, ...t });
 
@@ -118,5 +118,16 @@ describe("the card after an add (#1662)", () => {
     expect(addedCopy(1, false).body).toBe("It's marked with a green dot. Open it to see why it matched.");
     expect(addedCopy(5, false).body).toBe("They're marked with a green dot. Open one to see why it matched.");
     expect(addedCopy(1, true)).toEqual({ eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." });
+  });
+});
+
+describe("noPostingsBody (#2349)", () => {
+  it("says no page read was a job post, not that nothing matched the profile", () => {
+    expect(noPostingsBody(8, { postings: 0, notPostings: 8 })).toBe("None of the 8 pages it read was a job post. It'll look again on your schedule.");
+    expect(noPostingsBody(1, { postings: 0, notPostings: 1 })).toBe("The page it read wasn't a job post. It'll look again on your schedule.");
+  });
+  it("keeps the old line when nothing was read, or for runs from before the tally", () => {
+    expect(noPostingsBody(0, { postings: 0, notPostings: 0 })).toMatch(/^Nothing new matched your profile/);
+    expect(noPostingsBody(undefined, null)).toMatch(/^Nothing new matched your profile/);
   });
 });

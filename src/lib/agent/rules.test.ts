@@ -1054,6 +1054,27 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(false);
   });
 
+  it("drops a career site's category, area and place pages, not a posting with an ID (#2349)", () => {
+    for (const u of [
+      "https://careers.wexnermedical.osu.edu/career-areas/nursing",
+      "https://www.nationwidechildrens.org/careers/whats-your-passion/nursing-careers",
+      "https://jobs.lifepointhealth.net/jobs/location/OH/Columbus/",
+      "https://www.ayahealthcare.com/healthcare-jobs/nursing/registered-nurse/state/ohio/city/columbus/",
+      "https://acme.com/careers/departments/engineering",
+      "https://acme.com/careers/category/nursing",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://tlcnursing.com/healthcare/jobs/travel-registered-nurse-rn-icu-columbus-job-1004618/",
+      "https://www.medicaljobsinternational.com/jobs/6833578/travel-critical-care-float-rn-2462-per-week",
+      "https://jobs.trinity-health.org/job/TRHEUS00699174MOUNTCARMELENUS/Practice-Setting-Coordinator-Nurse-Educator-Critical-Care",
+      "https://jobs.clevelandclinic.org/job/24077315/coordinator-surgery-special-unit-columbus-oh/",
+      "https://acme.com/careers/locations/columbus/charge-nurse-icu-48213",
+      "https://careers.acme.com/nursing",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("drops an Oracle Recruiting Cloud or Avature board, not a posting there (#1881)", () => {
     const oc = "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX";
     for (const u of [oc, `${oc}/`, `${oc}/requisitions`, `${oc}/requisitions?keyword=designer&mode=location`, "https://ea.avature.net/en_US/careers/SearchJobs", "https://ea.avature.net/careers/SearchJobs/?keyword=designer"])
