@@ -1,5 +1,6 @@
 import "server-only";
 import { readLink } from "./links";
+import { checkLinks } from "./resumeLinks";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
@@ -130,8 +131,9 @@ const LABELS: Record<string, string> = { q1: "next role", area: "where you work"
 export async function applyResumeResult(userId: string, materialId: string, f: z.infer<typeof Fills>) {
   const filled = await applyFills(userId, { q1: f.next_role, area: f.area, modes: f.modes, q4: f.lead_win });
   if (f.linkedin) await fillLinkedin(userId, f.linkedin);
-  await addMissingLinks(userId, f.links);
   const [m] = await db.select().from(schema.materials).where(eq(schema.materials.id, materialId));
+  // Checked against the resume's text: a link the PDF wraps over two lines came back a letter short (#2456).
+  await addMissingLinks(userId, checkLinks(f.links, m?.extracted?.text ?? ""));
   await db
     .update(schema.materials)
     .set({

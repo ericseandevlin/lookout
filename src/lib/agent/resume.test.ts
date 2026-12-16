@@ -149,6 +149,12 @@ describe("applyResumeResult", () => {
     expect(readLink).toHaveBeenCalledWith(expect.any(String), "https://github.com/patlee");
   });
 
+  it("saves a link the PDF wraps over two lines as the resume writes it (#2456)", async () => {
+    await db.update(schema.materials).set({ extracted: { text: "Dana Okafor | github.com/dokafo\nr-example\n\nExperience" } }).where(eq(schema.materials.id, materialId));
+    await applyResumeResult(userId, materialId, fills({ links: ["github.com/dokafo-example"] }));
+    expect((await others("link")).map((m) => m.url)).toEqual(["github.com/dokafor-example"]);
+  });
+
   it("reads links the resume lists without https:// and skips mail and phone links (#664)", async () => {
     await applyResumeResult(userId, materialId, fills({ links: ["patlee.design/work", "mailto:pat@lee.design", "tel:5551234"] }));
     expect((await others("link")).map((m) => m.url)).toEqual(["patlee.design/work"]);
