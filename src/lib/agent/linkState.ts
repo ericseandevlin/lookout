@@ -135,6 +135,10 @@ const CLOSED = [
   // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800), "Job Not Available" (#2373),
   // "Job unavailable" (#2398).
   /(?:^|\n)\s*(?:(?:this )?(?:job|position|role|posting|vacancy) (?:has been )?filled|not (?:currently )?accepting (?:new )?applications|(?:job|position|role|posting|vacancy|listing) (?:not available|unavailable))\s*[.!]?\s*(?:\n|$)/i,
+  // A status label alone on its line, as school, government and small ATS boards mark a closed job: "Job Status: Closed",
+  // "Status: Filled", "Posting Status: Expired", and a "Position cancelled" banner (#2493). The label starts the line, so
+  // "Application status: Closed" or "Visa status: expired" stays open, and "Status: Open" is open.
+  /(?:^|\n)[ \t]*(?:(?:(?:job|posting|position|requisition|vacancy|opening|listing)[ \t]+)?status[ \t]*:?\s*(?:closed|filled|expired|cancell?ed|withdrawn)|(?:this )?(?:job|position|role|posting|vacancy|requisition) (?:has been )?(?:cancell?ed|withdrawn))[ \t]*[.!]?[ \t]*(?:\n|$)/i,
   // "This position is not currently accepting applications", but not from agencies or by email, as above.
   limited(/\b(is|are) not currently accepting (applications|applicants|candidates)\b/i),
   // "Applications closed" on its own line, "Closed for applications" too (#1887), and "The application deadline has passed".
