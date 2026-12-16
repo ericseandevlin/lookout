@@ -607,7 +607,20 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(inRange("7+ years", ["0-2 years", "3-5 years", "6-9 years"])).toBe(-1);
     expect(inRange("3 to 5 months", ["0-2 years", "3-5 years"])).toBe(-1);
     expect(inRange("£100,000+", ["$50,000-$99,999", "$100,000+"])).toBe(-1);
-    expect(inRange("1-2 years", ["0-2 years", "3-5 years"])).toBe(-1);
+  });
+  it("picks the one option whose band holds the whole answer band (#2486)", () => {
+    const yrs = ["Less than 1 year", "1-3 years", "3-5 years", "5-10 years", "10+ years"];
+    expect(pickOne("15+ years", yrs)).toBe(4);
+    expect(pickOne("20+ years", yrs)).toBe(4);
+    expect(pickOne("12-15 years", yrs)).toBe(4);
+    expect(pickOne("More than 15 years", yrs)).toBe(4);
+    expect(pickOne("At least 12 years", yrs)).toBe(4);
+    expect(sameOption("15+ years", yrs)).toBe("10+ years");
+    expect(inRange("1-2 years", ["0-2 years", "3-5 years"])).toBe(0);
+    // The tightest holder wins; a band that spills over every option's edge still picks nothing.
+    expect(inRange("16-20 years", ["0-5", "6-10", "10+ years", "15+ years"])).toBe(3);
+    expect(inRange("12-15 years", ["0-2", "3-5", "6-9", "10-14", "15+"])).toBe(-1);
+    expect(inRange("15+ years", ["10-20 years", "20+ years"])).toBe(-1);
   });
   it("reads a percentage as a unit, and the tightest of nested bands wins (#2446)", () => {
     const bands = ["0-25%", "26-50%", "51-75%", "76-100%"];
