@@ -901,6 +901,12 @@ describe("classifyPage: not available anymore, hiring paused, recruiting ended (
     "Recruitment for this vacancy has now closed.",
     "The search for this role has concluded.",
     "This role is on hold.",
+    // #2566
+    "Hiring for this position has been put on hold.",
+    "Recruiting for this role has been placed on hold.",
+    "Hiring has been put on hold for this role.",
+    "This role has been put on hold.",
+    "The position has now been placed on hold",
   ])("reads %j as closed", (text) => {
     expect(classifyPage(200, `Acme Careers\n${text}\nSee all jobs`).state).toBe("gone");
   });
@@ -913,6 +919,8 @@ describe("classifyPage: not available anymore, hiring paused, recruiting ended (
     "Recruitment for this position closed to contractors last month; employees only.",
     "You will put a role on hold in Greenhouse when a budget slips.",
     "If hiring for this role is paused, we will email you.",
+    "This role has been put on hold until the budget is approved.",
+    "If hiring for this role is put on hold, we will email you.",
   ])("keeps %j open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
