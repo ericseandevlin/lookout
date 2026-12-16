@@ -108,9 +108,15 @@ export function keepPresent(master: string, draft: string, now = new Date()): st
         : (starts.find((o) => o.name === name) ?? (ended.length ? undefined : starts[0]));
       // The last dash or word between the two dates: "2021 – Dec 2026", "2021 to Dec 2026" (#2263). A hyphen inside an ISO
       // date ("2026-12") is part of the date, not the dash between two (#2431).
-      const sep = [...m[2].matchAll(/\s*(?:[–—]|(?<!\b(?:19|20)\d\d)-|-(?!\d{1,2}\b)|\b(?:to|through|thru|until|till)\b)\s*/gi)].at(-1);
+      // Nor is one inside a month and year: "Sep-2019 – Dec-2026" (#2462).
+      const sep = [...m[2].matchAll(/\s*(?:[–—]|(?<!\b(?:19|20)\d\d|[a-z])-|(?<![a-z])-(?!\d{1,2}\b)|\b(?:to|through|thru|until|till)\b)\s*/gi)].at(-1);
       if (!hit || !sep) return l;
-      return `${m[1]}${m[2].slice(0, sep.index)}${sep[0]}${hit.word}`;
+      // A word that brings its own "to" ("to Present", "till date") takes the place of a "to" between the dates, and after a
+      // dash goes without it: "Sep 2019 to Present", not "to to Present"; "2019 – date" (#2462).
+      const lead = hit.word.match(/^(?:to|till|til|until)\s+/i);
+      const before = `${m[1]}${m[2].slice(0, sep.index)}`;
+      if (lead && /[a-z]/i.test(sep[0])) return `${before}${sep[0].match(/^\s*/)![0]}${hit.word}`;
+      return `${before}${sep[0]}${lead ? hit.word.slice(lead[0].length) : hit.word}`;
     })
     .join("\n");
 }

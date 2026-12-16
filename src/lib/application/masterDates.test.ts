@@ -206,6 +206,17 @@ describe("keepPresent (walkthrough 12-08)", () => {
     expect(keepPresent(master, otherMonth, now)).toBe(otherMonth);
   });
 
+  it("keeps one 'to' when the master's end brings its own, and a month-year hyphen inside the date (#2462)", () => {
+    const dec = new Date("2026-12-10T12:00:00Z");
+    expect(keepPresent("### Acme | NYC | Sep 2019 to Present", "### Acme | NYC | Sep 2019 to December 2026", dec)).toBe("### Acme | NYC | Sep 2019 to Present");
+    expect(keepPresent("### Acme | NYC | Jan 2021 to date", "### Acme | NYC | Jan 2021 to Dec 2026", dec)).toBe("### Acme | NYC | Jan 2021 to date");
+    expect(keepPresent("### Acme | NYC | Jan 2021 till date", "### Acme | NYC | Jan 2021 through Dec 2026", dec)).toBe("### Acme | NYC | Jan 2021 till date");
+    expect(keepPresent("### Acme | NYC | Jan 2021 to Present", "### Acme | NYC | Jan 2021 – Dec 2026", dec)).toBe("### Acme | NYC | Jan 2021 – Present");
+    expect(keepPresent("### Acme | NYC | Sep-2019 – Present", "### Acme | NYC | Sep-2019 – Dec-2026", dec)).toBe("### Acme | NYC | Sep-2019 – Present");
+    expect(keepPresent("### Acme | NYC | Sep-2019 - Present", "### Acme | NYC | Sep-2019 - Dec-2026", dec)).toBe("### Acme | NYC | Sep-2019 - Present");
+    expect(keepPresent("### Acme | NYC | Sep 2019 - Present", "### Acme | NYC | Sep 2019-Dec 2026", dec)).toBe("### Acme | NYC | Sep 2019-Present");
+  });
+
   it("leaves a role that ended this year alone when another role started the same year (#2274)", () => {
     const two = "### Acme | NYC | 2021 - present\n- Led design.\n### Beta | Remote | 2021 - 2026\n- Ran research.";
     expect(keepPresent(two, two, now)).toBe(two);
