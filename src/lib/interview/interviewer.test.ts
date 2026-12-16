@@ -146,6 +146,9 @@ describe("the recruiter's stance (#1485)", () => {
     // Asked who sees the answers, it said "the summary you write for them" and "interview prep" (2026-12-10, 12-11).
     expect(INTERVIEW_SYSTEM).toContain("No employer sees anything unless they send an application");
     expect(INTERVIEW_SYSTEM).toContain("writes no interview prep");
+    // It opened "Only from Lookout: each answer is saved..." when the rule said "answer only from this" (2026-12-16, #2349).
+    expect(INTERVIEW_SYSTEM).not.toContain("answer only from this");
+    expect(INTERVIEW_SYSTEM).toContain("answer their question first");
     expect(INTERVIEW_SYSTEM).toContain('Never make the whole question "Have you done X?"');
     expect(isYesNoQuestion("Have you led production for large events?")).toBe(true);
     expect(isYesNoQuestion("Did you manage the budget?")).toBe(true);

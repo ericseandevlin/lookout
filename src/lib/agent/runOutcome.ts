@@ -49,6 +49,18 @@ export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" 
 }
 
 /**
+ * The search panel's line when a search added nothing and read no job post. "Nothing new matched your profile" blamed
+ * the profile when every page read was a list or a careers home (2026-12-16 walkthrough, #2349): say what happened.
+ */
+export function noPostingsBody(read: number | undefined, t: Pick<RunTally, "postings" | "notPostings"> | null | undefined): string {
+  if (read && t && !t.postings && t.notPostings) {
+    const what = read === 1 ? "The page it read wasn't a job post" : `None of the ${read} pages it read was a job post`;
+    return `${what}. It'll look again on your schedule.`;
+  }
+  return "Nothing new matched your profile. It'll look again on your schedule.";
+}
+
+/**
  * Where the job posts dropped out, in one line, or "" (#1662). Under the floor is cut from the board (#740), so the
  * line no longer says pay "only marks a role down". Off on location always says it is still on the board: the tip
  * that says so for two or more can be cut by the two-tip limit, and the line then read as left off (2026-12-10 walkthrough).
