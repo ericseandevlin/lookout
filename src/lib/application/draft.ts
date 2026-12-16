@@ -212,7 +212,8 @@ const caps = (text: string, v: string) =>
     .every((w) => new RegExp(`(?<![A-Za-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`).test(text));
 
 // Names that mean the same tool or field, each group read every way (#2539): "Postgres" backs "PostgreSQL", "K8s" backs
-// "Kubernetes", "Golang" backs "Go". Whole words only. "ML" and "TS" are left out: "500 mL" and "TS clearance" are no skill.
+// "Kubernetes", "Golang" backs "Go". Whole words only. "TS" is left out: "TS clearance" is no skill.
+// "ML" and "AI" back "machine learning" and "artificial intelligence" only in capitals, so "500 mL" doesn't (#2565).
 // A name in capitals must be in capitals in the text, so "took a rest day" doesn't back "RESTful".
 const MS_APPS = ["excel", "word", "powerpoint", "office", "teams", "project", "visio", "outlook", "access", "sql server", "dynamics"];
 const ALIASES: string[][] = [
@@ -229,6 +230,8 @@ const ALIASES: string[][] = [
   ["user experience", "ux"],
   ["user interface", "ui"],
   ["accessibility", "a11y"],
+  ["machine learning", "ML"],
+  ["artificial intelligence", "AI"],
   ["internationalization", "internationalisation", "i18n"],
   ...MS_APPS.map((a) => [`microsoft ${a}`, `ms ${a}`]),
 ];
