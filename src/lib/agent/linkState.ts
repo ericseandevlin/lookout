@@ -84,6 +84,8 @@ const CLOSED = [
   // A soft 404 that answers 200: "The page you requested could not be found", "This page cannot be found." (#1441).
   // "This/the X cannot be found" only as the end of the sentence, so "the job cannot be found on other boards" stays open.
   // "The page you requested does not exist." too, ending the sentence (#1754).
+  // "The job you requested was not found.", "Sorry, the job you are looking for was not found." too, ending the sentence (#2558).
+  /\b(job|position|posting|role|page|opening|listing|vacancy|requisition)( post| posting| ad| listing)? you(?:(?:['’]re| are| were) looking for|(?:['’]ve| have)? requested) (?:was|has been|is) not found\s*(?:[.!?\n]|$)/i,
   /\b(page|job|position|posting) you(['’]ve| have)? requested (does not|doesn['’]t|no longer) exists?\s*(?:[.!?\n]|$)|\b(page|job|position|posting) you(['’]ve| have)? requested (could not|cannot|can['’]t) be found|\b(this|the) (page|job|position|posting) (could not|cannot|can['’]t) be found\s*(?:[.!?\n]|$)/i,
   // Careers sites usually render a curly apostrophe (#734). "The page you were looking for" too (#1692).
   /(the )?(job|position|page) you(['’]re| are| were) looking for (is no longer|could not be|can(['’]|no)t be) (available|found)/i,
