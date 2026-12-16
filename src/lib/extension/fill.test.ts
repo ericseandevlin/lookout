@@ -1191,6 +1191,40 @@ describe("extension probe and submit watch", () => {
     expect(log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
   });
 
+  it("a slider gets the answer's number, and one it can't hold is not filled (#2499)", async () => {
+    const p = page(
+      `<label for="a">Years of experience</label><input id="a" type="range" min="0" max="20"><label for="b">Years managing people</label><input id="b" type="range" min="0" max="20"><label for="c">How would you rate your SQL? (1-10)</label><input id="c" type="range" min="1" max="10" value="1">`,
+    );
+    const log = await p.fill({
+      steps: [
+        { prompt: "Years of experience", kind: "text", content: "7 years", required: true },
+        { prompt: "Years managing people", kind: "text", content: "25", required: true },
+        { prompt: "How would you rate your SQL? (1-10)", kind: "text", content: "8 out of 10", required: true },
+      ],
+    });
+    expect(p.value("#a")).toBe("7");
+    expect(log.map((l) => [l.ok, l.how])).toEqual([
+      [true, "typed"],
+      [false, "field rejected the answer"],
+      [true, "typed"],
+    ]);
+    expect(p.value("#c")).toBe("8");
+  });
+
+  it("a colour field that changes the answer is not filled (#2499)", async () => {
+    const p = page(`<label for="a">Favourite colour</label><input id="a" type="color"><label for="b">Brand colour</label><input id="b" type="color">`);
+    const log = await p.fill({
+      steps: [
+        { prompt: "Favourite colour", kind: "text", content: "Blue", required: true },
+        { prompt: "Brand colour", kind: "text", content: "#1A2B3C", required: true },
+      ],
+    });
+    expect(log.map((l) => [l.ok, l.how])).toEqual([
+      [false, "field rejected the answer"],
+      [true, "typed"],
+    ]);
+  });
+
   it("a field that drops what was typed is never called typed (#1242)", async () => {
     const p = page(`<label for="t">Start time</label><input id="t" type="time">`);
     const log = await p.fill({ steps: [{ prompt: "Start time", kind: "text", content: "9am", required: true }] });

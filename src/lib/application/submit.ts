@@ -504,7 +504,8 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
       return { ok: true, how: `picked ${lines.length} options` };
     }
     // A number field takes only a number: Playwright throws on "$165,000", so fill its first number (#1140).
-    if (/^input:number:/.test(tag)) {
+    // A slider takes the same number: Playwright throws on "7 years", and on a number the slider can't hold (#2499).
+    if (/^input:(number|range):/i.test(tag)) {
       const n = numberIn(s.content, s.prompt);
       if (!n) return { ok: false, how: "number field, answer has no number" };
       await field.fill(n);
