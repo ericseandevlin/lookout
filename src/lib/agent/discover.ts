@@ -15,7 +15,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, codedPlaceFingerprint, ownRegionTitleFingerprint, fingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, modeBeforeFingerprint, onePlaceFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, codedPlaceFingerprint, commaStateFingerprint, ownRegionTitleFingerprint, fingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, modeBeforeFingerprint, onePlaceFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -443,7 +443,8 @@ const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${sche
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2414
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2527
+ * ("Austin TX" keyed with its state code in the city), then the one from before #2414
  * ("Designer - US" in "Remote, US" keyed with its country), then the one from before #2415
  * ("United States-Texas-Dallas" keyed as written), then the one from before #2396
  * ("US-NY-New York" keyed as written), then the one from before #2384
@@ -463,6 +464,7 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   const keys = [
     ...new Set([
       fp,
+      commaStateFingerprint(f.company, f.title, f.location),
       ownRegionTitleFingerprint(f.company, f.title, f.location),
       codedPlaceFingerprint(f.company, f.title, f.location),
       onePlaceFingerprint(f.company, f.title, f.location),
