@@ -54,6 +54,15 @@ describe("parseDraft", () => {
     expect(splitRole("Designer, Acme | 2019 – Nowhere Labs")).toEqual({ text: "Designer, Acme | 2019 – Nowhere Labs" });
   });
 
+  it("splits ISO year-month dates off role lines (#2480)", () => {
+    for (const right of ["2020-01 – 2021-03", "2020-01 - Present", "2019-12 to 2020-06", "Jan 2020 – 2021-03"])
+      expect(splitRole(`Engineer, Acme | ${right}`)).toEqual({ text: "Engineer, Acme", right });
+    expect(splitRole("Engineer, Acme, 2020-01 – Present")).toEqual({ text: "Engineer, Acme", right: "2020-01 – Present" });
+    expect(splitRole("M.S., Stanford University, 2018-05")).toEqual({ text: "M.S., Stanford University", right: "2018-05" });
+    // Two years with a hyphen stay a year range.
+    expect(splitRole("Engineer, Acme | 2019-2021")).toEqual({ text: "Engineer, Acme", right: "2019-2021" });
+  });
+
   it("keeps a month or season with a lone year (#2048)", () => {
     expect(splitRole("B.A., New York University, May 2020")).toEqual({ text: "B.A., New York University", right: "May 2020" });
     expect(splitRole("Design Intern, Acme, Summer 2019")).toEqual({ text: "Design Intern, Acme", right: "Summer 2019" });
