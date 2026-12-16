@@ -383,10 +383,13 @@
       t.replace(/^(?:about|around|approximately|approx\.?|roughly|circa|ca\.|c\.|~|≈)\s*(?=[$£€]?\d)/, "").replace(/(\d[^,;]*?)\s*,?\s*(?:approx\.?|approximately|or so)$/, "$1");
     // "One to three years", "Five or more years": number words in an option or answer are the number (#2516). "Twenty-five"
     // and "twenty five" are 25.
+    // "Less than a year", "Under a year", "An hour": "a" or "an" before a unit is 1 (#2521). Not after a number, so "$60,000 a
+    // year" stays a pay per year.
     const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
     const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
     const words = (t) =>
       t
+        .replace(/(?<!\S*\d\S*\s+)\ban?\s+(?=(?:years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?)\b)/g, "1 ")
         .replace(new RegExp(String.raw`\b(${TENS.join("|")})(?:\s*-\s*|\s+)(${ONES.slice(1, 10).join("|")})\b`, "g"), (_, a, b) => String(20 + 10 * TENS.indexOf(a) + ONES.indexOf(b)))
         .replace(new RegExp(String.raw`\b(${[...ONES, ...TENS].join("|")})\b`, "g"), (w) => String(ONES.includes(w) ? ONES.indexOf(w) : 20 + 10 * TENS.indexOf(w)));
     const read = (t) => {
