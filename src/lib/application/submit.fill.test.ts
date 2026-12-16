@@ -561,6 +561,14 @@ describe("runFill (#385)", () => {
     expect(page.did).toContain("fill Anything else=Boston\nRemote");
   });
 
+  it("a slider gets the answer's number, as a number field does (#2499)", async () => {
+    const id = await seed("approved", [{ kind: "answer", prompt: "Years of experience", content: "7 years" }]);
+    page = fakePage([{ kind: "control", label: "Years of experience", type: "range" }]);
+    const r = await runFill(id, "test");
+    expect(r.log[0]).toMatchObject({ ok: true, how: "typed" });
+    expect(page.did).toContain("fill Years of experience=7");
+  });
+
   it("a date field with no date in the answer is not filled (#1242)", async () => {
     const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Open to discuss" }]);
     page = fakePage([{ kind: "control", label: "Earliest start date", type: "date" }]);

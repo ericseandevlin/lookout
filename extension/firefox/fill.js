@@ -924,11 +924,19 @@
       }
       if (el.getAttribute("role") === "combobox" || listButton(el) || step.kind === "choice") return await pickFromCombobox(el, step.content);
       // A number field drops "$165,000": fill the first number in the answer, and never call an empty field typed (#1140).
-      if (el instanceof HTMLInputElement && el.type === "number") {
+      // A slider takes a number too. It moves a value it can't hold to its middle, an end or a step, so one that moved is
+      // not filled: "7 years" on a 0-20 slider was left at 10 and called typed (#2499).
+      if (el instanceof HTMLInputElement && (el.type === "number" || el.type === "range")) {
         const n = numberIn(step.content, step.prompt);
         if (!n) return { ok: false, how: "number field, answer has no number" };
         setValue(el, n);
-        if (el.value === "") return { ok: false, how: "field rejected the answer" };
+        if (el.value === "" || (el.type === "range" && Number(el.value) !== Number(n))) return { ok: false, how: "field rejected the answer" };
+        return { ok: true, how: "typed" };
+      }
+      // A colour picker turns anything it can't read into black, so an answer it changed is not filled (#2499).
+      if (el instanceof HTMLInputElement && el.type === "color") {
+        setValue(el, String(step.content || "").trim());
+        if (el.value.toLowerCase() !== String(step.content || "").trim().toLowerCase()) return { ok: false, how: "field rejected the answer" };
         return { ok: true, how: "typed" };
       }
       // A month or date-time picker takes the same date cut or padded to its format: "2025-05", "2027-01-15T00:00" (#2498).
