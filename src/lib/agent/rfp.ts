@@ -94,10 +94,14 @@ async function scoreRfps(ctx: Context, items: RfpItem[], usage: Usage) {
       });
       // One entry per notice: small models sometimes repeat an index, which saved it twice and counted it as known (#1284, like #612).
       const seen = new Set<number>();
+      // Notices go out as [0] to [n-1]. A reply with an entry at [n] and none at [0] counted from 1, and read as written
+      // it dropped the first notice and put each score on the notice after its own (#2506, as #1477 did for jobs).
+      const shift = !res.finds.some((f) => f.index === 0) && res.finds.some((f) => f.index === batch.length) ? 1 : 0;
       for (const s of res.finds) {
-        if (seen.has(s.index) || !batch[s.index]) continue;
+        const item = batch[s.index - shift];
+        if (seen.has(s.index) || !item) continue;
         seen.add(s.index);
-        out.push({ item: batch[s.index], s });
+        out.push({ item, s });
       }
     } catch (e) {
       console.error("[rfp] scoring batch failed", e);
