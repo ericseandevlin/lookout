@@ -293,6 +293,9 @@ async function overMax(field: ReturnType<Page["getByLabel"]>, text: string) {
   return typeof max === "number" && max > 0 && text.length > max ? `answer is ${text.length} characters, the field takes ${max}` : null;
 }
 
+/** Text for a one-line box: each run of line breaks, with the spaces around it, is one space, as in the extension (#2500). */
+export const oneLine = (t: string) => (/[\r\n]/.test(t) ? t.replace(/[^\S\r\n]*[\r\n]+\s*/g, " ").trim() : t);
+
 /** The text box labeled with a cover letter prompt, or null: a textarea or a plain text input, never an upload. */
 async function letterBox(page: Page, prompt: string) {
   const exact = page.getByLabel(labelIs(prompt)).first();
@@ -363,9 +366,11 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
       const typeLetter = async () => {
         const text = letter && s.content.trim() ? await letterBox(page, s.prompt) : null;
         if (!text) return null;
-        const long = await overMax(text, s.content);
+        // A one-line box drops line breaks and runs the words together (#2500).
+        const content = (await text.evaluate((e) => e.tagName === "INPUT")) ? oneLine(s.content) : s.content;
+        const long = await overMax(text, content);
         if (long) return { ok: false, how: long };
-        await text.fill(s.content);
+        await text.fill(content);
         return { ok: true, how: "typed the letter" };
       };
       if (!own) {
@@ -514,9 +519,11 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
       await field.fill(dateType === "month" ? d.slice(0, 7) : dateType === "datetime-local" ? `${d}T00:00` : d);
       return { ok: true, how: "typed" };
     }
-    const long = await overMax(field, s.content);
+    // A one-line box drops line breaks and runs the words together: "Boston\nRemote" went in as "BostonRemote" (#2500).
+    const content = tag.startsWith("input:") ? oneLine(s.content) : s.content;
+    const long = await overMax(field, content);
     if (long) return { ok: false, how: long };
-    await field.fill(s.content);
+    await field.fill(content);
     return { ok: true, how: "typed" };
   } catch (e) {
     return { ok: false, how: e instanceof Error ? e.message.split("\n")[0].slice(0, 120) : "error" };
