@@ -171,6 +171,15 @@ Design Systems Lead
     }
   });
 
+  it("reads a size or span hyphened onto a number word as a number, like '6-person' (#2548)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of ["Led a six-person design team across web and mobile.", "Ran a twelve-person sales org.", "Led a three-month redesign.", "Ran a two-day workshop for the board.", "Briefed forty-plus stakeholders."]) {
+      expect(bareOf(line), line).toBe(false);
+    }
+    for (const line of ["Built one-click checkout.", "Added two-factor sign-in."]) expect(bareOf(line), line).toBe(true);
+  });
+
   it("reads cut in half and by a third as a number, like halved (#1273)", () => {
     const bareOf = (line: string) =>
       recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);

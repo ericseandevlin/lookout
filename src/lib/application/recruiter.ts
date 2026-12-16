@@ -72,6 +72,7 @@ const WEAK_OPEN = new RegExp(
 // "Doubled sign-ups" states the scale too (#776).
 // A digit right after a letter is a name ("B2B", "HTML5", "S3"), and a number word hyphened onto a word
 // ("one-click", "two-factor") or "one of" is no count; "two-thirds" still is (#1265).
+// A size or a span hyphened on is a count, as "6-person" is: "six-person team", "three-month redesign", "forty-plus" (#2548).
 // Eleven to ninety too: "a team of twelve", "twenty-five studies" (#1299). "One-fifth" to "nine-tenths" too (#2454).
 const COUNT_WORDS =
   "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozen|hundreds?|thousands?|millions?|billions?|doubled|doubling|tripled|tripling|quadrupled|halved|halving|twice|(?:two|three|four|five|ten)fold";
@@ -82,7 +83,7 @@ const FRACTION = String.raw`\b(?:in|by)\s+half\b(?!-)|\bby\s+a\s+(?:third|quarte
 // (#2286).
 // "Six-figure deals", "a seven figure budget" too (#2454).
 const SCALE_WORDS = String.raw`\b(?:double|triple)-digits?\b|\bmulti-?(?:million|billion)\b|\b(?:quintupl|sextupl)(?:ed|ing)\b|\b(?:dozen|hundred|thousand|million|billion)-plus\b|\b(?:five|six|seven|eight|nine|ten)[\s-]figures?\b`;
-const HAS_NUMBER = new RegExp(`(?<![a-z])\\d|\\b(?:one(?!\\s+of\\b)|${COUNT_WORDS})\\b(?!-(?!(?:thirds?|quarters?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|halves|fold|one|two|three|four|five|six|seven|eight|nine)\\b))|${FRACTION}|${SCALE_WORDS}`, "i");
+const HAS_NUMBER = new RegExp(`(?<![a-z])\\d|\\b(?:one(?!\\s+of\\b)|${COUNT_WORDS})\\b(?!-(?!(?:thirds?|quarters?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|halves|fold|one|two|three|four|five|six|seven|eight|nine|persons?|people|members?|days?|weeks?|months?|years?|plus)\\b))|${FRACTION}|${SCALE_WORDS}`, "i");
 // A meeting, not a scale: "1:1s", "1-on-1s", "one-on-one coaching" say nothing about size or result (#1445).
 const ONE_ON_ONE = /(?<![\w:])(?:1|one)(?:\s*:\s*|-on-|\s+on\s+)(?:1|one)(?:['’]?s)?(?![\w:])/gi;
 // A date or a version, not a scale either: "the 2023 rebrand", "WCAG 2.1", "React 18", "Section 508", "COVID-19" (#1653).
