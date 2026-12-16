@@ -124,6 +124,9 @@ const CLOSED = [
   /\bwe (?:can(?:['’]|no)?t|couldn['’]t|could not|(?:are|were) unable to) find (?:that|this|the) (?:job|position|posting|role|opening|listing|vacancy)(?: you(?:['’]re| are| were)? (?:looking for|requested|wanted))?\s*(?:[.!?\n]|$)/i,
   // "We've filled this position", ending the sentence, so "we've filled this role twice before" stays open (#2150).
   /\bwe(?:['’]ve| have) (?:now |already )?filled (?:this|the) (?:job|position|role|opening|vacancy)\s*(?:[.!?\n]|$)/i,
+  // "The employer has closed this job", "The recruiter has removed this posting" (#2475). Only with "this" and ending the
+  // sentence, so a duty like "make sure the recruiter has closed the requisition in Workday" stays open.
+  /\b(?:employer|recruiter|company|advertiser|hiring (?:company|team|manager)) has (?:now |already )?(?:closed|filled|removed|withdrawn|deleted|archived|taken down) this (?:job|position|posting|role|opening|listing|vacancy|requisition|advert|advertisement)(?: (?:listing|posting|post|ad|advert))?\s*(?:[.!?\n]|$)/i,
   // "This job is not accepting new applications", but not from agencies or by email, as above (#1800).
   limited(/\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not accepting (any )?(new |further |more )?(applications|applicants|candidates|submissions)\b/i),
   // A banner alone on its line: "Position filled", "Job filled", "Not accepting applications" (#1800), "Job Not Available" (#2373),
