@@ -73,6 +73,20 @@ describe("finishMaster checks", () => {
     expect(r.uncertain.join("\n")).toMatch(/One line from your file didn't make it into the rebuild/);
   });
 
+  // PDF text often loses the space after the mark (#2463).
+  it.each(["•", "➢", "■", "\uf0b7"])("flags a dropped line written %sRan, with no space after the mark", (mark) => {
+    const src = `Lead, Acme New York, NY 2020 - 2024\n${mark}Shipped the checkout redesign to every market\n${mark}Ran the weekly design review for the whole org`;
+    const md = "## Experience\n### Lead, Acme | 2020 – 2024\n- Shipped the checkout redesign to every market";
+    const r = finishMaster(md, src);
+    expect(unplacedLines(r.md)).toEqual(["Ran the weekly design review for the whole org"]);
+  });
+
+  it("does not read a hyphenated or negative line as a bullet (#2463)", () => {
+    const src = "Lead, Acme New York, NY 2020 - 2024\n• Shipped the checkout redesign to every market\n-5% churn year over year after the redesign shipped";
+    const md = "## Experience\n### Lead, Acme | 2020 – 2024\n- Shipped the checkout redesign to every market";
+    expect(unplacedLines(finishMaster(md, src).md)).toEqual([]);
+  });
+
   it("leaves a correct rebuild alone", () => {
     const right = finishMaster(misread, source).md;
     const again = finishMaster(right, source);
