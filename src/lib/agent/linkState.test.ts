@@ -449,6 +449,25 @@ describe("a job post or advert that expired, closed or was archived (#1279)", ()
   });
 });
 
+describe("an advert that was withdrawn or removed (#2474)", () => {
+  it.each([
+    "This advert has been withdrawn.",
+    "This advert has been removed by the employer.",
+    "This advertisement has been withdrawn.",
+    "Sorry, this advert was removed.",
+    "This job advert has now been withdrawn.",
+  ])("reads %s as closed", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("gone");
+  });
+  it.each([
+    "After our TV advert was removed from air, you'll plan the relaunch. Apply now.",
+    "You'll check this advert has been removed from every channel once the campaign ends. Apply now.",
+    "Once this advert has been withdrawn, we will contact shortlisted candidates. Apply now.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Marketing Manager\nTEXT: ${text}`).state).toBe("open");
+  });
+});
+
 describe("stock closed-job pages (#1427)", () => {
   it.each([
     "This job no longer exists.",
