@@ -972,6 +972,32 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(false);
   });
 
+  it("drops board pages named '<title>-jobs', Remotive's and Adzuna's category pages, not their postings (#2572)", () => {
+    for (const u of [
+      "https://www.naukri.com/product-designer-jobs",
+      "https://www.naukri.com/product-designer-jobs-in-bangalore",
+      "https://startup.jobs/product-designer-jobs",
+      "https://www.careerjet.com/product-designer-jobs.html",
+      "https://jobspresso.co/remote-design-jobs/",
+      "https://www.jobsora.com/jobs-product-designer",
+      "https://remotive.com/remote-jobs/design",
+      "https://www.adzuna.co.uk/jobs/product-designer",
+      "https://www.adzuna.com/jobs?q=designer",
+      "https://acme.com/careers/engineering-jobs",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.naukri.com/job-listings-product-designer-acme-bangalore-5-to-8-years-011224001234",
+      "https://startup.jobs/senior-product-designer-acme-123456",
+      "https://remotive.com/remote-jobs/design/senior-product-designer-1234567",
+      "https://www.adzuna.co.uk/jobs/details/4567890123",
+      "https://www.adzuna.co.uk/details/4567890123",
+      "https://acme.com/careers/senior-designer",
+      "https://boards.greenhouse.io/acme/jobs/4001234005",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("drops an ATS board home that names no job", () => {
     for (const u of [
       "https://jobs.lever.co/acme",
