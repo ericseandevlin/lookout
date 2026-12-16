@@ -19,7 +19,9 @@ const unlabel = (s: string) => s.replace(/^\s*[A-Z][\w&/'-]*(\s+[\w&/'-]+){0,3}:
 // PDF text keeps the file's own marks: "➢", "■", "►", an en dash, a middle dot, and Word's Symbol and Wingdings bullets,
 // which come out as private-use characters (U+F0B7, U+F0A7, U+F0D8, U+F076, U+F0FC). Without them, a bullet the rebuild
 // dropped was never flagged (#2392).
-const BULLET = /^\s*[•●▪◦‣⁃∙·○■□▫►▸▹▶▷➢➤➣➔→✓✔◆◇♦❖*–—-]\s+/;
+// PDF text often loses the space after a glyph ("•Ran the team"); a dash, star or middle dot still needs one, so a
+// hyphenated word or "-5%" is not a bullet (#2463).
+const BULLET = /^\s*(?:[•●▪◦‣⁃○■□▫►▸▹▶▷➢➤➣➔→✓✔◆◇♦❖]\s*|[∙·*–—-]\s+)/;
 const KEY = 40;
 
 /** The file's text as one normalized string, with where each line starts in it. */
