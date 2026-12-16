@@ -1292,3 +1292,26 @@ describe("classifyPage: a status label says the job is closed (#2493)", () => {
     expect(classifyPage(200, page(label)).state).toBe("open");
   });
 });
+
+describe("classifyPage: a deactivated headline, the requested job, closed submissions (#2581)", () => {
+  it.each([
+    "Job posting has been deactivated",
+    "TITLE: Designer\nJob posting has been deactivated.",
+    "Sorry! Position has been deactivated by the employer.",
+    "The requested job could not be found.",
+    "The requested page cannot be found",
+    "Submissions for this role are closed",
+    "Submissions are now closed.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Submissions for this role are closed to agencies.",
+    "You will clean up deactivated accounts. The job has been deactivated in the old system and moved here.",
+    "Your job posting has been deactivated in error? Our support team can help.",
+    "Make sure the requested job can be found by search engines.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
