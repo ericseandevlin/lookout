@@ -63,6 +63,16 @@ describe("parseDraft", () => {
     expect(splitRole("Engineer, Acme | 2019-2021")).toEqual({ text: "Engineer, Acme", right: "2019-2021" });
   });
 
+  it("splits MM/YY dates and a two-digit end year off role lines (#2541)", () => {
+    for (const right of ["01/20 – 03/22", "1/20 - 3/22", "01/20 – Present", "2019 – 21", "2020-21", "Jan 2019 – 21"])
+      expect(splitRole(`Designer, Acme | ${right}`)).toEqual({ text: "Designer, Acme", right });
+    expect(splitRole("Designer, Acme, 01/20 – 03/22")).toEqual({ text: "Designer, Acme", right: "01/20 – 03/22" });
+    expect(splitRole("Designer, Acme 2019 – 21")).toEqual({ text: "Designer, Acme", right: "2019 – 21" });
+    // Not a fraction or a full date, and not a count after a year.
+    expect(splitRole("Designer, Acme | 24/7 support")).toEqual({ text: "Designer, Acme | 24/7 support" });
+    expect(splitRole("Designer, Acme | 13/20 – 03/22")).toEqual({ text: "Designer, Acme | 13/20 – 03/22" });
+  });
+
   it("keeps a month or season with a lone year (#2048)", () => {
     expect(splitRole("B.A., New York University, May 2020")).toEqual({ text: "B.A., New York University", right: "May 2020" });
     expect(splitRole("Design Intern, Acme, Summer 2019")).toEqual({ text: "Design Intern, Acme", right: "Summer 2019" });
