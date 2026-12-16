@@ -114,6 +114,33 @@ describe("keywords", () => {
     expect(hasKeyword("Used Angular", "AngularJS")).toBe(false);
   });
 
+  it("matches another common name for the same tool (#2539)", () => {
+    expect(hasKeyword("Built on Postgres", "PostgreSQL")).toBe(true);
+    expect(hasKeyword("Built on PostgreSQL", "Postgres")).toBe(true);
+    expect(hasKeyword("Deployed to K8s", "Kubernetes")).toBe(true);
+    expect(hasKeyword("Ran Kubernetes clusters", "K8s")).toBe(true);
+    expect(hasKeyword("Wrote Golang services", "Go")).toBe(true);
+    expect(hasKeyword("Wrote Go services", "Golang")).toBe(true);
+    expect(hasKeyword("Ran workloads on Google Cloud Platform", "GCP")).toBe(true);
+    expect(hasKeyword("Ran workloads on GCP", "Google Cloud")).toBe(true);
+    expect(hasKeyword("Moved to Amazon Web Services", "AWS")).toBe(true);
+    expect(hasKeyword("Designed RESTful APIs", "REST APIs")).toBe(true);
+    expect(hasKeyword("Designed REST APIs", "RESTful APIs")).toBe(true);
+    expect(hasKeyword("Owned the CICD pipelines", "CI/CD")).toBe(true);
+    expect(hasKeyword("Owned the CI/CD pipelines", "CICD")).toBe(true);
+    expect(hasKeyword("Modeled in MS Excel", "Microsoft Excel")).toBe(true);
+    expect(hasKeyword("Modeled in Microsoft Excel", "MS Excel")).toBe(true);
+    expect(hasKeyword("Led user experience design", "UX design")).toBe(true);
+    expect(hasKeyword("Led UX design", "user experience design")).toBe(true);
+    expect(hasKeyword("Ran a11y audits", "accessibility")).toBe(true);
+    // Not plain English, and not a part of another word.
+    expect(hasKeyword("Ready to go live", "Golang")).toBe(false);
+    expect(hasKeyword("Took a rest day", "RESTful")).toBe(false);
+    expect(hasKeyword("Earned an MS in HCI", "Microsoft Excel")).toBe(false);
+    expect(hasKeyword("Built on MySQL", "Postgres")).toBe(false);
+    expect(hasKeyword("Designed the UI kit", "user experience")).toBe(false);
+  });
+
   it("matches a name ending in an acronym or number split or closed up (#2529)", () => {
     expect(hasKeyword("Built dashboards in PowerBI", "Power BI")).toBe(true);
     expect(hasKeyword("Built dashboards in Power BI", "PowerBI")).toBe(true);
