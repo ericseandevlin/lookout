@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardListsHost, breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, ghJidBoards, ghJidOf, greenhouseJobPost, greenhouseToHtml, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
+import { boardListsHost, breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, ghJidBoards, ghJidOf, greenhouseJobPost, greenhouseToHtml, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, textAboveJobBody, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 import { stripBoilerplate } from "@/lib/application/posting";
 import { boardFromHtml } from "@/lib/application/scan";
@@ -550,5 +550,15 @@ describe("boardListsHost (#2242)", () => {
   });
   it("reads a list cut at the size limit", () => {
     expect(boardListsHost('{"jobs":[{"absolute_url":"https://stripe.com/jobs/search?gh_jid=1"},{"absolute_url":"htt', "stripe.com")).toBe(true);
+  });
+});
+
+describe("textAboveJobBody (#2460)", () => {
+  const body = `<div class="show-more-less-html__markup"><p>${"Lead design for our payments platform. ".repeat(8)}</p></div>`;
+  it("gives the text above the job box", () => {
+    expect(textAboveJobBody(`<section><h1>Designer</h1><figcaption>No longer accepting applications</figcaption></section>${body}`)).toMatch(/^Designer\n\s*No longer accepting applications$/);
+  });
+  it("is null with no job box", () => {
+    expect(textAboveJobBody("<div><p>No longer accepting applications</p></div>")).toBeNull();
   });
 });

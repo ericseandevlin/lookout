@@ -609,6 +609,16 @@ export function jobBody(html: string): string | null {
 }
 
 /**
+ * The page text above the job's own box, or null when the page has no such box. LinkedIn shows a closed job's "No longer
+ * accepting applications" in the top card there, which pageToText leaves out (#2460). The part nearest the box only.
+ */
+export function textAboveJobBody(html: string, maxChars = 3000): string | null {
+  if (!jobBody(html)) return null;
+  const m = JOB_BODY.exec(html);
+  return m ? htmlText(html.slice(0, m.index)).slice(-maxChars) : null;
+}
+
+/**
  * The job text Greenhouse keeps in the page's embedded Remix data (#2206). Some boards render only the application form
  * on job-boards.greenhouse.io; the description then lives in loaderData > jobPost (introduction, content, conclusion)
  * and nowhere in the markup. Returns that HTML when the page has no job__description box of its own, else null.

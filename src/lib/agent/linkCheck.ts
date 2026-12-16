@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { fetchPage, FetchError, pageToText } from "@/lib/ai/fetchPage";
+import { fetchPage, FetchError, pageToText, textAboveJobBody } from "@/lib/ai/fetchPage";
 import { ashbyOrgFromHtml, boardFromHtml, boardGuesses, detectAts } from "@/lib/application/scan";
 import { stripHidden } from "@/lib/application/posting";
 import { classifyPage, closedNote, sentToBoardHome, type LinkState } from "./linkState";
@@ -35,8 +35,12 @@ async function checkOnce(url: string): Promise<{ state: LinkState; reason: strin
     // The visible page only: pageToText puts JobPosting data first, and a long description there pushed a closed
     // posting's "no longer available" past the part classifyPage reads (#1026). Hidden elements go too: a template's
     // closed banner ships on every page and shows only once the job closes; read anyway, it closed live jobs (#1733).
-    const page = classifyPage(200, pageToText(stripHidden(html.replace(LD_JSON, " ")).html, 4000), finalUrl, redirects);
+    const visible = stripHidden(html.replace(LD_JSON, " ")).html;
+    const page = classifyPage(200, pageToText(visible, 4000), finalUrl, redirects);
     if (page.state !== "open") return page;
+    // A board's job box leaves out its top card, where LinkedIn says "No longer accepting applications" (#2460).
+    const top = textAboveJobBody(visible);
+    if (top && classifyPage(200, top).state === "gone") return { state: "gone", reason: "page says it's closed" };
     // A job sent up to its board's list of jobs is gone, though the list itself reads as open (#1928).
     if (sentToBoardHome(url, finalUrl)) return { state: "gone", reason: "the job board sent it to its list of jobs" };
     return (await embedVerdict(url, html)) ?? page;
