@@ -584,6 +584,15 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(pickOne("30 days", weeks)).toBe(-1);
     expect(pickOne("1 month", ["7 days", "14 days", "30 days"])).toBe(-1);
   });
+  it("reads a month as 4 weeks between months and weeks (#2560)", () => {
+    expect(pickOne("1 month", ["Immediately", "2 weeks", "4 weeks", "More than 4 weeks"])).toBe(2);
+    expect(pickOne("4 weeks", ["Less than 1 month", "1 month", "2 months"])).toBe(1);
+    expect(pickOne("2 months", ["1-4 weeks", "5-8 weeks", "9+ weeks"])).toBe(1);
+    expect(pickOne("3 months", ["Up to 4 weeks", "4-12 weeks", "More than 12 weeks"])).toBe(1);
+    // Years still convert through 52 weeks and 12 months.
+    expect(pickOne("26 weeks", ["Less than 1 year", "1-2 years"])).toBe(0);
+    expect(pickOne("18 months", ["0-1 years", "1-3 years"])).toBe(1);
+  });
   it("reads a pay answer against pay bands (#2322)", () => {
     const bands = ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999", "$200,000 or more"];
     for (const a of ["$150,000", "150000", "150,000", "$150k", "$150,000 per year", "$150,000.00", "$150k/yr", "USD 150,000", "150000 USD"]) expect(pickOne(a, bands), a).toBe(2);
