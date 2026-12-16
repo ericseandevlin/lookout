@@ -85,12 +85,14 @@ const CLOSED = [
   // "This/the X cannot be found" only as the end of the sentence, so "the job cannot be found on other boards" stays open.
   // "The page you requested does not exist." too, ending the sentence (#1754).
   // "The job you requested was not found.", "Sorry, the job you are looking for was not found." too, ending the sentence (#2558).
+  // "The requested job could not be found." too (#2581).
   /\b(job|position|posting|role|page|opening|listing|vacancy|requisition)( post| posting| ad| listing)? you(?:(?:['’]re| are| were) looking for|(?:['’]ve| have)? requested) (?:was|has been|is) not found\s*(?:[.!?\n]|$)/i,
-  /\b(page|job|position|posting) you(['’]ve| have)? requested (does not|doesn['’]t|no longer) exists?\s*(?:[.!?\n]|$)|\b(page|job|position|posting) you(['’]ve| have)? requested (could not|cannot|can['’]t) be found|\b(this|the) (page|job|position|posting) (could not|cannot|can['’]t) be found\s*(?:[.!?\n]|$)/i,
+  /\b(page|job|position|posting) you(['’]ve| have)? requested (does not|doesn['’]t|no longer) exists?\s*(?:[.!?\n]|$)|\b(page|job|position|posting) you(['’]ve| have)? requested (could not|cannot|can['’]t) be found|\b(this|the)( requested)? (page|job|position|posting) (could not|cannot|can['’]t) be found\s*(?:[.!?\n]|$)/i,
   // Careers sites usually render a curly apostrophe (#734). "The page you were looking for" too (#1692).
   /(the )?(job|position|page) you(['’]re| are| were) looking for (is no longer|could not be|can(['’]|no)t be) (available|found)/i,
   // Not "Applications for this role are closed to agencies" (#1103). Any noun for the job: "this vacancy" too (#1158).
-  /applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is|have) (now )?closed\b(?! to\b)/i,
+  // "Submissions for this role are closed" the same way (#2581).
+  /(?:applications|submissions) (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is|have) (now )?closed\b(?! to\b)/i,
   // "Applications are no longer being accepted", but not from agencies or by email, as above (#1158). "Applications for
   // this position are no longer being accepted" too (#1732).
   // "Applications are no longer accepted" without "being" too (#2157).
@@ -119,7 +121,8 @@ const CLOSED = [
   // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
   // "This job is inactive", "This job has been deactivated by the employer", "This job is no longer listed" too, ending the
   // sentence the same way, so "this role is inactive until Q2" stays open (#2150). "On our careers site" may end it (#2398).
-  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted|taken offline)|is no longer (?:listed|published))(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?(?:\s+(?:on|at) (?:our|this|the) (?:careers? (?:site|page)|web ?site|site|job board|board))?\s*(?:[.!?\n]|$)/i,
+  // A headline with no "this" or "the", "Job posting has been deactivated", at the start of a line or sentence (#2581).
+  /(?:\b(this|the) |(?:^|[\n.!?:])\s*)(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:is (currently |now )?(?:unavailable|inactive)|(?:is|was|has been) (?:now )?(?:deactivated|unlisted|taken offline)|is no longer (?:listed|published))(?:\s+by (?:the |this )?(?:employer|company|recruiter|hiring (?:team|company)))?(?:\s+(?:on|at) (?:our|this|the) (?:careers? (?:site|page)|web ?site|site|job board|board))?\s*(?:[.!?\n]|$)/i,
   // "This job may have been removed or filled", "this position may have been filled or removed", ending the sentence, so
   // "this job may have been posted on other sites" stays open (#2398).
   /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)? (?:may|might) have been (?:removed|filled|closed|deleted|taken down|expired)(?:,? (?:or|and) (?:removed|filled|closed|deleted|taken down|expired))?\s*(?:[.!?\n]|$)/i,
