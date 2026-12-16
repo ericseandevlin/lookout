@@ -132,6 +132,14 @@ describe("rangeBasis", () => {
     expect(rangeBasis("Salary: $100,000 - $140,000")).toBeNull();
   });
 
+  it("reads 'inclusive of bonus' as total and 'exclusive of bonus' as base (#2546)", () => {
+    expect(rangeBasis("The salary range for this role is $150,000 - $180,000, inclusive of bonus.")).toBe("total");
+    expect(rangeBasis("Pay range: $150,000 - $180,000 (inclusive of commission).")).toBe("total");
+    expect(rangeBasis("The salary range for this role is $150,000 - $180,000, exclusive of bonus.")).toBe("base");
+    expect(rangeBasis("The salary range is $150,000 - $180,000 and is not inclusive of bonus.")).toBe("base");
+    expect(rangeBasis("Salary: $150,000 - $180,000. Our offices are exclusive of pets.")).toBeNull();
+  });
+
   it("reads 'Bonus is included in this range' as total cash (#1566)", () => {
     expect(rangeBasis("Salary range: $150,000 - $180,000. Bonus is included in this range.")).toBe("total");
     expect(rangeBasis("The pay range is $150,000 - $180,000. Commission is included in the range.")).toBe("total");
