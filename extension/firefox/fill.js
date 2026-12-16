@@ -413,7 +413,7 @@
       if ((m = t.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return { lo: +m[1], hi: Infinity, loIn: true, hiIn: false };
       if ((m = t.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return { lo: +m[1], hi: Infinity, loIn: false, hiIn: false };
       if ((m = t.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: false };
-      if ((m = t.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: true };
+      if ((m = t.match(new RegExp(`^(?:up to|at most|within) ${N}$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: true };
       if ((m = t.match(new RegExp(`^(?:at least|minimum|min) ${N}$`)))) return { lo: +m[1], hi: Infinity, loIn: true, hiIn: false };
       // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
       if ((m = t.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: true };

@@ -125,6 +125,7 @@ export const sameOption = (answer: string, options: string[]): string | undefine
  * (#1549). An answer that is a band picks the option naming the same band: "3 to 5 years" is "3-5 years" (#2447).
  * A percentage is a unit too: "50%" is "26-50%", and when bands nest the tightest wins, so "25%" is "Up to 25%" (#2446).
  * With no option naming the same band, an answer band held whole by one option picks it: "15+ years" is "10+ years" (#2486).
+ * "Within 2 weeks" is up to 2 weeks, so a "2 weeks" notice picks it (#2583).
  * fill.js carries the same rule.
  */
 export function inRange(answer: string, labels: string[]): number {
@@ -200,7 +201,7 @@ export function inRange(answer: string, labels: string[]): number {
     if ((m = t.match(new RegExp(`^${N} ?(?:\\+|or more|or above|or over|and (?:above|up|over|more)|plus)$`)))) return { lo: +m[1], hi: Infinity, loIn: true, hiIn: false };
     if ((m = t.match(new RegExp(`^(?:more than|over|greater than|above) ${N}$`)))) return { lo: +m[1], hi: Infinity, loIn: false, hiIn: false };
     if ((m = t.match(new RegExp(`^(?:less than|under|fewer than|below) ${N}$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: false };
-    if ((m = t.match(new RegExp(`^(?:up to|at most) ${N}$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: true };
+    if ((m = t.match(new RegExp(`^(?:up to|at most|within) ${N}$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: true };
     if ((m = t.match(new RegExp(`^(?:at least|minimum|min) ${N}$`)))) return { lo: +m[1], hi: Infinity, loIn: true, hiIn: false };
     // "1 year or less", "2 years or fewer", "$100,000 and under" (#2331).
     if ((m = t.match(new RegExp(`^${N} ?(?:or|and) (?:less|fewer|under|below)$`)))) return { lo: -Infinity, hi: +m[1], loIn: false, hiIn: true };
