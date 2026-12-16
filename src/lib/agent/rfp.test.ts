@@ -303,6 +303,12 @@ describe("discoverRfp (#272)", () => {
     completeJSON.mockImplementationOnce(async () => ({ finds: [fit(1, { score: 3 })] }));
     await discoverRfp(searchId, userId, "manual");
     expect((await board()).map((r) => [r.opportunities.fingerprint, r.user_opportunities.score])).toEqual([["sam:n2", 3]]);
+    expect((await runs())[0].report?.tally.unscored).toBe(1);
+  });
+
+  it("reports nothing unscored when every notice gets a score (#2506)", async () => {
+    await discoverRfp(searchId, userId, "manual");
+    expect((await runs())[0].report?.tally.unscored).toBe(0);
   });
 
   it("leaves out a notice valued under the floor (#740)", async () => {

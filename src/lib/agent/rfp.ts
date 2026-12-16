@@ -200,6 +200,9 @@ export async function discoverRfp(searchId: string, userId: string, trigger: "sc
     const scored = await scoreRfps(ctx, items, usage);
     await progress(run.id, 95, "Saving new finds");
     const tally = await saveRfps(ctx, scored);
+    // A notice from a failed batch or one the reply skipped got no score; the report says so, as for jobs (#2506, like #1456).
+    // scoreRfps keeps one entry per notice, so the difference is the count.
+    tally.unscored = items.length - scored.length;
     await progress(run.id, 100, tally.added ? `Added ${tally.added} new ${tally.added === 1 ? "solicitation" : "solicitations"}` : "No new solicitations this time");
     const searched = [...queries.map((q) => `SAM.gov ${q.get("ncode") ? `NAICS ${q.get("ncode")}` : "all NAICS"}`), ...portals.map((p) => `${p.name} open solicitations`)];
     const report = makeReport(ctx, { queries: searched, results: raw.length + portalRaw.flat().length, picked: items.length, read: items.length, tally });
