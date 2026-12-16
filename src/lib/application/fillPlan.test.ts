@@ -553,6 +553,19 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     // A word that is no number is left alone.
     expect(inRange("No one", words)).toBe(-1);
   });
+  it("reads 'a year' in an option or answer as 1 year (#2521)", () => {
+    const a = ["Less than a year", "1-3 years", "3-5 years", "5+ years"];
+    for (const t of ["0.5", "6 months", "Less than 1 year", "<1 year"]) expect(pickOne(t, a), t).toBe(0);
+    expect(pickOne("2", a)).toBe(1);
+    expect(pickOne("0.5", ["Under a year", "1-2 years"])).toBe(0);
+    expect(pickOne("Less than a year", ["<1 year", "1-3 years"])).toBe(0);
+    expect(pickOne("1", ["A year or less", "2-4 years"])).toBe(0);
+    expect(pickOne("30 minutes", ["Less than an hour", "1-2 hours"])).toBe(-1);
+    expect(pickOne("0.5 hours", ["Less than an hour", "1-2 hours"])).toBe(0);
+    // A pay "a year" after a number is still the pay, not a band of one year.
+    expect(pickOne("$150,000 a year", ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999"])).toBe(2);
+    expect(pickOne("$150k a year", ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999"])).toBe(2);
+  });
   it("reads a pay answer against pay bands (#2322)", () => {
     const bands = ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999", "$200,000 or more"];
     for (const a of ["$150,000", "150000", "150,000", "$150k", "$150,000 per year", "$150,000.00", "$150k/yr", "USD 150,000", "150000 USD"]) expect(pickOne(a, bands), a).toBe(2);
