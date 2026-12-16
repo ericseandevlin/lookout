@@ -123,8 +123,8 @@ const BOTH = /(?<![\p{L}\p{N}])(?:r[eé]sum[eé]|cv)\s*(?:\/|&|\+|and|or)\s*(?:(
 const RESUME_TAIL = /^\s*(?:(?:\/|or|and|&)\s*(?:r[eé]sum[eé]|cv|curriculum vitae)\s*)?(?:(?:file|upload|attachment|document|link|url)\s*)?(?:\([^)]*\)\s*)?[*:]?\s*$/iu;
 // "Mobile Phone", "Cell Phone" and "Home Phone" are the phone too; they come first so the whole name is the field (#1412).
 // "Legal First Name", "Surname" and "Zip Code" are basic fields too (#1489). So are "Street Address", "State", "Province" and
-// "Country" (#1826). "Postcode", "Telephone" and "Town" too (#1892).
-const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:legal )?(?:first name|last name|full name|name)|preferred (first )?name|given name|family name|surname|middle name|zip(?: code)?|postal code|postal(?=\s*\/)|post code|postcode|email|e-mail|telephone(?: number)?|phone|phone number|mobile|linkedin( profile| url)?|website|portfolio( url| link)?|github( url)?|current company|current location|location|city|town|street address|address|state|province|country)\b/i;
+// "Country" (#1826). "Postcode", "Telephone" and "Town" too (#1892). "Full Legal Name" and "Middle Initial" too (#2469).
+const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:legal )?(?:first name|last name|full name|name)|full legal name|preferred (first )?name|given name|family name|surname|middle (?:name|initial)|zip(?: code)?|postal code|postal(?=\s*\/)|post code|postcode|email|e-mail|telephone(?: number)?|phone|phone number|mobile|linkedin( profile| url)?|website|portfolio( url| link)?|github( url)?|current company|current location|location|city|town|street address|address|state|province|country)\b/i;
 
 /**
  * A basic field is just its name ("Email address", "Current Location (City, State)"). Fields are approved
