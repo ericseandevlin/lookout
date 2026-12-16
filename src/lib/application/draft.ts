@@ -194,6 +194,10 @@ export function hasKeyword(text: string, keyword: string): boolean {
   const k = keyword.trim();
   const tail = splitTail(k);
   if (tail && wordsIn(text, tail)) return true;
+  // A pair in the other order: "UX/UI" is "UI/UX", "Agile/Scrum" is "Scrum/Agile" (#2540). Parts of 2 letters or more, so
+  // "A/B testing" stays as written.
+  const swapped = k.replace(/(?<![A-Za-z0-9/])([A-Za-z]{2,})\s*\/\s*([A-Za-z]{2,})(?![A-Za-z0-9/])/, "$2/$1");
+  if (swapped !== k && wordsIn(text, swapped)) return true;
   const js = /^([a-z][a-z0-9]*?)(?:\.js|js)$/i.exec(k);
   const base = js ? js[1] : /^[a-z][a-z0-9]*$/i.test(k) ? k : null;
   if (base && [`${base}.js`, `${base}js`].some((v) => v.toLowerCase() !== k.toLowerCase() && wordsIn(text, v))) return true;
