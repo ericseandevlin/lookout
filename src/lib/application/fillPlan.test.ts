@@ -609,6 +609,23 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(inRange("£100,000+", ["$50,000-$99,999", "$100,000+"])).toBe(-1);
     expect(inRange("1-2 years", ["0-2 years", "3-5 years"])).toBe(-1);
   });
+  it("reads a percentage as a unit, and the tightest of nested bands wins (#2446)", () => {
+    const bands = ["0-25%", "26-50%", "51-75%", "76-100%"];
+    expect(pickOne("50%", bands)).toBe(1);
+    expect(pickOne("50", bands)).toBe(1);
+    expect(pickOne("50 percent", bands)).toBe(1);
+    expect(sameOption("50%", bands)).toBe("26-50%");
+    const upTo = ["0%", "Up to 25%", "Up to 50%", "More than 50%"];
+    expect(pickOne("25%", upTo)).toBe(1);
+    expect(pickOne("0%", upTo)).toBe(0);
+    expect(pickOne("40%", upTo)).toBe(2);
+    expect(pickOne("60%", upTo)).toBe(3);
+    // A percent answer never lands on a years band.
+    expect(inRange("50%", ["0-49 years", "50+ years"])).toBe(-1);
+    // Nested years bands pick the tightest too; bands that only overlap still pick nothing.
+    expect(inRange("1", ["Up to 1 year", "Up to 3 years", "Over 3 years"])).toBe(0);
+    expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
+  });
   it("reads only a number or a band: '7+ years' and words pick nothing, and '12' is never '1-2' (#1549)", () => {
     expect(inRange("7+ years", years)).toBe(-1);
     expect(inRange("About seven", years)).toBe(-1);
