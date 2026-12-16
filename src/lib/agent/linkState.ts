@@ -43,11 +43,11 @@ const CLOSED = [
   // Not "the opportunity to work fully remote is no longer available": the noun leads into something else (#1007).
   // Not "This role is no longer available as fully remote" or "no longer available in Austin": the job changed, it did not
   // end (#1494).
-  // UK "This advert is no longer available" too (#2461).
-  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?(?:(?:job|role|position) )?)\b(job|position|posting|role|opening|requisition|listing|vacancy|opportunity|page|advert|advertisement)\b(?!\s+to\b)[^.!?\n]{0,30}?\bno longer (available|active|posted|live|open(?! to\b))\b(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)/i,
+  // UK "This advert is no longer available" too (#2461). Seek's "This job is no longer advertised" too (#2550).
+  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?(?:(?:job|role|position) )?)\b(job|position|posting|role|opening|requisition|listing|vacancy|opportunity|page|advert|advertisement)\b(?!\s+to\b)[^.!?\n]{0,30}?\bno longer (available|active|posted|advertised|live|open(?! to\b))\b(?!\s+(?:as|in|at)\b|\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+for\s+(?:fully\s+)?(?:remote|hybrid|on-?site)\b|\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)/i,
   // "Open" likewise: "Our San Francisco office is no longer open" is about the office (#1298).
   // A colon starts one only after a status label: "Visa sponsorship: No longer available" is about the visa (#1007).
-  /(?:^|[.!?\n]\s*|\b(?:text|status|job status|posting status|job|posting|position|role):\s*)(?:sorry[,!]?\s*)?no longer (available|active|posted|live|open(?! to\b))\b(?!\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)/im,
+  /(?:^|[.!?\n]\s*|\b(?:text|status|job status|posting status|job|posting|position|role):\s*)(?:sorry[,!]?\s*)?no longer (available|active|posted|advertised|live|open(?! to\b))\b(?!\s+(?:to|for)\s+(?:[\w’'-]+\s+){0,3}?(?:candidates|applicants|people|persons|residents|anyone|those|individuals|workers|contractors|students|graduates|citizens|employees)\b)/im,
   // Not "open until the position has been filled" or "once the position has been filled, this posting will be removed" (#903).
   // Built In's "Sorry, this job was removed at 3:14 a.m. ...": "was" with filled, closed or removed only, so "this role was
   // available to remote candidates" stays open (#1271). "Has been archived" and "was archived" too (#1279).
@@ -96,10 +96,10 @@ const CLOSED = [
   // "This job posting has closed", "This vacancy has now closed", "Job Closed", but not "closed to contractors" (#760),
   // a live page's "Position Closed Date: 11/30" label or "closed-loop" (#832).
   // "This job post is closed" and "This job advert has now closed" too (#1279). "This job opening is closed" and
-  // "This requisition is closed" (#1361).
+  // "This requisition is closed" (#1361). USAJOBS' "This job announcement has closed" (#2550).
   // Not a duty about other jobs: "every requisition is closed out", "each role is closed in Greenhouse", "the opportunity is
   // closed won" (#1493).
-  /(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)\b(job|posting|position|role|vacancy|opportunity|listing|advert|advertisement|opening|requisition)( posting| post| ad| advert| advertisement| opening)? (is |has )?(now )?closed\b(?! to\b|[- ]?date\b|-|\s+(?:out|won|lost)\b)/i,
+  /(?<!\b(?:each|every|any|all|no|which|whether) (?:(?:job|role|position) )?)\b(job|posting|position|role|vacancy|opportunity|listing|advert|advertisement|opening|requisition)( posting| post| ad| advert| advertisement| opening| announcement)? (is |has )?(now )?closed\b(?! to\b|[- ]?date\b|-|\s+(?:out|won|lost)\b)/i,
   // "This job is closed to new applicants", "This position is now closed to further applications": closed to everyone new,
   // not to one group as in "closed to contractors" above, and not from agencies or by email (#1754).
   /\b(job|posting|position|role|vacancy|opportunity|listing|advert|opening|requisition)( posting| post| ad| advert| opening)? (is |has )?(now )?(been )?closed to (all )?(new|further|additional|any more|more) (applicants|applications|candidates|submissions)\b(?!,? (from|via|by|through)\b)/i,

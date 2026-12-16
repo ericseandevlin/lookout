@@ -468,6 +468,22 @@ describe("an advert that was withdrawn or removed (#2474)", () => {
   });
 });
 
+describe("Seek's no longer advertised and USAJOBS' announcement has closed (#2550)", () => {
+  it.each([
+    "This job is no longer advertised.\nJobs remain on SEEK for 30 days, unless removed by the advertiser.",
+    "This job announcement has closed\nSearch for similar jobs",
+    "This vacancy announcement is closed.",
+  ])("reads %s as closed", (text) => {
+    expect(classifyPage(200, `TITLE: Visual Information Specialist\nTEXT: ${text}`).state).toBe("gone");
+  });
+  it.each([
+    "This announcement closes on 12/31/2026. Apply now.",
+    "The pay for this role is no longer advertised as a band; ask us. Apply now.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Visual Information Specialist\nTEXT: ${text}`).state).toBe("open");
+  });
+});
+
 describe("stock closed-job pages (#1427)", () => {
   it.each([
     "This job no longer exists.",
