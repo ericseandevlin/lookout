@@ -142,6 +142,13 @@ export function otherNumber(term: string): string | null {
   return `${head}${w}s`;
 }
 
+/** "X testing" as "X test" and "X tests", and "X test" or "X tests" as "X testing" (#2528). Empty for any other keyword. */
+export function testForms(term: string): string[] {
+  const m = /^(.*\S\s+)(testing|tests?)$/i.exec(term.trim());
+  if (!m) return [];
+  return /^testing$/i.test(m[2]) ? [`${m[1]}test`, `${m[1]}tests`] : [`${m[1]}testing`];
+}
+
 /**
  * The person's own line that backs a term, or null. Their note for that skill first (their words for
  * exactly this), then a resume line that names the term, then the line the model cited, but only if
@@ -157,6 +164,9 @@ export function namesKeyword(line: string, term: string) {
   // One or many of the same thing: "built the construction cost estimate" backs "construction cost estimates" (#1662).
   const other = otherNumber(term);
   if (other && hasKeyword(line, other)) return true;
+  // The act and the thing: "ran usability tests" backs "usability testing", and "usability testing" backs "usability tests"
+  // (#2528). Only the last word, and only after at least one other word, so "Testing" alone stays exact.
+  if (testForms(term).some((t) => hasKeyword(line, t))) return true;
   // "US GAAP" is the GAAP a US resume means: "GAAP, SOX controls" backs it (2026-12-10 walkthrough). Only an acronym after it.
   const us = /^u\.?s\.?\s+([A-Z]{3,})$/i.exec(term.trim());
   if (us && us[1] === us[1].toUpperCase() && hasKeyword(line, us[1])) return true;
