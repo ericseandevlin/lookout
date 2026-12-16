@@ -121,19 +121,40 @@ export function liftHeadline(line: string): { headline?: string; rest: string } 
 
 export type ContactPart = { text: string; href?: string };
 
-/** Split a contact line into its pieces and make each one a link where it is one. */
+// A label before a value: "Email: jane@x.com", "LinkedIn: linkedin.com/in/jane" (#2481).
+const LABEL = /^(?:e-?mail|phone|tel|mobile|cell|linkedin|github|portfolio|website|web|site)\s*:\s*/i;
+
+/** Where a contact piece links to, or nothing when it is not an email, phone or URL. A label before the value is fine. */
+function linkFor(piece: string): string | undefined {
+  const text = piece.replace(LABEL, "");
+  if (/^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(text)) return `mailto:${text}`;
+  const digits = text.replace(/[^\d+]/g, "");
+  if (/^\+?[\d\s().-]{10,}$/.test(text) && digits.replace("+", "").length >= 10) return `tel:${digits}`;
+  if (/^(https?:\/\/)?(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text)) return /^https?:/.test(text) ? text : `https://${text}`;
+}
+
+/**
+ * Split a contact line into its pieces and make each one a link where it is one. Commas split too, but only around a
+ * link: "jane@x.com, (555) 123-4567" is two pieces, while "New York, NY" stays one (#2481).
+ */
 export function contactParts(line: string): ContactPart[] {
-  return line
-    .split(/\s+[•|·]\s+|\s{2,}/)
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .map((text) => {
-      if (/^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(text)) return { text, href: `mailto:${text}` };
-      const digits = text.replace(/[^\d+]/g, "");
-      if (/^\+?[\d\s().-]{10,}$/.test(text) && digits.replace("+", "").length >= 10) return { text, href: `tel:${digits}` };
-      if (/^(https?:\/\/)?(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text)) return { text, href: /^https?:/.test(text) ? text : `https://${text}` };
-      return { text };
-    });
+  const out: ContactPart[] = [];
+  for (const piece of line.split(/\s+[•|·]\s+|\s{2,}/).map((t) => t.trim()).filter(Boolean)) {
+    let plain: string[] = [];
+    const flush = () => {
+      if (plain.length) out.push({ text: plain.join(", ") });
+      plain = [];
+    };
+    for (const sub of piece.split(/,\s+/)) {
+      const href = linkFor(sub);
+      if (href) {
+        flush();
+        out.push({ text: sub, href });
+      } else plain.push(sub);
+    }
+    flush();
+  }
+  return out;
 }
 
 export const TEMPLATES = ["classic", "modern", "cool"] as const;
