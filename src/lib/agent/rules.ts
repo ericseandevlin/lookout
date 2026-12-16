@@ -814,8 +814,9 @@ const jobsSearch = (url: URL) =>
  */
 const AREA_PATH = /\/(?:career-areas?|job-categor(?:y|ies)|categor(?:y|ies)|departments?|job-famil(?:y|ies)|locations?|city|state)\/[^/?#]+/i;
 const AREA_PAGE = /\/[^/]*-(?:careers|jobs)\/?$/i;
+// The ID must be in the path or a job parameter: a page number ("?from=1350") names no job.
 const areaPage = (url: URL) => {
-  if (NAMES_ID.test(url.pathname + url.search)) return false;
+  if (NAMES_ID.test(url.pathname) || url.search.slice(1).split("&").some((p) => JOB_PARAM.test(pairName(p)))) return false;
   return AREA_PATH.test(url.pathname) || AREA_PAGE.test(url.pathname);
 };
 

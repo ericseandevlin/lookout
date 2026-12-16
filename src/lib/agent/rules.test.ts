@@ -1088,6 +1088,8 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       "https://www.ayahealthcare.com/healthcare-jobs/nursing/registered-nurse/state/ohio/city/columbus/",
       "https://acme.com/careers/departments/engineering",
       "https://acme.com/careers/category/nursing",
+      // A page number is not a job ID.
+      "https://jobs.trinity-health.org/c/nursing-jobs?from=1350&s=1",
     ])
       expect(listPage(u), u).toBe(true);
     for (const u of [
@@ -1097,6 +1099,7 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       "https://jobs.clevelandclinic.org/job/24077315/coordinator-surgery-special-unit-columbus-oh/",
       "https://acme.com/careers/locations/columbus/charge-nurse-icu-48213",
       "https://careers.acme.com/nursing",
+      "https://acme.com/careers/nursing-jobs?jobId=4401",
     ])
       expect(listPage(u), u).toBe(false);
   });
