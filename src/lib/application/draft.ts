@@ -183,8 +183,20 @@ const norm = (s: string) => ` ${s.toLowerCase().replace(/\.(?![a-z0-9])/g, " ").
 // A hyphen inside a word dropped: "e-commerce" is "ecommerce" and "front-end" is "frontend" (#2278).
 const joined = (s: string) => s.replace(/(?<=[a-z0-9])-(?=[a-z0-9])/gi, "");
 
-/** Does the text contain the keyword, as whole words? A compound matches hyphenated or closed up (#2278). */
+/**
+ * Does the text contain the keyword, as whole words? A compound matches hyphenated or closed up (#2278). A JavaScript
+ * tool matches as "X.js" or "XJS" too: "React" is backed by "React.js" and "ReactJS", and "Node.js" by "NodeJS" (#2484).
+ * Not the bare name for an "X.js" keyword: "Next.js" is not backed by the word "next".
+ */
 export function hasKeyword(text: string, keyword: string): boolean {
+  if (wordsIn(text, keyword)) return true;
+  const k = keyword.trim();
+  const js = /^([a-z][a-z0-9]*?)(?:\.js|js)$/i.exec(k);
+  const base = js ? js[1] : /^[a-z][a-z0-9]*$/i.test(k) ? k : null;
+  return !!base && [`${base}.js`, `${base}js`].some((v) => v.toLowerCase() !== k.toLowerCase() && wordsIn(text, v));
+}
+
+function wordsIn(text: string, keyword: string): boolean {
   const k = norm(keyword).trim();
   if (k && norm(text).includes(` ${k} `)) return k.length > 2 || shortWordIn(text, k);
   const jk = joined(keyword);

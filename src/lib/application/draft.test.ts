@@ -100,6 +100,20 @@ describe("withLinkedin (#736)", () => {
 });
 
 describe("keywords", () => {
+  it("matches a JavaScript tool written with .js or JS (#2484)", () => {
+    expect(hasKeyword("Used React.js and Redux", "React")).toBe(true);
+    expect(hasKeyword("Built ReactJS apps", "React")).toBe(true);
+    expect(hasKeyword("Built UI in Vue.js.", "Vue")).toBe(true);
+    expect(hasKeyword("Shipped NodeJS APIs", "Node.js")).toBe(true);
+    expect(hasKeyword("Shipped Node.js APIs", "NodeJS")).toBe(true);
+    expect(hasKeyword("Shipped Node.js APIs", "node.js")).toBe(true);
+    // Not the bare name for an X.js keyword, and not a word that only starts the same.
+    expect(hasKeyword("Planned the next release", "Next.js")).toBe(false);
+    expect(hasKeyword("Ran Express delivery", "Express.js")).toBe(false);
+    expect(hasKeyword("Reactive programming", "React")).toBe(false);
+    expect(hasKeyword("Used Angular", "AngularJS")).toBe(false);
+  });
+
   it("matches whole words, ignoring case and punctuation", () => {
     expect(hasKeyword("Led design systems at scale.", "Design Systems")).toBe(true);
     // A compound hyphenated on one side and closed on the other (#2278).
