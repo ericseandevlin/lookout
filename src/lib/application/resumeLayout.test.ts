@@ -83,6 +83,23 @@ describe("contactParts", () => {
       { text: "linkedin.com/in/ericseandev", href: "https://linkedin.com/in/ericseandev" },
     ]);
   });
+
+  it("links a labeled piece and splits a comma list around links (#2481)", () => {
+    expect(contactParts("Email: jane@x.com | Phone: 555-123-4567 | LinkedIn: linkedin.com/in/jane")).toEqual([
+      { text: "Email: jane@x.com", href: "mailto:jane@x.com" },
+      { text: "Phone: 555-123-4567", href: "tel:5551234567" },
+      { text: "LinkedIn: linkedin.com/in/jane", href: "https://linkedin.com/in/jane" },
+    ]);
+    expect(contactParts("New York, NY, jane@x.com, (555) 123-4567, linkedin.com/in/jane")).toEqual([
+      { text: "New York, NY" },
+      { text: "jane@x.com", href: "mailto:jane@x.com" },
+      { text: "(555) 123-4567", href: "tel:5551234567" },
+      { text: "linkedin.com/in/jane", href: "https://linkedin.com/in/jane" },
+    ]);
+    // A label on text that is no link stays plain, and a city with no link beside it stays whole.
+    expect(contactParts("Location: Brooklyn, NY")).toEqual([{ text: "Location: Brooklyn, NY" }]);
+    expect(contactParts("Website: coming soon")).toEqual([{ text: "Website: coming soon" }]);
+  });
 });
 
 describe("header order", () => {
