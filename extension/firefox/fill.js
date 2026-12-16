@@ -375,8 +375,12 @@
         .replace(/^(?:>=|=>|≥)\s*/, "at least ")
         .replace(/^<\s*/, "less than ")
         .replace(/^>\s*/, "more than ");
+    // "About 4 years", "approximately 7", "~4 years" and "7 years or so" are the number itself (#2487). Not "nearly" or "almost",
+    // which sit just under it.
+    const hedged = (t) =>
+      t.replace(/^(?:about|around|approximately|approx\.?|roughly|circa|ca\.|c\.|~|≈)\s*(?=[$£€]?\d)/, "").replace(/(\d[^,;]*?)\s*,?\s*(?:approx\.?|approximately|or so)$/, "$1");
     const read = (t) => {
-      const { text: raw, cur } = money(comparator(norm(t)).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
+      const { text: raw, cur } = money(comparator(hedged(norm(t))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
       // "50%", "50 %" and "50 percent" are 50 with the unit percent, so "50%" is "26-50%" (#2446).
       const s = raw.replace(/\s*%|\bper ?cent(?:age)?\b/g, " percent ");
       const u = (s.match(UNIT) || [])[1];
