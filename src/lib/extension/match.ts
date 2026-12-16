@@ -115,6 +115,12 @@ export function jobKey(raw: string | null | undefined): string | null {
     /(^|\.)bamboohr\.com$/.test(host) &&
     (u.pathname.match(/^\/careers\/(\d+)(?:\/apply)?\/?$/i)?.[1] ?? (/^\/jobs\/view\.php$/i.test(u.pathname) ? u.searchParams.get("id")?.match(/^\d+$/)?.[0] : undefined));
   if (bamboo) return `bamboohr:${host}:${bamboo}`;
+  // AppliTrack (#2439): a district's posting is <district>/onlineapp/default.aspx?AppliTrackJobId=<id> and its form
+  // _application.aspx?posJobCodes=<id>. The path names the district; only the query names the job, so it joins the key.
+  const appliParam = (name: string) => [...u.searchParams].find(([k]) => k.toLowerCase() === name)?.[1].match(/^\d+$/)?.[0];
+  const appli =
+    /(^|\.)applitrack\.com$/.test(host) && /\/onlineapp\/(?:default|_application)\.aspx$/i.test(u.pathname) && (appliParam("applitrackjobid") ?? appliParam("posjobcodes"));
+  if (appli) return `applitrack:${host.replace(/^www\./, "")}${u.pathname.replace(/\/onlineapp\/.*$/i, "").toLowerCase()}:${appli}`;
   // Recruitee's form is at /o/<job>/c/new and Teamtailor's at /jobs/<id>-<title>/applications/new: apply steps too (#1200).
   // Teamtailor on its own host is keyed by ID above; a company's own domain still comes here.
   // UltiPro's posting is .../JobBoard/<board>/OpportunityDetail?opportunityId=<id> and its form OpportunityApply (#1497).
