@@ -133,8 +133,15 @@ describe("keywords", () => {
     expect(hasKeyword("Led user experience design", "UX design")).toBe(true);
     expect(hasKeyword("Led UX design", "user experience design")).toBe(true);
     expect(hasKeyword("Ran a11y audits", "accessibility")).toBe(true);
+    expect(hasKeyword("Built ML models", "machine learning")).toBe(true);
+    expect(hasKeyword("Built machine learning models", "ML")).toBe(true);
+    expect(hasKeyword("Shipped AI features", "artificial intelligence")).toBe(true);
+    expect(hasKeyword("Shipped artificial intelligence features", "AI")).toBe(true);
+    expect(hasKeyword("Shipped AI-driven search", "Artificial Intelligence")).toBe(true);
     // Not plain English, and not a part of another word.
     expect(hasKeyword("Ready to go live", "Golang")).toBe(false);
+    expect(hasKeyword("Mixed 500 mL batches", "machine learning")).toBe(false);
+    expect(hasKeyword("Said hi to the team", "artificial intelligence")).toBe(false);
     expect(hasKeyword("Took a rest day", "RESTful")).toBe(false);
     expect(hasKeyword("Earned an MS in HCI", "Microsoft Excel")).toBe(false);
     expect(hasKeyword("Built on MySQL", "Postgres")).toBe(false);
