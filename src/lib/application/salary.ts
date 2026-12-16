@@ -226,7 +226,7 @@ const answerHint = (s: string) =>
 
 const orYear = (p: ReturnType<typeof periodIn>) => (p === "year" ? null : p);
 
-type Per = "hour" | "day" | "week" | "month";
+type Per = "hour" | "day" | "week" | "fortnight" | "month";
 
 function periodIn(prompt: string): "year" | Per | null {
   // Short forms from the UK, Europe and India (#1909): "p.m." and "pcm" are per month, "p.h." per hour, "p/d" and "p.d."
@@ -243,6 +243,8 @@ function periodIn(prompt: string): "year" | Per | null {
   // Working hours ("40 hours per week", "37.5 hrs/week") and a contract's length ("expected to last a year") are not
   // the pay period (#1002), nor is "2,080 hours per year" (#1156).
   prompt = prompt.replace(/\b(hours?|hrs?|days?)\s*(per|a|each|\/)\s*(week|wk|month|day|year|yr)\b/gi, " ");
+  // A pay schedule is not the ask's period: "Desired salary? We pay fortnightly.", "paid every fortnight" (#2582).
+  prompt = prompt.replace(/\b(?:paid|pay|pays|payroll(?:\s+(?:is|runs))?)\s+(?:(?:every|each|once a)\s+fortnight|fortnightly|on a fortnightly basis)\b/gi, " ");
   // Paid twice a month is semi-monthly, left yearly like below: "Desired salary? We pay twice a month." (#2564).
   prompt = prompt.replace(/\btwice[\s-]+(?:(?:a|per|each|every)\s+month|monthly)\b/gi, " ");
   // "May extend to a year" and "could run a year" are a contract's length too (#1248).
@@ -258,6 +260,9 @@ function periodIn(prompt: string): "year" | Per | null {
   // A day rate (#1194). "Day-to-day" is not a period; "8 hours a day" and "5 days a week" were taken out above.
   // "Day-rate" written with a hyphen too (#2571).
   if (/\bdaily\b|\b(per|a|each) day\b(?!-)|\/\s?day\b|\bday[\s-]rate\b/i.test(prompt)) return "day";
+  // A fortnight is two weeks, 26 a year, as Australia and New Zealand pay (#2582). Not "a fortnight's notice" or "starts in
+  // a fortnight": "a fortnight" counts only right after an amount ("$3,000 a fortnight"). Bi-weekly stays yearly, below.
+  if (/\bfortnightly\b|\b(?:per|each|every) fortnight\b|\/\s?fortnight\b|(?<=\d\s?k?\s)a fortnight\b/i.test(prompt)) return "fortnight";
   if (/\bweekly\b|\b(per|a|each) w(ee)?k\b|\/\s?w(ee)?k\b/i.test(prompt) && !/\bbi-?weekly\b/i.test(prompt)) return "week";
   // Semi-monthly is paid twice a month: left yearly, like bi-weekly (#1002).
   // Short forms as with "per hr": "per mo", "per wk" (#1395).
@@ -394,6 +399,7 @@ const PER: Record<Per, { n: number; how: string }> = {
   hour: { n: 2080, how: "2,080 working hours" },
   day: { n: 260, how: "260 working days" },
   week: { n: 52, how: "52 weeks" },
+  fortnight: { n: 26, how: "26 fortnights" },
   month: { n: 12, how: "12 months" },
 };
 
