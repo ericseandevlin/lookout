@@ -1147,6 +1147,24 @@ describe("extension probe and submit watch", () => {
     expect(log[0]).toMatchObject({ ok: true, how: "typed" });
   });
 
+  it.each([
+    ["month", "Graduation date", "May 2025", "2025-05"],
+    ["month", "Available from", "2027-01-15", "2027-01"],
+    ["datetime-local", "Earliest start", "January 15, 2027", "2027-01-15T00:00"],
+  ])("a %s field labeled %s gets %s in its own format (#2498)", async (type, label, content, want) => {
+    const p = page(`<label for="d">${label}</label><input id="d" type="${type}">`);
+    const log = await p.fill({ steps: [{ prompt: label, kind: "text", content, required: true }] });
+    expect(p.value("#d")).toBe(want);
+    expect(log[0]).toMatchObject({ ok: true, how: "typed" });
+  });
+
+  it("a month field with no date in the answer is not filled (#2498)", async () => {
+    const p = page(`<label for="d">Graduation date</label><input id="d" type="month">`);
+    const log = await p.fill({ steps: [{ prompt: "Graduation date", kind: "text", content: "Open to discuss", required: true }] });
+    expect(p.value("#d")).toBe("");
+    expect(log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
+  });
+
   it("a date field with no time in the answer is not filled (#1242, #2021)", async () => {
     const p = page(`<label for="d">Earliest start date</label><input id="d" type="date">`);
     const log = await p.fill({ steps: [{ prompt: "Earliest start date", kind: "text", content: "Open to discuss", required: true }] });

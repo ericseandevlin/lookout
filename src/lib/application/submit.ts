@@ -506,10 +506,12 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
       return { ok: true, how: "typed" };
     }
     // A date field takes only yyyy-mm-dd: Playwright throws "Malformed value" on "12/01/2026" (#1242).
-    if (/^input:date:/.test(tag)) {
+    // A month or date-time picker takes the same date cut or padded to its format: "2025-05", "2027-01-15T00:00" (#2498).
+    const dateType = /^input:(date|month|datetime-local):/i.exec(tag)?.[1].toLowerCase();
+    if (dateType) {
       const d = dateAnswer(s.content);
       if (!d) return { ok: false, how: "date field, answer is not a date" };
-      await field.fill(d);
+      await field.fill(dateType === "month" ? d.slice(0, 7) : dateType === "datetime-local" ? `${d}T00:00` : d);
       return { ok: true, how: "typed" };
     }
     const long = await overMax(field, s.content);
