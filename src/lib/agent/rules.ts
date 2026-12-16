@@ -271,14 +271,15 @@ const key = (
   fold: boolean,
   bare: Bare = fold ? plainCompany : asWritten,
   spell: Spell = fold ? spellTitle : unspelled,
-  city: boolean | "metro" | "mode" | "places" | "coded" | "named" | "spaced" = fold && "spaced",
+  city: boolean | "metro" | "mode" | "places" | "coded" | "named" | "spaced" | "remote" = fold && "remote",
   // true drops a city or work mode at the end of the title (#1915), "loose" with the rule as first written (#2056), and
   // "region" also the posting's own state or country (#2414).
   titlePlace: boolean | "loose" | "region" = fold && "region",
 ) => {
-  const spaced = city === "spaced";
+  const anyRemote = city === "remote";
+  const spaced = city === "spaced" || anyRemote;
   const late = city === "mode" || city === "places" || city === "coded" || city === "named" || spaced;
-  const place = late ? withoutLeadingMode(location) : location;
+  const place = late ? withoutLeadingMode(anyRemote ? withoutFully(location) : location) : location;
   const where = fold ? remoteFirst(place) : place;
   const one = city === "places" ? onePlace(where) : city === "coded" || city === "named" || spaced ? cityFirst(onePlace(where), city !== "coded") : where;
   const [c, l1] = [bare(company), one.split(",")[0]].map(normPart(fold));
@@ -286,8 +287,10 @@ const key = (
   // true spells the city as it was keyed before #2298, with a metro area kept; "metro" drops that too, "mode" also
   // drops a work mode written before the place (#2302), "places" keeps only the first place, without a mode after it (#2384),
   // "coded" also reads a country-first place as its city (#2396), "named" reads one with full names too (#2415), and
-  // "spaced" drops a state code written after the city without a comma (#2527).
-  const l = city === "metro" || late ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
+  // "spaced" drops a state code written after the city without a comma (#2527), and "remote" reads "Fully Remote" and
+  // "Remote - Worldwide" as "Remote" (#2533).
+  const spelled = city === "metro" || late ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
+  const l = anyRemote ? plainRemote(spelled) : spelled;
   const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose", titlePlace === "region" ? region(one, spaced) : null) : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
@@ -299,6 +302,19 @@ const key = (
 };
 
 export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+
+// Remote with nothing that limits where (#2533): "Fully Remote", "100% Remote" and "Remote - US" with "fully" are "Remote"
+// and "Remote - US", and "Remote - Worldwide", "Worldwide" and "Anywhere" are "Remote", as "Remote (Worldwide)" already was.
+// Only before the word "remote", so a place stays as it is.
+const withoutFully = (location: string) => location.replace(/^\s*(?:fully|completely|100\s*%|100 percent)\s+(?=remote\b)/i, "");
+const plainRemote = (folded: string) =>
+  /^remote (?:worldwide|anywhere|global(?:ly)?|everywhere)$|^(?:worldwide|anywhere|global|everywhere)(?: remote)?$/.test(folded) ? "remote" : folded;
+
+/**
+ * The key stored from #2527 until #2533, with "Fully Remote" and "Remote - Worldwide" keyed as written. The same as
+ * fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const spacedStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "spaced", "region");
 
 /**
  * The key stored from #2414 until #2527, with a state code written after the city without a comma kept in the city ("austin
@@ -566,7 +582,8 @@ const withoutZone = (p: string) => {
 const POSTCODE = /\b(?:[a-z]\d[a-z] ?\d[a-z]\d|[a-z]{1,2}\d[a-z\d]? ?\d[a-z]{2})\b/g;
 const OTHER_PLACES = /\s*[;|]\s*(?![^()]*\))|\s+\/\s+(?![^()]*\))|\s+(?:or|and)\s+(?=[^,()]+,)(?![^()]*\))/;
 export function region(raw: string, spaced = true) {
-  const location = remoteFirst(raw.split(OTHER_PLACES)[0]);
+  // "Fully Remote - US" names the US like "Remote - US" (#2533).
+  const location = remoteFirst(withoutFully(raw.split(OTHER_PLACES)[0]));
   let state: string | null = null;
   let country: string | null = null;
   let other: string | null = null;
