@@ -665,6 +665,12 @@ const BOARD_LIST =
 const PUBLIC_LIST =
   /^usajobs\.gov\/search\/|^governmentjobs\.com\/careers\/[^/?]+\/?(?:\?|$)|^k12jobspot\.com\/search\/|(?:^|\.)applitrack\.com\/(?:[^/?]+\/)?onlineapp\/(?:default\.aspx)?(?:\?(?!(?:[^#]*&)?applitrackjobid=)|$)/i;
 
+// UK, Australian and German boards, The Muse and Jooble (#2492). Reed's search is /jobs/<title>-jobs (postings
+// /jobs/<slug>/<id>), Totaljobs, CWJobs and StepStone search at /jobs/ (postings /job/... and /stellenangebote--...), Seek at
+// /<title>-jobs and /jobs? (postings /job/<id>), The Muse at /search/, Jooble at /SearchResult and /jobs-<title> (postings /desc/<id>).
+const INTL_LIST =
+  /^reed\.co\.uk\/jobs(?:\/[^/?]+)?\/?(?:\?|$)|^(?:totaljobs\.com|cwjobs\.co\.uk|stepstone\.[a-z]{2,3}(?:\.[a-z]{2})?)\/jobs(?:[/?]|$)|^seek\.(?:com\.au|co\.nz)\/(?:[^/?]+-jobs|jobs)(?:[/?]|$)|^themuse\.com\/search(?:[/?]|$)|^(?:[a-z]{2}\.)?jooble\.org\/(?:searchresult|jobs-)/i;
+
 // ATS hosts where every posting has an ID jobKey reads, so an address there without one is the board, not a job.
 const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com)$/i;
 
@@ -758,7 +764,7 @@ export function listPage(u: string): boolean {
     const url = new URL(u);
     host = url.hostname;
     const page = host.replace(/^www\./i, "") + url.pathname + url.search;
-    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page)) return true;
+    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page) || INTL_LIST.test(page)) return true;
   } catch {
     return false;
   }

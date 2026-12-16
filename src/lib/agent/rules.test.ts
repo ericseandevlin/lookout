@@ -879,6 +879,36 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(false);
   });
 
+  it("drops Reed, Totaljobs, Seek, StepStone, The Muse and Jooble search pages, not their postings (#2492)", () => {
+    for (const u of [
+      "https://www.reed.co.uk/jobs/product-designer-jobs",
+      "https://www.reed.co.uk/jobs/product-designer-jobs-in-london",
+      "https://www.reed.co.uk/jobs?keywords=designer",
+      "https://www.totaljobs.com/jobs/product-designer",
+      "https://www.totaljobs.com/jobs/product-designer/in-london?radius=10",
+      "https://www.cwjobs.co.uk/jobs/devops",
+      "https://www.seek.com.au/product-designer-jobs",
+      "https://www.seek.com.au/product-designer-jobs/in-All-Sydney-NSW",
+      "https://www.seek.co.nz/jobs?keywords=designer",
+      "https://www.stepstone.de/jobs/designer",
+      "https://www.stepstone.de/jobs/designer/in-berlin",
+      "https://www.themuse.com/search/keyword/designer",
+      "https://www.themuse.com/search?keyword=designer",
+      "https://jooble.org/SearchResult?ukw=designer",
+      "https://uk.jooble.org/jobs-product-designer/London",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.reed.co.uk/jobs/product-designer/51234567",
+      "https://www.totaljobs.com/job/product-designer/acme-job12345678",
+      "https://www.seek.com.au/job/71234567",
+      "https://www.stepstone.de/stellenangebote--Designer-Berlin-Acme-GmbH--1234567-inline.html",
+      "https://www.themuse.com/jobs/acme/senior-product-designer",
+      "https://jooble.org/desc/-1234567890123456789",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("drops an ATS board home that names no job", () => {
     for (const u of [
       "https://jobs.lever.co/acme",
