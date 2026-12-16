@@ -50,6 +50,9 @@ export function classify(prompt: string): EeoCategory | null {
   if (/\blgbt|\blesbian|\bgay\b|\bbisexual|\bqueer\b/.test(p) && !/sexual orientation|\bsexuality\b|\bsexual identity\b/.test(p)) return null;
   // "Transgender" among a gender question's examples, "Gender identity (e.g. woman, man, transgender)", is not the question (#929).
   const asked = p.replace(/\([^)]*\)/g, " ").replace(/\b(e\.g\.|such as|for example)[^?]*/g, " ");
+  // "Transgender or non-binary?" asks more than the transgender answer: a non-binary person who is not transgender is a
+  // Yes. Ask the person; their answer is kept by its wording (#2552).
+  if (/transgender/.test(asked) && /non[\s-]?binary|\bgender[\s-]?(?:non[\s-]?conforming|queer|diverse|expansive|fluid)\b|\bgenderqueer\b/.test(asked)) return null;
   if (/transgender/.test(asked)) return "transgender";
   // "Which best describes your sexuality?" and "Sexual identity" ask orientation too (#2321).
   if (/sexual orientation|\bsexuality\b|\bsexual identity\b/.test(p)) return "orientation";
