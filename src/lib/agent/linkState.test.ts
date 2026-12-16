@@ -1201,3 +1201,30 @@ describe("classifyPage: the employer has closed this job (#2475)", () => {
     expect(classifyPage(200, t).state).toBe("open");
   });
 });
+
+describe("classifyPage: a status label says the job is closed (#2493)", () => {
+  const page = (label: string) => `${label}\nSenior Product Designer\nDenver, CO\nWe are hiring a designer to lead our patient app.`;
+  it.each([
+    "Job Status: Closed",
+    "Status: Filled",
+    "Posting Status: Expired",
+    "Requisition status: Closed",
+    "Position Status: Cancelled",
+    "Job Status\nClosed",
+    "Position cancelled",
+    "This position has been withdrawn.",
+  ])("reads %j as gone", (label) => {
+    expect(classifyPage(200, page(label)).state).toBe("gone");
+  });
+
+  it.each([
+    "Job Status: Open",
+    "Status: Accepting applications",
+    "Application status: Closed",
+    "Visa status: expired",
+    "Job Status: Closed Date 12/31/2026",
+    "Ask about your application status: closed-loop feedback within 48 hours.",
+  ])("leaves %j open", (label) => {
+    expect(classifyPage(200, page(label)).state).toBe("open");
+  });
+});
