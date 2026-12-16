@@ -288,6 +288,23 @@ describe("discoverRfp (#272)", () => {
     expect((await runs())[0].report?.tally.known ?? 0).toBe(0);
   });
 
+  it("reads a reply counted from 1 as the notices it means (#2506)", async () => {
+    completeJSON.mockImplementationOnce(async () => ({ finds: [fit(1, { score: 5 }), fit(2, { score: 2 })] }));
+    const out = await discoverRfp(searchId, userId, "manual");
+    expect(out).toMatchObject({ found: 2, added: 2 });
+    const rows = (await board()).map((r) => [r.opportunities.fingerprint, r.user_opportunities.score]);
+    expect(rows.sort()).toEqual([
+      ["sam:n1", 5],
+      ["sam:n2", 2],
+    ]);
+  });
+
+  it("keeps a reply counted from 0 that skips the first notice as written (#2506)", async () => {
+    completeJSON.mockImplementationOnce(async () => ({ finds: [fit(1, { score: 3 })] }));
+    await discoverRfp(searchId, userId, "manual");
+    expect((await board()).map((r) => [r.opportunities.fingerprint, r.user_opportunities.score])).toEqual([["sam:n2", 3]]);
+  });
+
   it("leaves out a notice valued under the floor (#740)", async () => {
     await db.update(schema.searches).set({ answers: { naics: "561920", floor: "$500k" } }).where(eq(schema.searches.id, searchId));
     sam = () => Response.json({ totalRecords: 2, opportunitiesData: [notice("n1"), notice("n2", { award: { amount: "100000" } })] });
