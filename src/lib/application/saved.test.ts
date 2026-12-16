@@ -522,3 +522,27 @@ describe("a select-all hint is the same question (#2085)", () => {
     expect(match(upsert([], "Are you authorized to work? (United States)", "Yes"), "Are you authorized to work? (select all that apply)")).toBeNull();
   });
 });
+
+describe("U.S. and US are one question (#2468)", () => {
+  it("reuses an answer saved for 'the U.S.' when the form asks 'the US'", () => {
+    const list = upsert([], "Are you legally authorized to work in the U.S.?", "Yes");
+    expect(match(list, "Are you legally authorized to work in the US?", ["Yes", "No"])).toBe("Yes");
+  });
+
+  it("and the other way round, for sponsorship", () => {
+    const list = upsert([], "Will you now or in the future require sponsorship to work in the US?", "No");
+    expect(match(list, "Will you now or in the future require sponsorship to work in the U.S.?", ["Yes", "No"])).toBe("No");
+  });
+
+  it("keys U.S. and U.K. like US and UK, in the question and in its qualifier", () => {
+    expect(answerKey("Can you work in the U.K.?")).toBe(answerKey("Can you work in the UK?"));
+    expect(answerKey("Are you U.S.-based?")).toBe(answerKey("Are you US based?"));
+    const list = upsert([], "Do you need sponsorship? (U.S. roles)", "No");
+    expect(match(list, "Do you need sponsorship? (US roles)", ["Yes", "No"])).toBe("No");
+  });
+
+  it("keeps an answer to one country's question off another's", () => {
+    const list = upsert([], "Are you legally authorized to work in the U.S.?", "Yes");
+    expect(match(list, "Are you legally authorized to work in the UK?", ["Yes", "No"])).toBeNull();
+  });
+});
