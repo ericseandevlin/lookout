@@ -855,6 +855,30 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(false);
   });
 
+  it("drops USAJOBS, governmentjobs.com, K12JobSpot and AppliTrack list pages, not their postings (#2438)", () => {
+    for (const u of [
+      "https://www.usajobs.gov/search/results/?k=nurse&l=Denver",
+      "https://www.usajobs.gov/Search/Results?k=nurse",
+      "https://www.governmentjobs.com/careers/denver",
+      "https://www.governmentjobs.com/careers/denver/?department[0]=Planning",
+      "https://www.k12jobspot.com/Search/Opportunities?keyword=teacher&location=Denver",
+      "https://www.applitrack.com/denver/onlineapp/default.aspx?Category=Teaching",
+      "https://www.applitrack.com/denver/onlineapp/default.aspx?all=1",
+      "https://www.applitrack.com/denver/onlineapp/",
+      "https://denver.applitrack.com/onlineapp/default.aspx",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.usajobs.gov/job/812345600",
+      "https://www.usajobs.gov/GetJob/ViewDetails/812345600",
+      "https://www.governmentjobs.com/careers/denver/jobs/4512345/senior-planner",
+      "https://www.k12jobspot.com/Job/1234567",
+      "https://www.applitrack.com/denver/onlineapp/default.aspx?AppliTrackJobId=1234&AppliTrackLayoutMode=detail",
+      "https://www.applitrack.com/denver/onlineapp/default.aspx?Category=Teaching&AppliTrackJobId=1234",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("drops an ATS board home that names no job", () => {
     for (const u of [
       "https://jobs.lever.co/acme",
