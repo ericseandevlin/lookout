@@ -926,10 +926,11 @@
         if (el.value === "") return { ok: false, how: "field rejected the answer" };
         return { ok: true, how: "typed" };
       }
-      if (el instanceof HTMLInputElement && el.type === "date") {
+      // A month or date-time picker takes the same date cut or padded to its format: "2025-05", "2027-01-15T00:00" (#2498).
+      if (el instanceof HTMLInputElement && ["date", "month", "datetime-local"].includes(el.type)) {
         const d = dateAnswer(step.content);
         if (!d) return { ok: false, how: "date field, answer is not a date" };
-        setValue(el, d);
+        setValue(el, el.type === "month" ? d.slice(0, 7) : el.type === "datetime-local" ? `${d}T00:00` : d);
         if (el.value === "") return { ok: false, how: "field rejected the answer" };
         return { ok: true, how: "typed" };
       }

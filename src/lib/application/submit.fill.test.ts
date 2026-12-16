@@ -537,6 +537,19 @@ describe("runFill (#385)", () => {
     expect(page.did).toContain("fill Earliest start date=2026-12-01");
   });
 
+  it.each([
+    ["month", "Graduation date", "May 2025", "2025-05"],
+    ["Month", "Available from", "2027-01-15", "2027-01"],
+    ["datetime-local", "Earliest start", "January 15, 2027", "2027-01-15T00:00"],
+    ["Date", "Start date", "12/01/2026", "2026-12-01"],
+  ])("a %s field labeled %s gets %s in its own format (#2498)", async (type, label, content, want) => {
+    const id = await seed("approved", [{ kind: "answer", prompt: label, content }]);
+    page = fakePage([{ kind: "control", label, type }]);
+    const r = await runFill(id, "test");
+    expect(r.log[0]).toMatchObject({ ok: true, how: "typed" });
+    expect(page.did).toContain(`fill ${label}=${want}`);
+  });
+
   it("a date field with no date in the answer is not filled (#1242)", async () => {
     const id = await seed("approved", [{ kind: "answer", prompt: "Earliest start date", content: "Open to discuss" }]);
     page = fakePage([{ kind: "control", label: "Earliest start date", type: "date" }]);
