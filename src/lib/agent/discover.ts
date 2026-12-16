@@ -482,10 +482,12 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   ];
   if (keys.length === 1) return fp;
   const rows = await db
-    .select({ fp: schema.opportunities.fingerprint })
+    .select({ fp: schema.opportunities.fingerprint, company: schema.opportunities.company, title: schema.opportunities.title, location: schema.opportunities.location })
     .from(schema.opportunities)
     .where(inArray(schema.opportunities.fingerprint, keys));
-  return keys.find((k) => rows.some((r) => r.fp === k)) ?? fp;
+  // An older key counts only for a row saved under it: a row whose own key today is that key is another job. "Designer,
+  // Growth - Remote" had the old key "designer", which is a "Designer" row's key now, and the new job was saved onto it (#2505).
+  return keys.find((k) => rows.some((r) => r.fp === k && (k === fp || fingerprint(r.company, r.title, r.location) !== k))) ?? fp;
 }
 
 /**

@@ -12,7 +12,7 @@ const db = drizzle(pg, { schema });
 vi.mock("@/lib/db", () => ({ db, schema }));
 
 const { loadContext, save, realDate } = await import("./discover");
-const { fingerprint, legacyFingerprint, placedTitleFingerprint, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } = await import("./rules");
+const { fingerprint, legacyFingerprint, looseModeFingerprint, placedTitleFingerprint, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } = await import("./rules");
 type Ctx = Awaited<ReturnType<typeof loadContext>>;
 type Find = Parameters<typeof save>[1][number];
 
@@ -703,6 +703,28 @@ describe("save", () => {
     const old = placedTitleFingerprint("Acme", "Director of Design - New York", "New York, NY");
     await db.insert(schema.opportunities).values({ company: "Acme", title: "Director of Design - New York", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
     await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "Director of Design - New York", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("keeps a job whose old key is another job's key today as its own find (#2505)", async () => {
+    for (const [company, first, second] of [
+      ["Acme", "Designer", "Designer, Growth - Remote"],
+      ["Bolt", "Data Scientist", "Data Scientist - Remote Sensing"],
+      ["Cove", "Cloud Engineer", "Cloud Engineer - Hybrid Cloud"],
+    ]) {
+      await save(ctx(), [find({ url: `https://jobs.example.com/${company}/a`, company, title: first, location: "Remote, US" })], "agent");
+      const r = await save(ctx(), [find({ url: `https://careers.example.org/${company}/b`, company, title: second, location: "Remote, US" })], "agent");
+      expect(r, second).toMatchObject({ added: 1, known: 0 });
+      const opps = await db.select().from(schema.opportunities).where(eq(schema.opportunities.company, company));
+      expect(opps.map((o) => o.title).sort()).toEqual([first, second].sort());
+    }
+  });
+
+  it("still matches a posting stored under the key from before #2056, not a second row (#2505)", async () => {
+    const old = looseModeFingerprint("Acme", "Designer, Growth - Remote", "Remote, US");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "Designer, Growth - Remote", location: "Remote, US", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "Designer, Growth - Remote", location: "Remote, US" })], "agent");
     const opps = await db.select().from(schema.opportunities);
     expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
   });
