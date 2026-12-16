@@ -546,3 +546,35 @@ describe("U.S. and US are one question (#2468)", () => {
     expect(match(list, "Are you legally authorized to work in the UK?", ["Yes", "No"])).toBeNull();
   });
 });
+
+describe("other spellings of the same question are one question (#2488)", () => {
+  const list = upsert([], "Are you legally authorized to work in the United States?", "Yes");
+  it("reuses an answer across authorised and authorized, and every name for the United States", () => {
+    for (const q of [
+      "Are you legally authorised to work in the United States?",
+      "Are you legally authorized to work in the United States of America?",
+      "Are you legally authorized to work in the USA?",
+      "Are you legally authorized to work in the U.S.A.?",
+      "Are you legally authorized to work in the US?",
+    ])
+      expect(match(list, q, ["Yes", "No"]), q).toBe("Yes");
+  });
+
+  it("keys the qualifier the same way, and keeps other places apart", () => {
+    const one = upsert([], "Work authorization (United States of America)", "US citizen");
+    expect(match(one, "Work authorisation (USA)")).toBe("US citizen");
+    expect(match(one, "Work authorization (United Kingdom)")).toBeNull();
+    expect(answerKey("Can you work in the United Kingdom?")).toBe(answerKey("Can you work in the U.K.?"));
+    expect(match(list, "Are you legally authorized to work in the United Kingdom?", ["Yes", "No"])).toBeNull();
+  });
+
+  it("still finds an EEO answer stored under the key from before (#2488)", () => {
+    expect(answerKeys("Are you a United States veteran?")).toEqual(["are you a us veteran", "are you a united states veteran"]);
+  });
+
+  it("a new save replaces the old one under another spelling", () => {
+    const next = upsert(list, "Are you legally authorised to work in the USA?", "No");
+    expect(next).toHaveLength(1);
+    expect(match(next, "Are you legally authorized to work in the United States?", ["Yes", "No"])).toBe("No");
+  });
+});

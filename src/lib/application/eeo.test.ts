@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, DECLINE, matchOption, resolve } from "./eeo";
+import { classify, DECLINE, emptyEeo, matchOption, resolve } from "./eeo";
 import { answerKey } from "./saved";
 
 // Real option lists from Greenhouse boards (Attentive, CLEAR, Understood), 2026-10-17.
@@ -591,5 +591,13 @@ describe("resolve: cisgender options need the profile's transgender No (#2376)",
     expect(resolve({ answers, exact: {} }, "Gender", ["Female", "Male", "Decline to self-identify"])).toBe("Female");
     expect(resolve({ answers, exact: { [answerKey("Gender")]: "Transgender woman" } }, "Gender", split)).toBe("Transgender woman");
     expect(resolve({ answers: { gender: "Non-binary", transgender: "Yes" }, exact: {} }, "Gender", split)).toBe("Non-binary");
+  });
+});
+
+describe("an exact answer stored before #2488 still applies", () => {
+  it("finds 'United States' wording under its old key", () => {
+    const profile = { ...emptyEeo(), exact: { "are you a protected veteran in the united states": "I am not a protected veteran" } };
+    const options = ["I am a protected veteran", "I am not a protected veteran", "I don't wish to answer"];
+    expect(resolve(profile, "Are you a protected veteran in the United States?", options)).toBe("I am not a protected veteran");
   });
 });

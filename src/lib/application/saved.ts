@@ -52,7 +52,14 @@ const PICK_TAIL = /(?<=[.?!:])\s*(?:please\s+)?(?:select|check|choose|pick|mark|
 
 // "U.S." and "U.K." key as "us" and "uk", like "US" and "UK": one form writes each (#2468).
 const DOTS = /(?<=\b[a-z])\.(?=[a-z]\b)/g;
-const keyOf = (q: string) =>
+// The same question in other spellings, on cleaned text (#2488): "authorised" is "authorized", and "the United States of
+// America", "the United States" and "the USA" are "the US", as "the United Kingdom" is "the UK".
+const sameWords = (t: string) =>
+  t
+    .replace(/\bauthoris(e|ed|es|ing|ation)\b/g, "authoriz$1")
+    .replace(/\b(?:united states(?: of america)?|usa)\b/g, "us")
+    .replace(/\bunited kingdom\b/g, "uk");
+const cleanKey = (q: string) =>
   q
     .toLowerCase()
     .replace(/\(.*?\)/g, " ")
@@ -60,11 +67,12 @@ const keyOf = (q: string) =>
     .replace(/[^a-z0-9 ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+const keyOf = (q: string) => sameWords(cleanKey(q));
 
 export const answerKey = (q: string) => keyOf(q.replace(PICK_TAIL, " "));
 
-/** This question's key, then the key it was saved under before #2085 when that differs. */
-export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q)])];
+/** This question's key, then the keys it was saved under before #2085 and before #2488 when those differ. */
+export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q), cleanKey(q.replace(PICK_TAIL, " ")), cleanKey(q)])];
 
 /**
  * What the parentheses add to a question: "(United States)" or "(US roles)", but not a field marker like "(required)".
@@ -72,7 +80,7 @@ export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q)])];
  */
 const qualifier = (q: string) =>
   [...q.toLowerCase().matchAll(/\((.*?)\)/g)]
-    .map((m) => m[1].replace(DOTS, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())
+    .map((m) => sameWords(m[1].replace(DOTS, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim()))
     .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t) && !HINT.test(t) && !PICK_HINT.test(t))
     .join("|");
 
