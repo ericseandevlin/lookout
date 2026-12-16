@@ -539,6 +539,10 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
  * "And" joins the ends like "to": "Between 150 and 170k" is 150000 (#1851). "1,2 Mio", "1.2 mil" and "25 lakh" are
  * 1200000, 1200000 and 2500000 (#1863). "Mid 170s" is 175000 (#2090).
  */
+// Money in the answer: a sign, an ISO code or a written currency.
+const CURRENCY = /[$€£¥₹]|\b(?:EUR|CHF|GBP|USD|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|BRL|MXN|ZAR|INR|JPY|SGD|HKD)\b|\b(?:euros?|francs?|pounds?|dollars?|kr|zł|Kč)(?![\p{L}])/iu;
+// "3.857" is thousands only beside money, or written as only thousands are: "90.000", "1.250.000", "5.000,00", "5.000,-".
+const dotThousands = (n: string, money: boolean) => money || n.includes(",") || n.split(".").length > 2 || n.split(".")[0].length > 1;
 const DOT_THOUSANDS = /(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g;
 // A space, no-break space, narrow no-break space or apostrophe between groups of three is thousands too: "150 000 €" and
 // "CHF 150'000" are 150000, not 150 (#1752). The curly apostrophe a phone or Word types counts the same ("CHF 150’000"),
@@ -601,7 +605,9 @@ export const numberAnswer = (t: string) => {
   t = decades(bigUnits(halves(numberWords(t))));
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
-  t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
+  // A lone "3.857" with one digit before it and no money in the text is a decimal, as a GPA is written (#2554).
+  const money = CURRENCY.test(t);
+  t = t.replace(DOT_THOUSANDS, (n) => (dotThousands(n, money) ? n.split(",")[0].replace(/\./g, "") : n));
   t = t.replace(SPACE_THOUSANDS, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""));
   // A lone comma before one or two digits is a decimal point: "7,5" is 7.5 and "$85,50" is 85.50, not 75 or 8550 (#2118).
   t = t.replace(DECIMAL_COMMA, "$1.$2");

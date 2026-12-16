@@ -488,6 +488,7 @@
     // Zero to ninety-nine written out are digits, not before hundred, thousand, million or grand: same as the worker (#2266).
     const units = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
     const tensW = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+    const money = /[$€£¥₹]|\b(?:EUR|CHF|GBP|USD|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|BRL|MXN|ZAR|INR|JPY|SGD|HKD)\b|\b(?:euros?|francs?|pounds?|dollars?|kr|zł|Kč)(?![\p{L}])/iu.test(String(t || ""));
     const s = String(t || "")
       .replace(
         new RegExp(`\\b(?:(${tensW.join("|")})(?:[\\s-](${units.slice(1, 10).join("|")}))?|(${units.join("|")}))\\b(?![\\s-]+(?:hundred|thousand|million|billion|grand)\\b)`, "gi"),
@@ -506,7 +507,9 @@
         const n = (x) => String(Math.round(Number(x.replace(",", ".")) * big(u)));
         return a ? `${n(a)}${sep}${n(b)}` : n(b);
       })
-      .replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g, (n) => n.split(",")[0].replace(/\./g, ""))
+      // A lone "3.857" with one digit before it and no money in the text is a decimal (a GPA), same as the worker (#2554).
+      .replace(/(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g, (n) =>
+        money || n.includes(",") || n.split(".").length > 2 || n.split(".")[0].length > 1 ? n.split(",")[0].replace(/\./g, "") : n)
       // "Low 200s" and "$200s" are 200000, "Mid 170s" 175000, "High 150s" 158000; "late 20s" stays: same as the worker (#2090).
       .replace(/(?:\b(low(?:er)?|mid(?:dle)?|high(?:er)?|upper)[\s-]+(?:the\s+)?)?(\$\s?)?(?<![\d.,])(\d{2,3})['’]?s\b/gi, (all, part, dollar, n) => {
         if (!dollar && n.length < 3) return all;
