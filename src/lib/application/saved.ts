@@ -50,10 +50,13 @@ export const onlyThisOne = (question: string, answer: string) =>
 // sentence ends, so a question that is nothing but "Select all that apply" keeps its words.
 const PICK_TAIL = /(?<=[.?!:])\s*(?:please\s+)?(?:select|check|choose|pick|mark|tick)\s+(?:all|any|one or more|as many as)(?:\s+(?:that|which)\s+(?:apply|applies))?\s*[.!]?\s*$/i;
 
+// "U.S." and "U.K." key as "us" and "uk", like "US" and "UK": one form writes each (#2468).
+const DOTS = /(?<=\b[a-z])\.(?=[a-z]\b)/g;
 const keyOf = (q: string) =>
   q
     .toLowerCase()
     .replace(/\(.*?\)/g, " ")
+    .replace(DOTS, "")
     .replace(/[^a-z0-9 ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -69,7 +72,7 @@ export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q)])];
  */
 const qualifier = (q: string) =>
   [...q.toLowerCase().matchAll(/\((.*?)\)/g)]
-    .map((m) => m[1].replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())
+    .map((m) => m[1].replace(DOTS, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())
     .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t) && !HINT.test(t) && !PICK_HINT.test(t))
     .join("|");
 
