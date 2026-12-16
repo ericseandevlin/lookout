@@ -333,7 +333,8 @@ const ASK_CURRENCY: [RegExp, string][] = [
   [/₱|\bphilippine pesos?\b/i, "PHP"],
   [/\bR\$|\breais\b|(?:\bin|\()\s*(?:brazilian )?real\b/i, "BRL"],
   [/\byuan\b|\brenminbi\b/i, "CNY"],
-  [/\bringgit\b/i, "MYR"],
+  // Malaysia writes ringgit "RM": in capitals, right after "in" or inside brackets, so the word "rm" stays out (#2570).
+  [/\bringgit\b|(?<=\b[Ii]n\s+|\(\s*)RM\b/, "MYR"],
   [/\bbaht\b/i, "THB"],
   [/(?:\bin|\()\s*(?:south african )?rand\b/i, "ZAR"],
   [/\bdirhams?\b/i, "AED"],
@@ -361,12 +362,25 @@ const ASK_CURRENCY: [RegExp, string][] = [
 const DOLLAR_CODES = "cad|aud|nzd|sgd|hkd|twd|mxn|cop|clp|ars|brl|jmd|ttd";
 const DOLLAR_CODE = new RegExp(String.raw`\$\s?(?=(?:${DOLLAR_CODES})\b)|(?<=\b(?:${DOLLAR_CODES})\s?)\$`, "gi");
 
+// A "$" written after the country's name, "Canadian $", "Singapore $", and Taiwan's "NT$", is that country's dollar (#2570).
+const COUNTRY_DOLLAR: [RegExp, string][] = [
+  [/\bcanadian\s?\$/gi, "CAD"],
+  [/\baustralian\s?\$/gi, "AUD"],
+  [/\bnew zealand\s?\$/gi, "NZD"],
+  [/\bsingapore(?:an)?\s?\$/gi, "SGD"],
+  [/\bhong kong\s?\$/gi, "HKD"],
+  [/\b(?:new )?taiwan(?:ese)?\s?\$/gi, "TWD"],
+  [/\bNT\$/g, "TWD"],
+  [/\bmexican\s?\$/gi, "MXN"],
+];
+
 /**
  * The currency a salary question names, as a code, or null when it names none. One that also names US dollars ("USD or
  * EUR") is USD, since the floor and target are in dollars and can go in as asked.
  */
 export function askCurrency(prompt: string): string | null {
   // "kEUR", "kCHF" and "k$" are euros, Swiss francs and dollars in thousands (#2404).
+  for (const [re, code] of COUNTRY_DOLLAR) prompt = prompt.replace(re, ` ${code} `);
   prompt = prompt.replace(DOLLAR_CODE, " ").replace(new RegExp(String.raw`(?<![\w$€£])k(?=(?:${K_CODES})\b|[€$£])`, "gi"), " ");
   const found = ASK_CURRENCY.filter(([re]) => re.test(prompt)).map(([re, code]) => code || prompt.match(re)![0].toUpperCase());
   if (!found.length) return null;

@@ -1202,3 +1202,29 @@ describe("askCurrency: won, rupiah, riyals, shillings and other currencies named
     expect(r?.question).toMatch(/KRW/);
   });
 });
+
+describe("askCurrency: a dollar sign after the country's name, NT$ and RM (#2570)", () => {
+  it.each([
+    ["Expected salary in Canadian $?", "CAD"],
+    ["Expected salary in Australian $?", "AUD"],
+    ["Expected salary (Singapore $)", "SGD"],
+    ["Expected salary in New Zealand $", "NZD"],
+    ["Expected salary in Hong Kong $", "HKD"],
+    ["Expected salary in Mexican $", "MXN"],
+    ["Expected salary in NT$?", "TWD"],
+    ["Expected monthly salary (NT$)", "TWD"],
+    ["Expected salary in RM?", "MYR"],
+    ["Expected salary (RM)", "MYR"],
+    ["Expected salary in Canadian $ or USD", "USD"],
+  ])("%s asks in %s", (q, code) => {
+    expect(askCurrency(q)).toBe(code);
+  });
+  it("leaves the US dollar target out of a Canadian $ question", () => {
+    expect(suggestSalary({ target: "$165,000", asksIn: askCurrency("Expected salary in Canadian $?") })?.amount).toBeNull();
+  });
+  it("a bare $ and the word rm stay as before", () => {
+    expect(askCurrency("Expected salary ($)")).toBe("USD");
+    expect(askCurrency("Please rm any symbols from your expected salary")).toBeNull();
+    expect(askCurrency("Expected salary for a role in Canada")).toBeNull();
+  });
+});
