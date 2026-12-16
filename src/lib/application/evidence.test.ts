@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationReport } from "@/lib/db/schema";
-import { KEYWORD_PLAN_SYSTEM, namesKeyword, otherNumber, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
+import { KEYWORD_PLAN_SYSTEM, namesKeyword, otherNumber, testForms, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
 import { upsertNote } from "./skills";
 
 const posting = `Role: Design Engineer
@@ -281,6 +281,27 @@ describe("a keyword with a second name in brackets (#1662)", () => {
   it("is not backed by one name alone", () => {
     expect(namesKeyword("Wrote SQL reports", "SQL (advanced)")).toBe(false);
     expect(namesKeyword("Booked the ASC 340-40 entry", "capitalized sales commissions (ASC 340-40)")).toBe(false);
+  });
+});
+
+describe("a testing keyword and the tests themselves (#2528)", () => {
+  it("is backed by a line that names the tests", () => {
+    expect(namesKeyword("Ran usability tests with 40 users", "usability testing")).toBe(true);
+    expect(namesKeyword("Ran A/B tests on onboarding", "A/B testing")).toBe(true);
+    expect(namesKeyword("Wrote unit tests with Jest", "unit testing")).toBe(true);
+    expect(namesKeyword("Ran a usability test each sprint", "Usability Testing")).toBe(true);
+    expect(supportFor("usability testing", undefined, "- Ran usability tests with 40 users", [])).toEqual({ line: "Ran usability tests with 40 users", from: "resume" });
+  });
+  it("backs a tests keyword with the testing line too", () => {
+    expect(namesKeyword("Led usability testing for checkout", "usability tests")).toBe(true);
+    expect(namesKeyword("Led usability testing for checkout", "usability test")).toBe(true);
+  });
+  it("needs the same words before it", () => {
+    expect(namesKeyword("Wrote unit tests with Jest", "usability testing")).toBe(false);
+    expect(namesKeyword("Ran tests every release", "testing")).toBe(false);
+    expect(testForms("testing")).toEqual([]);
+    expect(testForms("contest")).toEqual([]);
+    expect(testForms("load testing")).toEqual(["load test", "load tests"]);
   });
 });
 
