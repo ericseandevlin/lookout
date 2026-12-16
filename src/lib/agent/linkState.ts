@@ -134,6 +134,9 @@ const CLOSED = [
   // "Applications closed" on its own line, "Closed for applications" too (#1887), and "The application deadline has passed".
   /(?:^|\n)\s*(?:applications? (?:are )?closed|closed (?:to|for) (?:new )?applications)\s*[.!]?\s*(?:\n|$)/i,
   /\b(application|applications|submission) deadline (has|have) (now )?passed\b/i,
+  // "Applications closed on 5 December 2026", "Applications closed on Dec 5", "Applications closed as of 2026-12-05": past
+  // tense with a date after it (#2476). "Applications close on 31 December" is still ahead and stays open.
+  /\bapplications? closed (?:on|as of) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,? )?(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\d{4}-\d{2}-\d{2}\b|\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b)/i,
   // "The deadline to apply for this job has passed", "The deadline for this position has passed", "The application
   // deadline for this role has now passed" (#1714). The job or applying must follow "deadline".
   // "The closing date for this vacancy has passed", as UK and public-sector boards say (#2157). It needs "has passed", so a

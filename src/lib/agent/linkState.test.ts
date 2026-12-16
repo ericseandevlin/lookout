@@ -500,6 +500,25 @@ describe("a deadline that has passed (#1714)", () => {
   });
 });
 
+describe("applications closed on a date (#2476)", () => {
+  it.each([
+    "Applications closed on 5 December 2026.",
+    "Applications closed on Friday, 5th December 2026.",
+    "Applications closed on Dec 5, 2026.",
+    "Applications closed as of 2026-12-05.",
+    "Application closed on 05/12/2026",
+  ])("reads %s as closed", (text) => {
+    expect(classifyPage(200, `Careers\n${text}`).state).toBe("gone");
+  });
+  it.each([
+    "Applications close on 31 December 2026. Apply now.",
+    "Applications closed on a rolling basis are reviewed weekly. Apply now.",
+    "If applications closed on 5 December, we will repost the role. Apply now.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+});
+
 describe("apply-to and soft 404 wordings (#1441)", () => {
   it.each([
     "The job you're trying to apply to has been closed.",
