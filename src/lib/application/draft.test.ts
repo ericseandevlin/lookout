@@ -114,6 +114,20 @@ describe("keywords", () => {
     expect(hasKeyword("Used Angular", "AngularJS")).toBe(false);
   });
 
+  it("matches a name ending in an acronym or number split or closed up (#2529)", () => {
+    expect(hasKeyword("Built dashboards in PowerBI", "Power BI")).toBe(true);
+    expect(hasKeyword("Built dashboards in Power BI", "PowerBI")).toBe(true);
+    expect(hasKeyword("Kept SOC2 compliance", "SOC 2")).toBe(true);
+    expect(hasKeyword("Kept SOC 2 compliance", "SOC2")).toBe(true);
+    expect(hasKeyword("Ran Office365 migration", "Office 365")).toBe(true);
+    expect(hasKeyword("Ran ISO 27001 audits", "ISO27001")).toBe(true);
+    // Only at that point, and not a plain two-word name or a camel-case word.
+    expect(hasKeyword("Built dashboards in Power", "Power BI")).toBe(false);
+    expect(hasKeyword("Kept SOC compliance", "SOC2")).toBe(false);
+    expect(hasKeyword("Wrote Type Script", "TypeScript")).toBe(false);
+    expect(hasKeyword("Built a database", "data base")).toBe(false);
+  });
+
   it("matches whole words, ignoring case and punctuation", () => {
     expect(hasKeyword("Led design systems at scale.", "Design Systems")).toBe(true);
     // A compound hyphenated on one side and closed on the other (#2278).
