@@ -272,8 +272,8 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
   });
 
   it("ticks the same boxes on a select-all question", () => {
-    const options = ["Figma", "Sketch", "Adobe Creative Suite", "Full-time", "No", "None of the above"];
-    for (const c of ["Figma\nAdobe", "None", "No", "Full time\nSketch", "figma\nFIGMA", "Nothing here", "", "Adobe Creative Suite (Photoshop, Illustrator)"])
+    const options = ["Figma", "Sketch", "Adobe Creative Suite", "Full-time", "No", "None of the above", "On-site (Boston)"];
+    for (const c of ["Figma\nAdobe", "None", "No", "Full time\nSketch", "figma\nFIGMA", "Nothing here", "", "Adobe Creative Suite (Photoshop, Illustrator)", "Fulltime", "On site"])
       expect(ext.pickOptions(c, options), c).toEqual(pickOptions(c, options));
     expect(ext.pickOptions("Free text\nSecond line", [])).toEqual(pickOptions("Free text\nSecond line", []));
   });

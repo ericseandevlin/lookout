@@ -271,6 +271,7 @@ export function inRange(answer: string, labels: string[]): number {
  * Prefixes stop at a word boundary and the closest length wins, so "None" is "None of the above", not "No" (#632). An
  * answer that starts two or more options picks none of them (#2602), unless only one of them ends the name where the
  * answer ends: "New York" is "New York, NY" beside "New York Mills, MN" (#2639).
+ * Last, the one option that is the answer in other spacing plus a bracket note: "Full-time" is "Full Time (40 hrs)" (#2660).
  */
 export function pickOptions(content: string, options: string[] = []): string[] {
   const norm = normChoice;
@@ -286,7 +287,9 @@ export function pickOptions(content: string, options: string[] = []): string[] {
     const near = options
       .filter((o) => (longer.length < 2 ? startsWord(p, norm(o)) : ended.length === 1 && o === ended[0]) || startsWord(norm(o), p))
       .sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
-    const hit = options.find((o) => norm(o) === p) ?? options.find((o) => !!compactChoice(o) && compactChoice(o) === compactChoice(part)) ?? near[0];
+    // "Full-time" is "Full Time (40 hrs)": other spacing plus a bracket note, when one option alone says it (#2660).
+    const noted = options.filter((o) => /\)$/.test(norm(o)) && !!compactChoice(part) && compactChoice(norm(o).replace(/\s*\([^()]*\)$/, "")) === compactChoice(part));
+    const hit = options.find((o) => norm(o) === p) ?? options.find((o) => !!compactChoice(o) && compactChoice(o) === compactChoice(part)) ?? near[0] ?? (noted.length === 1 ? noted[0] : undefined);
     const label = hit ?? (options.length ? null : part);
     if (label && !out.includes(label)) out.push(label);
   }
