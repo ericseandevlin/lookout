@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { decodeEntities } from "@/lib/ai/entities";
 import type { ApplicationReport, SkillNote } from "@/lib/db/schema";
-import { hasKeyword, shortWordAt } from "./draft";
+import { aliasForms, hasKeyword, shortWordAt } from "./draft";
 import { isJunkKeyword, postingBody, postingTitle } from "./posting";
 import { parseDraft, roleParts } from "./resumeLayout";
 
@@ -153,11 +153,18 @@ export function titleOtherNumber(line: string, term: string): boolean {
   if (words.length < 2 || !words.every((w, i) => /^[A-Z][a-z]+$/.test(w) || (i > 0 && small.test(w)))) return false;
   const other = otherNumber(term.toLowerCase());
   if (!other) return false;
-  const re = new RegExp(`(?<![A-Za-z0-9])${other.split(" ").join("[\\s-]+")}(?![A-Za-z0-9])`, "gi");
-  for (const m of line.matchAll(re)) {
-    const [first, ...rest] = m[0].split(/[\s-]+/);
-    const starts = /(?:^|[.!?:;•]\s*|^\s*[-*]\s*)$/.test(line.slice(0, m.index));
-    if (rest.every((w) => w === w.toLowerCase()) && (first === first.toLowerCase() || starts)) return true;
+  // Its other name too (#2656): "Large Language Models" is backed by "shipped LLM features", as "large language models" is.
+  for (const form of [other, ...aliasForms(other)]) {
+    const parts = form.split(" ");
+    const re = new RegExp(`(?<![A-Za-z0-9])${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s-]+")}(?![A-Za-z0-9])`, "gi");
+    for (const m of line.matchAll(re)) {
+      const got = m[0].split(/[\s-]+/);
+      const starts = /(?:^|[.!?:;•]\s*|^\s*[-*]\s*)$/.test(line.slice(0, m.index));
+      // A plain word in lowercase; a short name ("LLM", "CRM") also in capitals, and one the table writes in capitals ("AI") only so.
+      const ok = (w: string, i: number) =>
+        /[A-Z]/.test(parts[i]) ? w === parts[i] : w === w.toLowerCase() || (i === 0 && starts) || (form !== other && !other.split(" ").includes(parts[i]) && w === w.toUpperCase());
+      if (got.length === parts.length && got.every(ok)) return true;
+    }
   }
   return false;
 }

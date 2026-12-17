@@ -6,6 +6,7 @@ import { sameOption } from "./fillPlan";
 import { storiesBlock } from "./stories";
 import { STRATEGY, suggestStrategy } from "./letterStrategy";
 import { BRAND } from "@/lib/brand";
+import { namesKeyword } from "./evidence";
 
 /**
  * Auto-apply step 3: draft every item (#40). Two model calls per application: the ATS resume, then
@@ -274,7 +275,7 @@ const ALIASES: string[][] = [
 ];
 
 /** The keyword with one of its words or phrases swapped for another name in its ALIASES group. */
-function aliasForms(keyword: string): string[] {
+export function aliasForms(keyword: string): string[] {
   const k = norm(keyword);
   const out = new Set<string>();
   for (const group of ALIASES)
@@ -347,8 +348,9 @@ export function keywordReport(master: string, tailored: string, d: z.infer<typeo
     .map((t) => t.trim())
     .filter((t) => t && (choice(t) || (!isJunkKeyword(t, posting) && (!posting || hasKeyword(posting, t)))) && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
     .map((term) => {
-      const before = hasKeyword(master, term);
-      const after = hasKeyword(tailored, term);
+      // The evidence rows' own test, so the counts take "LLM" for "large language models" too (#2656).
+      const before = namesKeyword(master, term);
+      const after = namesKeyword(tailored, term);
       const c = choice(term);
       return { term, before, after, ...(after && !before && where.get(term.toLowerCase()) ? { where: where.get(term.toLowerCase()) } : {}), ...(c ? { choice: c } : {}) };
     });

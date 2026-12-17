@@ -380,6 +380,21 @@ describe("a Title Case keyword in the other number (#2653)", () => {
   });
 });
 
+describe("a Title Case spelled-out keyword is backed by its short name in the other number (#2656)", () => {
+  it("backs 'Large Language Models' with 'LLM'", () => {
+    expect(namesKeyword("Shipped LLM features", "Large Language Models")).toBe(true);
+    expect(namesKeyword("Shipped LLM features", "large language models")).toBe(true);
+    expect(namesKeyword("Built an llm eval harness", "Large Language Models")).toBe(true);
+    expect(namesKeyword("Rolled out a CRM system for sales", "Customer Relationship Management Systems")).toBe(true);
+    expect(namesKeyword("Trained ML models on claims data", "Machine Learning Model")).toBe(true);
+  });
+  it("keeps the case rules", () => {
+    expect(namesKeyword("Rolled out a CRM System for sales", "Customer Relationship Management Systems")).toBe(false);
+    expect(namesKeyword("Mixed 500 ml models of resin", "Machine Learning Model")).toBe(false);
+    expect(namesKeyword("Shipped search features", "Large Language Models")).toBe(false);
+  });
+});
+
 describe("an acronym in the other number backs a keyword (#2535)", () => {
   it("backs 'APIs' with 'API' and the reverse", () => {
     expect(namesKeyword("Built an API for partner billing", "APIs")).toBe(true);
