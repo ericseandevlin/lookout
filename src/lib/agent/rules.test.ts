@@ -998,6 +998,33 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(false);
   });
 
+  it("drops jobs.ch, InfoJobs, Catho, Computrabajo, Jobindex, Platsbanken and Himalayas search pages, not their postings (#2588)", () => {
+    for (const u of [
+      "https://www.jobs.ch/en/vacancies/?term=designer",
+      "https://www.jobs.ch/de/stellenangebote/?term=designer",
+      "https://www.infojobs.net/ofertas-trabajo/designer",
+      "https://www.infojobs.net/ofertas-trabajo?keyword=designer",
+      "https://www.catho.com.br/vagas/designer/",
+      "https://www.catho.com.br/vagas/designer/sao-paulo-sp/",
+      "https://www.computrabajo.com/trabajo-de-designer",
+      "https://mx.computrabajo.com/empleos-en-jalisco",
+      "https://www.jobindex.dk/jobsoegning?q=designer",
+      "https://arbetsformedlingen.se/platsbanken/annonser?q=designer",
+      "https://himalayas.app/jobs/design",
+      "https://himalayas.app/jobs/countries/canada",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.jobs.ch/en/vacancies/detail/1b2c3d4e-0000-4000-8000-123456789abc/",
+      "https://www.infojobs.net/madrid/disenador-ux/of-i1234567890abcdef",
+      "https://www.catho.com.br/vagas/designer-ux/12345678/",
+      "https://mx.computrabajo.com/ofertas-de-trabajo/oferta-de-trabajo-de-disenador-ux-en-guadalajara-ABC123DEF456",
+      "https://arbetsformedlingen.se/platsbanken/annonser/29012345",
+      "https://himalayas.app/companies/acme/jobs/senior-product-designer",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("drops an ATS board home that names no job", () => {
     for (const u of [
       "https://jobs.lever.co/acme",

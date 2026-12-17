@@ -746,6 +746,14 @@ const slugList = (url: URL) => JOBS_SLUG.test(url.pathname) && !NAMES_ID.test(ur
 // /details/<id> or /jobs/details/<id>) (#2572).
 const CATEGORY_LIST = /^remotive\.com\/remote-jobs\/[^/?]+\/?(?:\?|$)|^adzuna\.[a-z]{2,3}(?:\.[a-z]{2})?\/jobs(?!\/details\/)(?:[/?]|$)/i;
 
+// Search pages on Swiss, Spanish, Brazilian, Latin American, Danish and Swedish boards and on Himalayas (#2588): jobs.ch's
+// /<lang>/vacancies/?term= (postings /vacancies/detail/<id>/), InfoJobs' /ofertas-trabajo/<title> (postings
+// /<city>/<slug>/of-i<id>), Catho's /vagas/<title>/ with no number (postings carry one), Computrabajo's /trabajo-de-<title> and
+// /empleos-en-<place> (postings /ofertas-de-trabajo/...), Jobindex's /jobsoegning, Platsbanken's /annonser?q= (postings
+// /annonser/<id>), and Himalayas' /jobs/<category> (postings /companies/<co>/jobs/<slug>).
+const EURO_LIST =
+  /^jobs\.ch\/(?:[a-z]{2}\/)?(?:vacancies|stellenangebote|offres-emplois|offerte-lavoro)\/?(?:\?|$)|^infojobs\.net\/ofertas-trabajo(?:\/[^/?]+)?\/?(?:\?|$)|^catho\.com\.br\/vagas(?:\/[^/?\d]+)*\/?(?:\?|$)|^(?:[a-z]{2}\.)?computrabajo\.com\/(?:trabajo-de-|empleos-(?:en|de)-)[^/?]*\/?(?:\?|$)|^jobindex\.dk\/jobsoegning(?:[/?]|$)|^arbetsformedlingen\.se\/platsbanken\/annonser\/?(?:\?|$)|^himalayas\.app\/jobs(?:\/[^/?]+){1,2}\/?(?:\?|$)/i;
+
 // ATS hosts where every posting has an ID jobKey reads, so an address there without one is the board, not a job.
 const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com)$/i;
 
@@ -853,7 +861,7 @@ export function listPage(u: string): boolean {
     const url = new URL(u);
     host = url.hostname;
     const page = host.replace(/^www\./i, "") + url.pathname + url.search;
-    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page) || INTL_LIST.test(page) || CATEGORY_LIST.test(page)) return true;
+    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page) || INTL_LIST.test(page) || CATEGORY_LIST.test(page) || EURO_LIST.test(page)) return true;
     if (slugList(url)) return true;
   } catch {
     return false;
