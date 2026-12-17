@@ -119,7 +119,9 @@ export const sameOption = (answer: string, options: string[]): string | undefine
     // "7" is the option "6-9 years" (#2282).
     options[inRange(answer, options)] ??
     // "PhD" is the option "Doctorate (PhD)" (#2626).
-    options[degreeOption(answer, options)]
+    options[degreeOption(answer, options)] ??
+    // "Immediately" is the option "ASAP" (#2632).
+    options[sameMeaning(answer, options)]
   );
 };
 
@@ -287,6 +289,25 @@ export function pickOptions(content: string, options: string[] = []): string[] {
 const YES_WORD = /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak)$/;
 const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie)$/;
 
+// Whole answers and options that say the same thing in other words (#2632). Dots and a closing "!" aside, so "A.S.A.P." is
+// "ASAP". fill.js carries the same list.
+const SAME_MEANING: RegExp[] = [
+  // Start now: "Immediately", "Immediate", "ASAP", "As soon as possible", "Right away", "Now", "Available immediately".
+  /^(?:immediate(?:ly)?(?: available| start)?|asap|as soon as possible|right away|now|available (?:immediately|now|right away)|(?:can )?start (?:immediately|now|right away))$/,
+];
+
+/**
+ * The one option that says what the answer says in other words, or -1: "Immediately" is "ASAP" or "Available immediately"
+ * (#2632). Whole answer and whole option only, and only one option may say it.
+ */
+export function sameMeaning(answer: string, labels: string[]): number {
+  const plain = (t: string) => normChoice(t).replace(/[.!]/g, "").trim();
+  const group = SAME_MEANING.find((re) => re.test(plain(answer)));
+  if (!group) return -1;
+  const hits = labels.flatMap((l, i) => (group.test(plain(l)) ? [i] : []));
+  return hits.length === 1 ? hits[0] : -1;
+}
+
 // Generic degree names by level. Named degrees (MBA, MFA, JD, MD) have no level here, so a Master's never lands on MBA (#2626).
 const DEGREE_LEVELS: [string, RegExp][] = [
   ["bachelor", /^(?:bachelor'?s?|ba|bs|bsc)$/],
@@ -344,6 +365,9 @@ export function pickOne(answer: string, labels: string[]): number {
   // "PhD" is "Doctorate (PhD)", "Bachelor's degree" is "BS/BA" (#2626).
   const degree = degreeOption(answer, labels);
   if (degree >= 0) return degree;
+  // "Immediately" is "ASAP", "As soon as possible" or "Available immediately" (#2632).
+  const meant = sameMeaning(answer, labels);
+  if (meant >= 0) return meant;
   const same = (x: string, y: string) => !!x && !!y && (x === y || x.startsWith(y.slice(0, 80)) || y.startsWith(x.slice(0, 80)));
   return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && same(norm(l), a));
 }
