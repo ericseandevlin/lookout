@@ -490,6 +490,18 @@
     return hits.length === 1 ? hits[0] : -1;
   }
 
+  /** Same as sameMeaning in fillPlan.ts: the one option that says what the answer says in other words (#2632). */
+  function sameMeaning(answer, labels) {
+    const GROUPS = [
+      /^(?:immediate(?:ly)?(?: available| start)?|asap|as soon as possible|right away|now|available (?:immediately|now|right away)|(?:can )?start (?:immediately|now|right away))$/,
+    ];
+    const plain = (t) => norm(t).replace(/[.!]/g, "").trim();
+    const group = GROUPS.find((re) => re.test(plain(answer)));
+    if (!group) return -1;
+    const hits = labels.flatMap((l, i) => (group.test(plain(l)) ? [i] : []));
+    return hits.length === 1 ? hits[0] : -1;
+  }
+
   /**
    * The index of the one option a dropdown answer means: exact text, then the pickOptions rule, then the long-label
    * match (first 80 characters). A plain prefix put "No" on "None of the above" (#644). Same rule as pickOne in fillPlan.ts (#695).
@@ -517,6 +529,9 @@
     // "PhD" is "Doctorate (PhD)", "Bachelor's degree" is "BS/BA" (#2626).
     const degree = degreeOption(answer, labels);
     if (degree >= 0) return degree;
+    // "Immediately" is "ASAP", "As soon as possible" or "Available immediately" (#2632).
+    const meant = sameMeaning(answer, labels);
+    if (meant >= 0) return meant;
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
   }
 

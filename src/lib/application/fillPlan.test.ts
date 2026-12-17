@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, inRange, pickOne, pickOptions, placeName, placeOf, planFill, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, inRange, pickOne, pickOptions, placeName, placeOf, planFill, sameMeaning, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -838,5 +838,28 @@ describe("pickOne: a degree answer on options named by level (#2626)", () => {
   });
   it("lets a saved answer keep the option the filler picks", () => {
     expect(sameOption("PhD", ["Bachelor's", "Master's", "Doctorate (PhD)"])).toBe("Doctorate (PhD)");
+  });
+});
+
+describe("pickOne: a start-now answer in other words (#2632)", () => {
+  it("picks the one option that says start now", () => {
+    expect(pickOne("Immediately", ["ASAP", "Within 2 weeks", "Within a month"])).toBe(0);
+    expect(pickOne("Immediately", ["Available immediately", "Within 2 weeks", "Within a month"])).toBe(0);
+    expect(pickOne("Immediately", ["Immediate", "2 weeks", "1 month"])).toBe(0);
+    expect(pickOne("ASAP", ["Immediately", "2 weeks", "1 month"])).toBe(0);
+    expect(pickOne("A.S.A.P.", ["Immediately", "2 weeks", "1 month"])).toBe(0);
+    expect(pickOne("As soon as possible", ["Immediately", "2 weeks", "1 month"])).toBe(0);
+    expect(pickOne("Right away", ["2 weeks", "As soon as possible"])).toBe(1);
+  });
+  it("picks nothing for other answers, two start-now options, or options that only mention it", () => {
+    expect(pickOne("Immediately", ["0 weeks", "2 weeks", "4 weeks"])).toBe(-1);
+    expect(pickOne("Immediately", ["None", "2 weeks", "1 month"])).toBe(-1);
+    expect(pickOne("Immediately", ["ASAP", "Now", "2 weeks"])).toBe(-1);
+    expect(pickOne("Immediately", ["Not immediately", "2 weeks"])).toBe(-1);
+    expect(pickOne("2 weeks", ["ASAP", "Within 2 weeks"])).toBe(1);
+    expect(sameMeaning("Now hiring", ["Now", "Later"])).toBe(-1);
+  });
+  it("lets a saved answer keep the option the filler picks", () => {
+    expect(sameOption("Immediately", ["ASAP", "Within 2 weeks"])).toBe("ASAP");
   });
 });
