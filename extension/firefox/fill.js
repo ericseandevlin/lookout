@@ -413,7 +413,7 @@
       // "50%", "50 %" and "50 percent" are 50 with the unit percent, so "50%" is "26-50%" (#2446).
       const s = raw.replace(/\s*%|\bper ?cent(?:age)?\b/g, " percent ");
       const u = (s.match(UNIT) || [])[1];
-      return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
+      return { cur, unit: u ? u[0] : null, text: s.replace(new RegExp(UNIT.source + String.raw`\.?`, "g"), " ").replace(/\s+/g, " ").trim().replace(/\s*(?:per|a|\/)$/, "") };
     };
     const N = String.raw`(\d+(?:\.\d+)?)`;
     // The band a text names: its low and high ends and whether each is in it. "<1" is below 1, "10+" is 10 and up.

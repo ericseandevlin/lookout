@@ -609,6 +609,14 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
     expect(inRange("2.5", years)).toBe(-1);
   });
+  it("reads a unit cut short with a dot (#2658)", () => {
+    const yrs = ["0-2 yrs.", "3-5 yrs.", "6+ yrs."];
+    expect(pickOne("5 years", yrs)).toBe(1);
+    expect(pickOne("10 years", yrs)).toBe(2);
+    expect(pickOne("1.5 years", yrs)).toBe(0);
+    expect(pickOne("3 months", ["Less than 2 mos.", "2-6 mos.", "6+ mos."])).toBe(1);
+    expect(pickOne("2 weeks", ["1 wk.", "2 wks.", "3+ wks."])).toBe(1);
+  });
   it("reads the band in brackets after a level name (#2622)", () => {
     const levels = ["Junior (0-3 years)", "Mid (4-7 years)", "Senior (8+ years)"];
     expect(pickOne("12 years", levels)).toBe(2);
