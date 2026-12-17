@@ -76,8 +76,8 @@ const CLOSED = [
   /(job|position|posting|role|page|requisition|opening|vacancy|listing|opportunity)( post| posting| ad| advert| listing)? you((['’]re| are| were) (looking for|(trying|attempting) to (apply (for|to)|access|view|reach|open))| (tried|attempted) to (apply (for|to)|access|view|reach|open)| requested) ((has|is|was|might have|may have) (?:already |now )?(been )?(filled|removed|closed|deleted|expired|taken down)|is no longer (available|active|open))\b/i,
   // "Oops! This job isn't available anymore", "This role is not open any longer", but not "sponsorship for this role isn't
   // available anymore": the job must be the subject, as above (#1864).
-  // "The job you're looking for isn't available anymore" too (#2150).
-  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)?( you(['’]re| are| were) looking for)? (is not|isn['’]t) (available|open|active|live) (anymore|any longer)\b/i,
+  // "The job you're looking for isn't available anymore" too (#2150), and "any more" in two words (#2608).
+  /(?<!\b(?:for|of|to|on|with|in|about) (?:this |the |a |our )?)\b(job|position|posting|role|opening|listing|vacancy)( listing| posting| post| ad)?( you(['’]re| are| were) looking for)? (is not|isn['’]t) (available|open|active|live) (any ?more|any longer)\b/i,
   // A duty about such a screen is not one: "the screen that says the page you're looking for doesn't exist", "customers who
   // can't find the page they need", "users who couldn't find the page, across web" (#1553).
   /(?<!\b(?:says|said|saying|reads|shows|showing|tells (?:them|users|people|you)|like|when|if|where|that|which) (?:that )?(?:the |this )?)page you(['’]re| are| were) looking for (?:(?:has|may have|might have) (?:been )?moved or )?(doesn['’]t|does not|no longer) exists?|(?<!\bwho )(can(['’]|no)t|couldn['’]t|could not) find (that|this|the) page(?=\s*(?:[.!?\n]|$)|\s+you(?:['’]re| are| were)? (?:looking for|requested|wanted))/i,
@@ -117,7 +117,15 @@ const CLOSED = [
   // job is not available". Only as the end of the sentence, so "a role that doesn't exist yet" or "this role is not
   // available for visa sponsorship" stay open.
   /\b(job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)?\b[^.!?\n]{0,40}?\b(no longer exists?|does(?:n['’]t| not) exist)( anymore| any longer)?\s*(?:[.!?\n]|$)/i,
-  /\b(this|the) (job|position|posting|role|opening|listing|vacancy)( you(['’]re| are) looking for)? is (currently )?not available( anymore)?\s*(?:[.!?\n]|$)/i,
+  // Not "sponsorship for this role is not available": the job must be the subject, as above (#2608).
+  /(?<!\b(?:for|of|to|on|with|in|about) )\b(this|the) (job|position|posting|role|opening|listing|vacancy)( you(['’]re| are) looking for)? is (currently )?not available( any ?more)?\s*(?:[.!?\n]|$)/i,
+  // "This job is not open for applications." Only as the end of the sentence, so "not open for applications until March"
+  // and "not open to applicants who need sponsorship" stay open (#2608).
+  /(?<!\b(?:for|of|to|on|with|in|about) )\b(this|the) (job|position|posting|role|opening|listing|vacancy|requisition)( listing| posting| post| ad)? is (currently |now )?not (currently )?open (for|to) (new |further )?(applications|applicants|candidates|submissions)\s*(?:[.!?\n]|$)/i,
+  // Recruitee, Personio and many European boards call a posting a job offer: "This job offer has expired", "This offer is
+  // no longer available" (#2608). Only "this" or "the" offer as the end of the sentence, so "what we offer" and "the offer
+  // is no longer available after 5 days" stay open.
+  /\b(this|the) (job |employment )?offer (?:has (?:now |already )?(?:expired|ended|been (?:filled|closed|removed|withdrawn|deleted|archived|taken down))|is (?:now )?(?:no longer (?:available|active|open|online|valid)|(?:closed|expired|unavailable|inactive)))\s*(?:[.!?\n]|$)/i,
   // "This job is unavailable", "This position is currently unavailable." Only as the end of the sentence, so "this role is
   // unavailable for visa sponsorship" stays open (#1800). "Temporarily unavailable" proves nothing, below.
   // "This job is inactive", "This job has been deactivated by the employer", "This job is no longer listed" too, ending the
