@@ -617,6 +617,15 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(pickOne("3 months", ["Less than 2 mos.", "2-6 mos.", "6+ mos."])).toBe(1);
     expect(pickOne("2 weeks", ["1 wk.", "2 wks.", "3+ wks."])).toBe(1);
   });
+  it("reads an option that ends in 'notice' as its length (#2659)", () => {
+    const notice = ["Immediately", "1 week notice", "2 weeks notice", "1 month notice"];
+    expect(pickOne("Two weeks", notice)).toBe(2);
+    expect(pickOne("14 days", notice)).toBe(2);
+    expect(pickOne("4 weeks", notice)).toBe(3);
+    expect(pickOne("14 days", ["1 week's notice", "2 weeks' notice", "1 month's notice"])).toBe(1);
+    expect(pickOne("1 month", ["2 weeks notice period", "1 month notice period"])).toBe(1);
+    expect(pickOne("2 weeks", ["Less than 2 weeks notice", "2-4 weeks notice", "More than 4 weeks notice"])).toBe(1);
+  });
   it("reads the band in brackets after a level name (#2622)", () => {
     const levels = ["Junior (0-3 years)", "Mid (4-7 years)", "Senior (8+ years)"];
     expect(pickOne("12 years", levels)).toBe(2);
