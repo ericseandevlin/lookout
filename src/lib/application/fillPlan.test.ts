@@ -194,6 +194,26 @@ describe("pickOne: Yes and No on Y/N and True/False options (#2589)", () => {
   });
 });
 
+describe("pickOne: Yes and No in the form's own language (#2627)", () => {
+  it("picks oui/non, ja/nein, sí/no, sim/não, ja/nee and tak/nie", () => {
+    expect(pickOne("Yes", ["Oui", "Non"])).toBe(0);
+    expect(pickOne("No", ["Oui", "Non"])).toBe(1);
+    expect(pickOne("Yes", ["Ja", "Nein"])).toBe(0);
+    expect(pickOne("No", ["Ja", "Nein"])).toBe(1);
+    expect(pickOne("Yes", ["Sí", "No"])).toBe(0);
+    expect(pickOne("Yes", ["Si", "No"])).toBe(0);
+    expect(pickOne("Yes", ["Sì", "No"])).toBe(0);
+    expect(pickOne("No", ["Sim", "Não"])).toBe(1);
+    expect(pickOne("No", ["Ja", "Nee"])).toBe(1);
+    expect(pickOne("No", ["Ja", "Nej"])).toBe(1);
+    expect(pickOne("Yes", ["Nie", "Tak"])).toBe(1);
+  });
+  it("takes whole options only", () => {
+    expect(pickOne("Yes", ["Jahr", "Monat"])).toBe(-1);
+    expect(pickOne("No", ["None", "Nicht zutreffend"])).toBe(-1);
+  });
+});
+
 describe("pickOne (#695)", () => {
   const long = "I acknowledge that I have read and understood the privacy notice for job applicants in the United States";
   it("takes exact text, then a word-boundary prefix either way, then a long label by its first 80 characters", () => {

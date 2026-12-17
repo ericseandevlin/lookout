@@ -281,6 +281,10 @@ export function pickOptions(content: string, options: string[] = []): string[] {
   return out;
 }
 
+// A whole option that says yes or no, in English or the form's own language (#2589, #2627). fill.js carries the same.
+const YES_WORD = /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak)$/;
+const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie)$/;
+
 /**
  * The index of the one option a dropdown answer means, or -1 (#695): exact text, then the pickOptions rule, then the
  * long-label match (first 80 characters). A plain prefix put "No" on "None of the above" (#644).
@@ -292,7 +296,8 @@ export function pickOne(answer: string, labels: string[]): number {
   const exact = labels.findIndex((l) => norm(l) === a);
   if (exact >= 0) return exact;
   // "Yes" and "No" on options "Y" and "N" or "True" and "False" (#2589). Whole options only, so "Y" is never "Yearly".
-  const yn = a === "yes" || a === "no" ? labels.findIndex((l) => (a === "yes" ? /^(?:y|true)$/ : /^(?:n|false)$/).test(norm(l))) : -1;
+  // Yes and no in the form's own language count too: "Oui/Non", "Ja/Nein", "Sí/No", "Sim/Não", "Ja/Nee", "Tak/Nie" (#2627).
+  const yn = a === "yes" || a === "no" ? labels.findIndex((l) => (a === "yes" ? YES_WORD : NO_WORD).test(norm(l))) : -1;
   if (yn >= 0) return yn;
   // "USA" is "United States", "NY" is "New York", "United States" is "USA": whole options only (#2032).
   const place = placeOf(answer);
