@@ -933,3 +933,21 @@ describe("pickOne: an answer on one side of a slash in an option (#2638)", () =>
     expect(pickOne("Permanent Resident", ["Citizen / Permanent Resident", "Permanent Resident"])).toBe(1);
   });
 });
+
+describe("pickOne: a US time zone in other words (#2640)", () => {
+  it("picks the one option that names the same zone", () => {
+    expect(pickOne("ET", ["Pacific Time (PT)", "Mountain Time (MT)", "Central Time (CT)", "Eastern Time (ET)"])).toBe(3);
+    expect(pickOne("Eastern Time", ["PST", "CST", "EST"])).toBe(2);
+    expect(pickOne("EST", ["Eastern Standard Time", "Pacific Standard Time"])).toBe(0);
+    expect(pickOne("Eastern Time (ET)", ["PT", "MT", "CT", "ET"])).toBe(3);
+    expect(pickOne("America/New_York", ["(GMT-05:00) Eastern Time (US & Canada)", "(GMT-08:00) Pacific Time (US & Canada)"])).toBe(0);
+    expect(pickOne("Pacific", ["Eastern (UTC-5)", "Pacific (UTC-8)"])).toBe(1);
+    expect(pickOne("Hawaii", ["HST", "AKST", "PST"])).toBe(0);
+    expect(sameOption("PT", ["Eastern Time (ET)", "Pacific Time (PT)"])).toBe("Pacific Time (PT)");
+  });
+  it("picks nothing for a zone with the wrong offset, or two options in one zone", () => {
+    expect(pickOne("Eastern", ["Pacific (UTC-5)", "Central (UTC-6)"])).toBe(-1);
+    expect(pickOne("ET", ["EST", "EDT", "PST"])).toBe(-1);
+    expect(pickOne("CT", ["Connecticut", "New York"])).toBe(0);
+  });
+});
