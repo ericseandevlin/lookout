@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -1355,5 +1355,22 @@ describe("fullTitle (#838, #2151)", () => {
   it("keeps words in other scripts", () => {
     expect(fullTitle("デザイナー")).not.toBe("");
     expect(fullTitle("デザイナー")).not.toBe(fullTitle("エンジニア"));
+  });
+});
+
+describe("legal forms from Denmark, Norway and Central Europe (#2615)", () => {
+  const k = (c: string) => fingerprint(c, "Senior Product Designer", "Copenhagen");
+  it.each(["Acme ApS", "Acme ASA", "Acme Sp. z o.o.", "Acme sp. z o. o.", "Acme Sp.z o.o.", "Acme s.r.o.", "Acme, s.r.o.", "Acme Kft.", "Acme Zrt.", "Acme d.o.o."])("%s is Acme", (c) => {
+    expect(bareCompany(c)).toBe("Acme");
+    expect(k(c)).toBe(k("Acme"));
+  });
+  it("leaves the bare Norwegian AS and words that only look like a form", () => {
+    expect(bareCompany("Acme AS")).toBe("Acme AS");
+    expect(bareCompany("Kraft Aps Group")).toBe("Kraft Aps Group");
+    expect(bareCompany("ApS")).toBe("ApS");
+  });
+  it("keeps the key from before #2615 for a posting saved with the form", () => {
+    expect(formFingerprint("Acme ApS", "Designer", "Oslo")).not.toBe(fingerprint("Acme ApS", "Designer", "Oslo"));
+    expect(formFingerprint("Acme Inc.", "Designer", "Oslo")).toBe(fingerprint("Acme Inc.", "Designer", "Oslo"));
   });
 });
