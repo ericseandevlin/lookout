@@ -67,6 +67,14 @@ describe("planFill", () => {
 });
 
 describe("pickOptions (#165)", () => {
+  it("takes other spacing plus a bracket note when one option alone says it (#2660)", () => {
+    expect(pickOne("Full-time", ["Full Time (40 hrs)", "Part Time"])).toBe(0);
+    expect(pickOne("Onsite", ["Remote", "On-site (Boston)", "Hybrid"])).toBe(1);
+    expect(pickOptions("Full-time\nOnsite", ["Full Time (40 hrs)", "Part Time", "On-site (Boston)"])).toEqual(["Full Time (40 hrs)", "On-site (Boston)"]);
+    // Two options that both say it pick nothing, and a word inside a longer option never counts.
+    expect(pickOne("Full-time", ["Full Time (40 hrs)", "Full Time (32 hrs)"])).toBe(-1);
+    expect(pickOne("Full-time", ["Full Time Contract (6 months)", "Part Time"])).toBe(-1);
+  });
   it("keeps C, C# and C++ apart (#1939)", () => {
     expect(pickOptions("C", ["C++", "Java", "Python"])).toEqual([]);
     expect(pickOptions("C#", ["C", "Java"])).toEqual([]);

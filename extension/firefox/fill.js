@@ -301,7 +301,9 @@
       const near = (options || [])
         .filter((o) => (longer.length < 2 ? startsWord(p, norm(o)) : ended.length === 1 && o === ended[0]) || startsWord(norm(o), p))
         .sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
-      const hit = (options || []).find((o) => norm(o) === p) || (options || []).find((o) => !!compact(o) && compact(o) === compact(part)) || near[0];
+      // "Full-time" is "Full Time (40 hrs)": other spacing plus a bracket note, when one option alone says it (#2660).
+      const noted = (options || []).filter((o) => /\)$/.test(norm(o)) && !!compact(part) && compact(norm(o).replace(/\s*\([^()]*\)$/, "")) === compact(part));
+      const hit = (options || []).find((o) => norm(o) === p) || (options || []).find((o) => !!compact(o) && compact(o) === compact(part)) || near[0] || (noted.length === 1 ? noted[0] : undefined);
       const label = hit || ((options || []).length ? null : part);
       if (label && !out.includes(label)) out.push(label);
     }
