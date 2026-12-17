@@ -117,7 +117,9 @@ export const sameOption = (answer: string, options: string[]): string | undefine
     // "USA" is the option "United States", "NY" is "New York" (#2032).
     (place ? options.find((o) => placeOf(o) === place) : undefined) ??
     // "7" is the option "6-9 years" (#2282).
-    options[inRange(answer, options)]
+    options[inRange(answer, options)] ??
+    // "PhD" is the option "Doctorate (PhD)" (#2626).
+    options[degreeOption(answer, options)]
   );
 };
 
@@ -285,6 +287,37 @@ export function pickOptions(content: string, options: string[] = []): string[] {
 const YES_WORD = /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak)$/;
 const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie)$/;
 
+// Generic degree names by level. Named degrees (MBA, MFA, JD, MD) have no level here, so a Master's never lands on MBA (#2626).
+const DEGREE_LEVELS: [string, RegExp][] = [
+  ["bachelor", /^(?:bachelor'?s?|ba|bs|bsc)$/],
+  ["master", /^(?:master'?s?|ma|ms|msc)$/],
+  ["doctorate", /^(?:doctorate|doctoral|phd|dphil)$/],
+];
+// A degree not held yet is not the degree: "PhD candidate", "Master's student", "Some college".
+const DEGREE_UNFINISHED = /\b(?:candidate|student|pursuing|in progress|incomplete|ongoing|expected|some|currently|enrolled|abd)\b/;
+
+/** The one degree level a text names: "PhD" and "Doctorate (PhD)" are doctorate, "BS/BA" is bachelor (#2626). */
+export function degreeOf(t: string): string | null {
+  const s = normChoice(t).replace(/\./g, "");
+  if (DEGREE_UNFINISHED.test(s)) return null;
+  const levels = new Set(s.split(/[^a-z']+/).flatMap((w) => DEGREE_LEVELS.filter(([, re]) => re.test(w)).map(([k]) => k)));
+  return levels.size === 1 ? [...levels][0] : null;
+}
+
+/**
+ * The one option at the answer's degree level, on a list that names two or more levels, or -1. "PhD" is "Doctorate (PhD)",
+ * "Bachelor's degree" is "BS/BA" (#2626). A list with two options at that level ("Bachelor of Arts", "Bachelor of Science")
+ * picks nothing, and a state list ("MA", "MS") is no degree list.
+ */
+export function degreeOption(answer: string, labels: string[]): number {
+  const want = degreeOf(answer);
+  if (!want) return -1;
+  const levels = labels.map(degreeOf);
+  if (new Set(levels.filter(Boolean)).size < 2) return -1;
+  const hits = levels.flatMap((l, i) => (l === want ? [i] : []));
+  return hits.length === 1 ? hits[0] : -1;
+}
+
 /**
  * The index of the one option a dropdown answer means, or -1 (#695): exact text, then the pickOptions rule, then the
  * long-label match (first 80 characters). A plain prefix put "No" on "None of the above" (#644).
@@ -308,6 +341,9 @@ export function pickOne(answer: string, labels: string[]): number {
   // "7 years" is the option "6-9 years" (#2282).
   const ranged = inRange(answer, labels);
   if (ranged >= 0) return ranged;
+  // "PhD" is "Doctorate (PhD)", "Bachelor's degree" is "BS/BA" (#2626).
+  const degree = degreeOption(answer, labels);
+  if (degree >= 0) return degree;
   const same = (x: string, y: string) => !!x && !!y && (x === y || x.startsWith(y.slice(0, 80)) || y.startsWith(x.slice(0, 80)));
   return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && same(norm(l), a));
 }
