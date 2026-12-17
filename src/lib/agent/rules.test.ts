@@ -1163,6 +1163,25 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(false);
   });
 
+  it("drops a /jobs/results search page, not a posting under it (#2664)", () => {
+    for (const u of [
+      "https://www.google.com/about/careers/applications/jobs/results?q=designer",
+      "https://www.google.com/about/careers/applications/jobs/results/?location=New%20York",
+      "https://careers.acme.com/jobs/results?keywords=design",
+      "https://acme.com/jobs/search/results",
+      "https://acme.com/careers/search/results?q=designer",
+      "https://acme.com/search-jobs/results?keywords=designer",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.google.com/about/careers/applications/jobs/results/1234567890123-senior-ux-designer",
+      "https://www.google.com/about/careers/applications/jobs/results/1234567890123-senior-ux-designer?q=designer",
+      "https://careers.acme.com/jobs/results?jobId=12345",
+      "https://acme.com/research/results",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("keeps single postings, on those sites too", () => {
     for (const u of [
       "https://www.glassdoor.com/job-listing/ux-director-acme-JV_IC1132348_KO0,11_KE12,16.htm?jl=1009",
