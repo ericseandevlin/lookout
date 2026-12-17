@@ -127,15 +127,19 @@ const US_FORM = /(?:[\s,]+(?:inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corpo
 // Forms from other countries too (#1831): "Acme Pvt Ltd" and "Acme Private Limited" (India), "Acme Pte Ltd" (Singapore),
 // "Acme SE", "N.V.", "AB", "Oy", "A/S", "SAS", "S.p.A.", "S.r.l.", "S.L.", "Ltda", "K.K.", "Sdn Bhd", "GmbH & Co. KG", and
 // "& Co." as a pair, so "Acme & Co." is not "Acme &". Forms that are also words ("spa", "as") only with their dots.
-const LEGAL_FORM =
-  /(?:[\s,]+(?:inc|incorporated|llc|l\.l\.c|ltd|ltda|limited|private(?=\s+limited\b)|pvt|pte|corp|corporation|(?:(?:&|and)\s+)?co|(?:(?:&|and)\s+)?company|gmbh|kg|plc|ag|se|s\.a|sa|s\.a\.s|sas|s\.p\.a|s\.r\.l|srl|s\.l|n\.v|nv|b\.v|bv|ab|oyj?|a\/s|k\.k|sdn|bhd|pty|llp|l\.p|lp)\.?)+\s*$/i;
+const FORMS = String.raw`inc|incorporated|llc|l\.l\.c|ltd|ltda|limited|private(?=\s+limited\b)|pvt|pte|corp|corporation|(?:(?:&|and)\s+)?co|(?:(?:&|and)\s+)?company|gmbh|kg|plc|ag|se|s\.a|sa|s\.a\.s|sas|s\.p\.a|s\.r\.l|srl|s\.l|n\.v|nv|b\.v|bv|ab|oyj?|a\/s|k\.k|sdn|bhd|pty|llp|l\.p|lp`;
+// Before #2615, without the forms below: "Acme ApS" was keyed as "acme aps".
+const LEGAL_FORM_UNTIL_2615 = new RegExp(String.raw`(?:[\s,]+(?:${FORMS})\.?)+\s*$`, "i");
+// Denmark's "ApS", Norway's "ASA", Poland's "Sp. z o.o.", Czech and Slovak "s.r.o.", Hungary's "Kft." and "Zrt." and the
+// Balkan "d.o.o." too (#2615). Norway's bare "AS" stays, as above.
+const LEGAL_FORM = new RegExp(String.raw`(?:[\s,]+(?:${FORMS}|aps|asa|sp\.?\s*z\s*o\.?\s*o|s\.r\.o|kft|zrt|d\.o\.o)\.?)+\s*$`, "i");
 export const bareCompany = (c: string) => c.replace(LEGAL_FORM, "").trim() || c;
+const bareCompanyUntil2615 = (c: string) => c.replace(LEGAL_FORM_UNTIL_2615, "").trim() || c;
 // "The Home Depot" on one site is "Home Depot" on another (#1914): a leading "The" goes from the key's company too, unless
 // nothing would be left.
-const plainCompany = (c: string) => {
-  const b = bareCompany(c);
-  return b.replace(/^the\s+(?=\S)/i, "").trim() || b;
-};
+const withoutThe = (b: string) => b.replace(/^the\s+(?=\S)/i, "").trim() || b;
+const plainCompany = (c: string) => withoutThe(bareCompany(c));
+const plainCompanyUntil2615 = (c: string) => withoutThe(bareCompanyUntil2615(c));
 /** The company as keyed from #1645 until #1831, with only the forms then known dropped. */
 const usBareCompany = (c: string) => c.replace(US_FORM, "").trim() || c;
 
@@ -330,23 +334,30 @@ const CITY_NAMES: Record<string, string> = {
 const cityName = (folded: string) => (Object.hasOwn(CITY_NAMES, folded) ? CITY_NAMES[folded] : folded);
 
 /**
+ * The key stored from #2534 until #2615, with "ApS", "ASA", "Sp. z o.o.", "s.r.o.", "Kft.", "Zrt." and "d.o.o." kept in the
+ * company ("acme aps"). The same as fingerprint for a company with none. baseKey looks it up so a posting saved under it is
+ * matched, not saved again.
+ */
+export const formFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615);
+
+/**
  * The key stored from #2533 until #2534, with a city's other name keyed as written ("bangalore" and "bengaluru"). The same
  * as fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const remoteFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "remote", "region");
+export const remoteFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "remote", "region");
 
 /**
  * The key stored from #2527 until #2533, with "Fully Remote" and "Remote - Worldwide" keyed as written. The same as
  * fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const spacedStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "spaced", "region");
+export const spacedStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "spaced", "region");
 
 /**
  * The key stored from #2414 until #2527, with a state code written after the city without a comma kept in the city ("austin
  * tx" for "Austin TX"). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is
  * matched, not saved again.
  */
-export const commaStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "named", "region");
+export const commaStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "named", "region");
 
 // A state or province code after the city with no comma between (#2527): "Austin TX", "New York NY 10001", "Sydney NSW". Codes
 // only, never a state's name ("Kansas City" stays), and only after a word of the city's own. Australia's three short codes
@@ -363,48 +374,48 @@ const withoutSpacedState = (folded: string): { city: string; code: string | null
  * product designer us" for "Senior Product Designer - US" in "Remote, US"). The same as fingerprint for a title without
  * one. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const ownRegionTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "named", true);
+export const ownRegionTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "named", true);
 
 /**
  * The key stored from #2396 until #2415, with a country-first place read only in codes ("United States-Texas-Dallas" keyed
  * as written). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not
  * saved again.
  */
-export const codedPlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "coded", true);
+export const codedPlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "coded", true);
 
 /**
  * The key stored from #2384 until #2396, with a country-first place kept as written ("us ny new york" for "US-NY-New
  * York"). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not
  * saved again.
  */
-export const onePlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "places", true);
+export const onePlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "places", true);
 
 /**
  * The key stored from #2302 until #2384, with every place up to the first comma and a mode after the city kept ("new york
  * san francisco" for "New York; San Francisco"). The same as fingerprint for one place. baseKey looks it up so a posting
  * saved under it is matched, not saved again.
  */
-export const modeBeforeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "mode", true);
+export const modeBeforeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "mode", true);
 
 /**
  * The key stored from #2298 until #2302, with a work mode before the place kept ("hybrid new york" for "Hybrid - New
  * York, NY"). The same as fingerprint for a location without one. baseKey looks it up so a posting saved under it is
  * matched, not saved again.
  */
-export const leadingModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "metro", true);
+export const leadingModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "metro", true);
 
 /**
  * The key stored until #2298, with a metro area kept as written ("greater boston" for "Greater Boston"). The same as
  * fingerprint for a city with no metro words. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const metroAreaFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, true, true);
+export const metroAreaFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, true, true);
 
 /**
  * The key stored from #1915 until #2056, with any word beside a work mode taken as part of the mode ("Designer, Growth -
  * Remote" keyed as "designer"). The same as fingerprint for every other title. baseKey looks it up so a posting saved under
  * it is matched, not saved again.
  */
-export const looseModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, true, "loose");
+export const looseModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, true, "loose");
 
 /**
  * The key stored from #1645 until #1828, with "Sr." and "Jr." in the title as written. The same as fingerprint for a title
@@ -416,26 +427,26 @@ export const unspelledFingerprint = (company: string, title: string, location: s
  * The key stored from #1914 until #1915, with a place at the end of the title kept ("senior product designer new york").
  * The same as fingerprint for a title without one. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const placedTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, true, false);
+export const placedTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, true, false);
 
 /**
  * The key stored from #1913 until #1914, with a leading "The" kept in the company ("the home depot"). The same as
  * fingerprint for a company without it. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const withTheFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompany, spellTitle, true, false);
+export const withTheFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompanyUntil2615, spellTitle, true, false);
 
 /**
  * The key stored from #1830 until #1913, with only "Sr." and "Jr." spelled out in the title ("vp of design" as written). The
  * same as fingerprint for a title with none of the newer forms. baseKey looks it up so a posting saved under it is matched,
  * not saved again.
  */
-export const rankOnlyFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompany, spellRank, true, false);
+export const rankOnlyFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompanyUntil2615, spellRank, true, false);
 
 /**
  * The key stored from #1831 until #1830, with the city as written ("new york city", "st louis"). The same as
  * fingerprint for a city with no other spelling. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const unspelledCityFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompany, spellRank, false, false);
+export const unspelledCityFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompanyUntil2615, spellRank, false, false);
 
 /**
  * The key stored from #1828 until #1831, with only US and a few other legal forms dropped ("acme pvt" for "Acme Pvt Ltd").
