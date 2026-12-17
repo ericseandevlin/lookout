@@ -1396,3 +1396,32 @@ describe("closed notices in German, French, Spanish, Italian, Dutch and Portugue
     },
   );
 });
+
+describe("classifyPage: a job offer has expired, not available any more, not open for applications (#2608)", () => {
+  it.each([
+    "This job offer has expired.",
+    "This offer is no longer available.",
+    "Sorry, this job offer is no longer online.",
+    "The job offer has been filled.",
+    "Unfortunately, this job is not available any more.",
+    "This position is not available any more",
+    "This job is not open for applications.",
+    "This role is currently not open for new applications.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "What we offer: a hybrid role. This job offers remote work.",
+    "If you decline within 5 days, the offer is no longer valid.",
+    "The offer is no longer available after the start date passes, so plan ahead.",
+    "Our offer is no longer available to agencies.",
+    "This job is not open for applications until March 1.",
+    "This role is not open to applicants who need sponsorship.",
+    "Sponsorship for this role is not available any more.",
+    "Sponsorship for this role is not available.",
+    "Relocation for this job is not open for applications.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
