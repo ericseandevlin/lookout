@@ -250,6 +250,16 @@ describe("keywordReport with the posting", () => {
 });
 
 describe("newNumbers", () => {
+  it("reads 'doubled', 'tripled' and 'halved' in the master as 2x, 3x and 50% (#2594)", () => {
+    expect(newNumbers("- Doubled trial-to-paid conversion in 2023", "- Drove 2x trial-to-paid conversion in 2023")).toEqual([]);
+    expect(newNumbers("- Tripled pipeline in a year", "- Grew pipeline 3x in a year")).toEqual([]);
+    expect(newNumbers("- Halved build times", "- Cut build times 50%")).toEqual([]);
+    expect(newNumbers("- Cut build times in half", "- Cut build times by 50%")).toEqual([]);
+    // The master side only: a draft's "doubled" doesn't excuse its own "3x".
+    expect(newNumbers("- Doubled pipeline", "- Grew pipeline 3x")).toEqual(["3x"]);
+    expect(newNumbers("- Grew pipeline", "- Doubled pipeline to 3x")).toEqual(["3x"]);
+  });
+
   it("flags numbers the master resume never had, not years", () => {
     const master = "Grew revenue 40% to $2.5M across 12 teams, 2019 to 2024.";
     expect(newNumbers(master, "Grew revenue 40% to $2.5M across 12 teams.")).toEqual([]);
