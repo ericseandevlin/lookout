@@ -330,6 +330,8 @@
       "north carolina|nc", "north dakota|nd", "ohio|oh", "oklahoma|ok", "oregon|or", "pennsylvania|pa", "rhode island|ri", "south carolina|sc", "south dakota|sd",
       "tennessee|tn", "texas|tx", "utah|ut", "vermont|vt", "virginia|va", "washington|wa", "west virginia|wv", "wisconsin|wi", "wyoming|wy",
       "district of columbia|dc|washington dc",
+      "alberta|ab", "british columbia|bc", "manitoba|mb", "new brunswick|nb", "newfoundland and labrador|nl|newfoundland", "nova scotia|ns", "ontario|on",
+      "prince edward island|pe|pei", "quebec|qc|pq|québec", "saskatchewan|sk", "northwest territories|nt", "nunavut|nu", "yukon|yt|yukon territory",
     ];
     const raw = String(t || "").replace(/[*✱]/g, "").trim();
     const key = raw.toLowerCase().replace(/\./g, "").replace(/[,()]/g, " ").replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
@@ -341,7 +343,7 @@
   /** The full name to type into a list that loads its options as you type: "USA" is "United States" (#2032). */
   function placeName(t) {
     const p = placeOf(t);
-    return p && p.replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
+    return p && p.replace(/\b(?!(?:of|and)\b)\w/g, (c) => c.toUpperCase());
   }
 
   /** Same rule as inRange in fillPlan.ts: the one option whose range holds a plain number answer, "7 years" is "6-9 years" (#2282). */
