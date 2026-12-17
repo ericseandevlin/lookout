@@ -286,8 +286,10 @@ const CUR = String.raw`(?:usd|us\$|\$|£|€|eur|gbp|cad)`;
 const K_CODES = "usd|eur|gbp|chf|cad|aud|nzd|sgd|sek|nok|dkk|pln|czk|huf";
 const K_CUR = String.raw`(?<![\w$€£])k\s?(?:${K_CODES})\b|(?<![\w$€£])k[€$£]`;
 const UNIT = String.raw`(?:000s|000's|'000s?|1,?000s|000|k|thousands?)`;
+// A year after the unit, inside the brackets: "($K, annual)", "($K/yr)", "(K/year)" (#2603).
+const PER_YEAR = String.raw`(?:\s*(?:,|\/|\bper\b)\s*(?:annual(?:ly)?|yearly|year|yr|annum|a year))?`;
 const THOUSANDS = new RegExp(
-  String.raw`\bin (?:${CUR}\s?)?(?:thousands?|k(?![-–]?\d)|1,?000s|000s|'000s?)(?![\w'])|\bteur\b|\bt€|(?<![\d\w])\(\s*(?:in\s+)?(?:${CUR}\s*,?\s*)?${UNIT}(?:\s*,?\s*${CUR})?\s*\)|\bin 000s\b|${K_CUR}`,
+  String.raw`\bin (?:${CUR}\s?)?(?:thousands?|k(?![-–]?\d)|1,?000s|000s|'000s?)(?![\w'])|\bteur\b|\bt€|(?<![\d\w])\(\s*(?:in\s+)?(?:${CUR}\s*,?\s*)?${UNIT}(?:\s*,?\s*${CUR})?${PER_YEAR}\s*\)|\bin 000s\b|${K_CUR}`,
   "i",
 );
 
