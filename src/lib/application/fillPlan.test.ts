@@ -863,3 +863,24 @@ describe("pickOne: a start-now answer in other words (#2632)", () => {
     expect(sameOption("Immediately", ["ASAP", "Within 2 weeks"])).toBe("ASAP");
   });
 });
+
+describe("pickOne: a work mode in other words (#2633)", () => {
+  it("picks the one option with the same work mode", () => {
+    expect(pickOne("Remote", ["Fully Remote", "Hybrid", "In office"])).toBe(0);
+    expect(pickOne("Remote", ["100% remote", "Hybrid", "On-site"])).toBe(0);
+    expect(pickOne("Remote", ["Work from home", "Hybrid", "Office"])).toBe(0);
+    expect(pickOne("On-site", ["In office", "Hybrid", "Remote"])).toBe(0);
+    expect(pickOne("On-site", ["In-person", "Hybrid", "Remote"])).toBe(0);
+    expect(pickOne("In office", ["On-site", "Remote"])).toBe(0);
+    expect(pickOne("Fully remote", ["Remote", "Hybrid"])).toBe(0);
+  });
+  it("leaves hybrid, open choices and two remote options alone", () => {
+    expect(pickOne("Hybrid", ["Remote", "Hybrid (2-3 days in office)", "On-site"])).toBe(1);
+    expect(pickOne("Remote", ["Remote (US)", "Remote (EU)", "Hybrid"])).toBe(-1);
+    expect(pickOne("Work from home", ["Fully remote", "100% remote", "Hybrid"])).toBe(-1);
+    expect(pickOne("Open to all", ["Remote", "Hybrid", "On-site"])).toBe(-1);
+  });
+  it("lets a saved answer keep the option the filler picks", () => {
+    expect(sameOption("Remote", ["Fully remote", "Hybrid", "On-site"])).toBe("Fully remote");
+  });
+});

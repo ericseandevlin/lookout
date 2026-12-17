@@ -494,6 +494,10 @@
   function sameMeaning(answer, labels) {
     const GROUPS = [
       /^(?:immediate(?:ly)?(?: available| start)?|asap|as soon as possible|right away|now|available (?:immediately|now|right away)|(?:can )?start (?:immediately|now|right away))$/,
+      // Fully remote: "Remote", "Fully remote", "100% remote", "Remote only", "Work from home", "WFH" (#2633).
+      /^(?:(?:fully|100 ?%|all|completely) remote|remote(?: only| work)?|work(?:ing)? (?:from|at) home|wfh)$/,
+      // In the office: "On-site", "Onsite", "In office", "In-person", "Office-based", "In the office" (#2633).
+      /^(?:on ?(?: - )?site|in ?(?: - )?office|in the office|in ?(?: - )?person|office ?(?: - )?based|office)$/,
     ];
     const plain = (t) => norm(t).replace(/[.!]/g, "").trim();
     const group = GROUPS.find((re) => re.test(plain(answer)));
@@ -529,7 +533,7 @@
     // "PhD" is "Doctorate (PhD)", "Bachelor's degree" is "BS/BA" (#2626).
     const degree = degreeOption(answer, labels);
     if (degree >= 0) return degree;
-    // "Immediately" is "ASAP", "As soon as possible" or "Available immediately" (#2632).
+    // "Immediately" is "ASAP" (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633).
     const meant = sameMeaning(answer, labels);
     if (meant >= 0) return meant;
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
