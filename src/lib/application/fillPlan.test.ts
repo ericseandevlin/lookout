@@ -995,3 +995,23 @@ describe("pickOne: an associate or high school answer on options named by level 
     expect(sameOption("Associate's degree", ["High School", "Associate Degree", "Bachelor's Degree"])).toBe("Associate Degree");
   });
 });
+
+describe("pickOne: a Yes or No answer on consent options (#2646)", () => {
+  it("picks the option that agrees or declines", () => {
+    expect(pickOne("Yes", ["I agree", "I do not agree"])).toBe(0);
+    expect(pickOne("No", ["I agree", "I do not agree"])).toBe(1);
+    expect(pickOne("Yes", ["Disagree", "Agree"])).toBe(1);
+    expect(pickOne("No", ["Agree", "Disagree"])).toBe(1);
+    expect(pickOne("Yes", ["I accept", "I don’t accept"])).toBe(0);
+    expect(pickOne("No", ["I accept", "I don’t accept"])).toBe(1);
+    expect(pickOne("Yes", ["Decline", "Accept"])).toBe(1);
+    expect(pickOne("No", ["Accept", "Decline"])).toBe(1);
+    expect(pickOne("Yes", ["I consent.", "I do not consent."])).toBe(0);
+    expect(pickOne("Yes", ["I acknowledge"])).toBe(0);
+  });
+  it("needs the whole option to agree", () => {
+    expect(pickOne("Yes", ["I agree to receive texts about other jobs", "Not now"])).toBe(-1);
+    expect(pickOne("No", ["I agree", "Somewhat agree"])).toBe(-1);
+    expect(pickOne("Maybe", ["I agree", "I do not agree"])).toBe(-1);
+  });
+});
