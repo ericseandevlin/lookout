@@ -472,11 +472,17 @@
   /** Same as degreeOf in fillPlan.ts: the one generic degree level a text names, never an unfinished one (#2626). */
   function degreeOf(t) {
     const LEVELS = [
+      ["highschool", /^(?:highschool|ged)$/],
+      ["associate", /^(?:associate'?s?|aa|aas)$/],
       ["bachelor", /^(?:bachelor'?s?|ba|bs|bsc)$/],
       ["master", /^(?:master'?s?|ma|ms|msc)$/],
       ["doctorate", /^(?:doctorate|doctoral|phd|dphil)$/],
     ];
-    const s = norm(t).replace(/\./g, "");
+    // "High school", "Secondary school" and "HS diploma" are one word here; "Post-secondary" is not high school (#2645).
+    const s = norm(t)
+      .replace(/\./g, "")
+      .replace(/\bpost ?(?: - )?secondary\b/g, "postsecondary")
+      .replace(/\b(?:high ?school|secondary(?: school)?|hs(?= diploma\b))\b/g, "highschool");
     if (/\b(?:candidate|student|pursuing|in progress|incomplete|ongoing|expected|some|currently|enrolled|abd)\b/.test(s)) return null;
     const levels = new Set(s.split(/[^a-z']+/).flatMap((w) => LEVELS.filter(([, re]) => re.test(w)).map(([k]) => k)));
     return levels.size === 1 ? [...levels][0] : null;
