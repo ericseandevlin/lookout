@@ -231,6 +231,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same dropdown option beside a slash (#2638)", () => {
+    const lists = [["US Citizen", "Green Card Holder / Permanent Resident", "H1B"], ["U.S. Citizen/Permanent Resident", "Visa holder"], ["Citizen / Permanent Resident", "Asylee / Permanent Resident"], ["1/2 time", "Full time"]];
+    const answers = ["Permanent resident", "Permanent Resident.", "Green card holder", "Citizen", "Asylee", "U.S. Citizen", "Visa", "1/2", "2", "No", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("reads the same place names (#2032)", () => {
     for (const t of ["USA", "U.S.A.", "Usa", "us", "The Netherlands", "Korea, Republic of", "NY", "ny", "Me", "ME", "Washington, D.C.", "District of Columbia", "Paris", "", "GB", "ON", "on", "QC", "Québec", "NL", "PEI", "Newfoundland and Labrador"]) {
       expect(ext.placeOf(t), t).toBe(placeOf(t));
