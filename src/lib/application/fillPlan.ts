@@ -46,7 +46,8 @@ export function uploadLabels(steps: Pick<FillStep, "kind" | "itemKind" | "prompt
 
 /**
  * The short forms of country and US state names people and models write (#2032): "USA" and "US" are "United States", "UK"
- * is "United Kingdom", "NY" is "New York". The first name in each group is the full one. fill.js carries the same list.
+ * is "United Kingdom", "NY" is "New York". Canadian provinces and territories too: "ON" is "Ontario", "QC" and "Québec" are
+ * "Quebec" (#2612); none of their codes is a US state's. The first name in each group is the full one. fill.js carries the same list.
  */
 const PLACE_GROUPS = [
   "united states|us|usa|united states of america", "united kingdom|uk|great britain|britain|gb", "united arab emirates|uae", "south korea|korea republic of|republic of korea|korea south",
@@ -57,6 +58,8 @@ const PLACE_GROUPS = [
   "north carolina|nc", "north dakota|nd", "ohio|oh", "oklahoma|ok", "oregon|or", "pennsylvania|pa", "rhode island|ri", "south carolina|sc", "south dakota|sd",
   "tennessee|tn", "texas|tx", "utah|ut", "vermont|vt", "virginia|va", "washington|wa", "west virginia|wv", "wisconsin|wi", "wyoming|wy",
   "district of columbia|dc|washington dc",
+  "alberta|ab", "british columbia|bc", "manitoba|mb", "new brunswick|nb", "newfoundland and labrador|nl|newfoundland", "nova scotia|ns", "ontario|on",
+  "prince edward island|pe|pei", "quebec|qc|pq|québec", "saskatchewan|sk", "northwest territories|nt", "nunavut|nu", "yukon|yt|yukon territory",
 ];
 const PLACES = new Map(PLACE_GROUPS.flatMap((g) => g.split("|").map((n) => [n, g.split("|")[0]] as const)));
 
@@ -74,7 +77,7 @@ export const placeOf = (t: string): string | null => {
 /** The full name to type into a list that loads its options as you type: "USA" is "United States" (#2032). */
 export const placeName = (t: string): string | null => {
   const p = placeOf(t);
-  return p && p.replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
+  return p && p.replace(/\b(?!(?:of|and)\b)\w/g, (c) => c.toUpperCase());
 };
 
 /**

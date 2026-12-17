@@ -536,6 +536,30 @@ describe("country and state short forms (#2032)", () => {
   });
 });
 
+describe("a Canadian province by its code or full name (#2612)", () => {
+  const provinces = ["Alberta", "British Columbia", "Manitoba", "New Brunswick", "Newfoundland and Labrador", "Nova Scotia", "Ontario", "Prince Edward Island", "Quebec", "Saskatchewan"];
+  it("picks the province a code names", () => {
+    expect(provinces[pickOne("ON", provinces)]).toBe("Ontario");
+    expect(provinces[pickOne("BC", provinces)]).toBe("British Columbia");
+    expect(provinces[pickOne("QC", provinces)]).toBe("Quebec");
+    expect(provinces[pickOne("Québec", provinces)]).toBe("Quebec");
+    expect(provinces[pickOne("NL", provinces)]).toBe("Newfoundland and Labrador");
+  });
+  it("picks the code a full name names", () => {
+    expect(pickOne("Ontario", ["AB", "BC", "ON", "QC"])).toBe(2);
+  });
+  it("leaves lowercase words alone", () => {
+    expect(placeOf("on")).toBeNull();
+    expect(placeOf("On")).toBeNull();
+    expect(pickOne("on", provinces)).toBe(-1);
+  });
+  it("types the full name into a list that loads as you type", () => {
+    expect(placeName("ON")).toBe("Ontario");
+    expect(placeName("NL")).toBe("Newfoundland and Labrador");
+    expect(placeName("PEI")).toBe("Prince Edward Island");
+  });
+});
+
 describe("a number answer picks the range that holds it (#2282)", () => {
   const years = ["0-2 years", "3-5 years", "6-9 years", "10+ years"];
   it("picks the one range on a dropdown", () => {
