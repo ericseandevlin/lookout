@@ -142,6 +142,26 @@ export function otherNumber(term: string): string | null {
   return `${head}${w}s`;
 }
 
+/**
+ * A Title Case keyword in the other number, written as plain words in the line (#2653): "Design Systems" is backed by
+ * "built the design system", "Data Visualization" by "Data visualizations for execs". The line must write the words in
+ * lowercase, except a first word that starts the line or a sentence, so "the Microsoft team" never backs "Microsoft Teams".
+ */
+export function titleOtherNumber(line: string, term: string): boolean {
+  const words = term.trim().split(/\s+/);
+  const small = /^(?:a|an|and|as|for|in|of|on|or|the|to|with)$/;
+  if (words.length < 2 || !words.every((w, i) => /^[A-Z][a-z]+$/.test(w) || (i > 0 && small.test(w)))) return false;
+  const other = otherNumber(term.toLowerCase());
+  if (!other) return false;
+  const re = new RegExp(`(?<![A-Za-z0-9])${other.split(" ").join("[\\s-]+")}(?![A-Za-z0-9])`, "gi");
+  for (const m of line.matchAll(re)) {
+    const [first, ...rest] = m[0].split(/[\s-]+/);
+    const starts = /(?:^|[.!?:;•]\s*|^\s*[-*]\s*)$/.test(line.slice(0, m.index));
+    if (rest.every((w) => w === w.toLowerCase()) && (first === first.toLowerCase() || starts)) return true;
+  }
+  return false;
+}
+
 /** "X testing" as "X test" and "X tests", and "X test" or "X tests" as "X testing" (#2528). Empty for any other keyword. */
 export function testForms(term: string): string[] {
   const m = /^(.*\S\s+)(testing|tests?)$/i.exec(term.trim());
@@ -177,6 +197,8 @@ export function namesKeyword(line: string, term: string) {
   // One or many of the same thing: "built the construction cost estimate" backs "construction cost estimates" (#1662).
   const other = otherNumber(term);
   if (other && hasKeyword(line, other)) return true;
+  // The same in Title Case, as postings write keywords: "built the design system" backs "Design Systems" (#2653).
+  if (titleOtherNumber(line, term)) return true;
   // The act and the thing: "ran usability tests" backs "usability testing", and "usability testing" backs "usability tests"
   // (#2528). Only the last word, and only after at least one other word, so "Testing" alone stays exact.
   if (testForms(term).some((t) => hasKeyword(line, t))) return true;
