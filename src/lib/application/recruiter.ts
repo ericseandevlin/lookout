@@ -98,7 +98,14 @@ const VERSION =
 // and "360 accounts" still are.
 const STOCK =
   /(?<![\w.])(?:0|zero)(?:\s*(?:-|–|→|->)\s*|\s*-?to-?\s*)(?:1|one)(?![\w%]|[.,]\d|-\w)|(?<![\w./])24\s*[/x×]\s*7(?:\s*\/\s*365)?(?![\w./])|\b360(?:\s*°|[\s-]?degrees?)(?!\w)|\b360[\s-]+(?:view|feedback|reviews?)\b/gi;
-const hasNumber = (l: string) => HAS_NUMBER.test(l.replace(STOCK, " ").replace(ONE_ON_ONE, " ").replace(VERSION, " ").replace(YEAR, " "));
+// A name with a digit in it, not a scale either: "3D", "5G", "K-12", "Tier 1", "Phase 2", "Level 5", "the 2.0 relaunch" (#2667).
+// A percent, multiplier or unit right after it is still scale, and other numbers in the line still count: "Cut Tier 1 tickets
+// by 30%".
+// "3D" and "5G" only in capitals: "cut lead time to 2d" is two days.
+const NAMED_CAPS = /\b[1-9]D\b|\b[2-6]G\b/g;
+const NAMED =
+  /\bK-12\b|\b(?:tier|phase|level|stage|round|wave|grade|gen|generation|release|sprint|pillar)\s*[-#]?\d+\b(?!\s*[%+x×]|\s*[kmb]\b|[.,]\d)|(?<=\bthe\s)\d+\.0\b(?!\s*[%+x×]|\s*[kmb]\b)/gi;
+const hasNumber = (l: string) => HAS_NUMBER.test(l.replace(STOCK, " ").replace(ONE_ON_ONE, " ").replace(VERSION, " ").replace(NAMED_CAPS, " ").replace(NAMED, " ").replace(YEAR, " "));
 
 /** Checks on a resume draft's markdown. */
 function resumeChecks(md: string): Finding[] {
