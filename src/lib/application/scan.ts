@@ -193,6 +193,7 @@ const GhJob = z.object({
 export function parseGreenhouse(json: unknown): Omit<ScanResult, "ats" | "route" | "applyUrl" | "source"> {
   const job = GhJob.parse(json);
   const items: ScannedItem[] = [];
+  let customEeo = 0;
   // Hidden inputs (the latitude and longitude behind Greenhouse's location picker) fill themselves; nobody types them.
   const visible = (fields?: { type: string }[]) => !fields?.length || fields.some((f) => f.type !== "input_hidden");
   for (const q of job.questions) {
@@ -201,12 +202,16 @@ export function parseGreenhouse(json: unknown): Omit<ScanResult, "ats" | "route"
     // Resume and cover letter come as file-or-paste pairs; one item covers both.
     const fieldType = types.includes("input_file") ? "file" : types.includes("textarea") ? "textarea" : /multi_select/.test(types[0] ?? "") ? "multiselect" : /select/.test(types[0] ?? "") ? "select" : "text";
     const options = q.fields.flatMap((f) => (f.values ?? []).map((v) => v.label)).filter(Boolean);
-    items.push({ kind: kindFor(q.label, fieldType), prompt: q.label.trim(), required: !!q.required, fieldType, ...(options.length ? { options } : {}) });
+    // A "Gender" or "Veteran Status" list among the employer's own questions is EEO too, as on Ashby: filled from the
+    // person's consented answers, never drafted by a model (#2601).
+    const eeo = options.length > 0 && /select/.test(fieldType) && EEO_FIELD.test(q.label.trim());
+    if (eeo) customEeo++;
+    items.push({ kind: eeo ? "eeo" : kindFor(q.label, fieldType), prompt: q.label.trim(), required: !!q.required, fieldType, ...(options.length ? { options } : {}) });
   }
   for (const q of job.location_questions ?? []) if (visible(q.fields)) items.push({ kind: "field", prompt: q.label.trim(), required: !!q.required, fieldType: "text" });
   const eeoItems = greenhouseEeo(job.demographic_questions, job.compliance);
   items.push(...eeoItems);
-  const hasEeo = eeoItems.length > 0;
+  const hasEeo = eeoItems.length + customEeo > 0;
   // Greenhouse escapes the description HTML once more, and keeps location and pay outside it.
   // "$" only for dollars US: a euro or pound range keeps its own code and no dollar sign (#633).
   const pay = (job.pay_input_ranges ?? [])

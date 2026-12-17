@@ -190,6 +190,28 @@ describe("parseGreenhouse", () => {
     expect(r.postingHtml).toBe("<p>Title: Group AI Product Manager | Digital</p><p>Location: New York, NY</p><p>Total cash: $230,000 – $260,000 USD</p><p>Own the P&amp;L.</p>");
   });
 
+  it("reads the employer's own 'Gender' and 'Veteran Status' lists as EEO, not as questions to draft (#2601)", () => {
+    const sel = (label: string, values: string[], required = false) => ({ label, required, fields: [{ type: "multi_value_single_select", values: values.map((v) => ({ label: v })) }] });
+    const r = parseGreenhouse({
+      ...job,
+      questions: [
+        ...job.questions,
+        sel("Gender", ["Male", "Female", "Prefer not to say"]),
+        sel("Veteran Status", ["I am a veteran", "I am not a veteran", "Prefer not to say"], true),
+        sel("Race / Ethnicity", ["Asian", "White", "Prefer not to say"]),
+      ],
+    });
+    const kind = (p: string) => r.items.find((i) => i.prompt === p)?.kind;
+    expect(kind("Gender")).toBe("eeo");
+    expect(kind("Veteran Status")).toBe("eeo");
+    expect(kind("Race / Ethnicity")).toBe("eeo");
+    expect(r.items.find((i) => i.prompt === "Veteran Status")?.required).toBe(true);
+    expect(r.hasEeo).toBe(true);
+    // Only the field name leads: a question that starts with the word and goes on is the employer's own.
+    expect(kind("Will you now or in the future require sponsorship to work in the US?")).not.toBe("eeo");
+    expect(parseGreenhouse(job).hasEeo).toBe(false);
+  });
+
   it("writes pay in other currencies without a dollar sign (#633)", () => {
     const r = parseGreenhouse({ ...job, content: "<p>x</p>", pay_input_ranges: [{ min_cents: 8000000, max_cents: 10000000, currency_type: "EUR", title: null }] });
     expect(r.postingHtml).toBe("<p>Pay: 80,000 – 100,000 EUR</p><p>x</p>");
