@@ -1119,6 +1119,29 @@ describe("classifyPage: no longer accepted, closing date passed, advertisement e
   });
 });
 
+describe("classifyPage: only one way to apply closed (#2597)", () => {
+  const page = (line: string) => `Senior Product Designer\nAcme\n${line}\nSee our other open roles`;
+
+  it.each([
+    "Paper applications are no longer accepted. Please apply online.",
+    "Emailed applications are no longer accepted. Click Apply below.",
+    "Faxed or mailed applications are no longer accepted.",
+    "Hard copy applications are no longer accepted.",
+    "Walk-in applications are no longer accepted.",
+    "Applications are no longer accepted in person.",
+    "Paper applications are no longer available. Apply online.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, page(t)).state).toBe("open");
+  });
+
+  it.each(["All applications are no longer accepted.", "Applications are no longer available.", "Online applications are no longer accepted."])(
+    "still reads %j as gone",
+    (t) => {
+      expect(classifyPage(200, page(t)).state).toBe("gone");
+    },
+  );
+});
+
 describe("'Role not found' and the other job nouns read as gone (#2281)", () => {
   it.each(["Role not found", "Vacancy not found", "Opening not found", "Listing not found", "Requisition not found", "Role Not Found | Acme Careers", "Oops! Vacancy not found.\nSee all jobs"])("closes %s", (t) => {
     expect(classifyPage(200, `Acme Careers. ${t}.\nPrivacy. Terms.`).state).toBe("gone");

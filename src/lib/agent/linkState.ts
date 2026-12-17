@@ -96,7 +96,8 @@ const CLOSED = [
   // "Applications are no longer being accepted", but not from agencies or by email, as above (#1158). "Applications for
   // this position are no longer being accepted" too (#1732).
   // "Applications are no longer accepted" without "being" too (#2157).
-  /applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (?:being )?(accepted|considered)\b(?! (from|via|by (e-?mail|mail|post|phone|fax)|through (e-?mail|mail|linkedin|indeed|recruiters?|agencies))\b)/i,
+  // Not "Paper applications are no longer accepted" or "... accepted in person": only that way to apply closed (#2597).
+  /(?<!\b(?:paper|e-?mail(?:ed)?|mailed|faxed|posted|hard[- ]?copy|printed|walk-?in|in-?person)\s+)applications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (?:being )?(accepted|considered)\b(?! (from|via|in[- ]person|by (e-?mail|mail|post|phone|fax|hand)|through (e-?mail|mail|linkedin|indeed|recruiters?|agencies))\b)/i,
   // "This job posting has closed", "This vacancy has now closed", "Job Closed", but not "closed to contractors" (#760),
   // a live page's "Position Closed Date: 11/30" label or "closed-loop" (#832).
   // "This job post is closed" and "This job advert has now closed" too (#1279). "This job opening is closed" and
@@ -182,7 +183,7 @@ const CLOSED = [
   // "closed to applicants outside the EU" stays open (#1887).
   /\b(job|posting|position|role|vacancy|opportunity|listing|advert|opening|requisition)( posting| post| ad| advert| opening)? (is |has )?(now )?(been )?closed (?:to|for) (?:applications|applicants|candidates|submissions)\s*(?:[.!?\n]|$)/i,
   // "Applications are no longer open", ending the sentence, so "no longer open to agencies" stays open (#1887).
-  /\bapplications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (open|available)\s*(?:[.!?\n]|$)/i,
+  /(?<!\b(?:paper|e-?mail(?:ed)?|mailed|faxed|posted|hard[- ]?copy|printed|walk-?in|in-?person)\s+)\bapplications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (open|available)\s*(?:[.!?\n]|$)/i,
   // "We have stopped accepting applications for this job", but not from agencies or by email, as above (#1458).
   limited(/\b(have|has|we['’]ve) (now )?stopped accepting (applications|applicants|candidates)\b/i),
   // The same notice in German, French, Spanish, Italian, Dutch and Portuguese, as StepStone, jobs.ch, InfoJobs and the like
