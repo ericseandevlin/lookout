@@ -829,6 +829,13 @@ describe("asks in thousands (#1188)", () => {
     ["Expected salary in k£", true],
     ["Expected 50k$ salary", false],
     ["Salary expectations, please include kcal", false],
+    // A year after the unit, inside the brackets (#2603).
+    ["Desired salary ($K, annual)", true],
+    ["Desired salary ($K/yr)", true],
+    ["Salary expectations (K/year)", true],
+    ["Expected base (USD 000s per year)", true],
+    ["Desired salary (annual)", false],
+    ["Desired salary (USD/yr)", false],
   ])("%j -> %s", (prompt, want) => expect(asksThousands(prompt)).toBe(want));
 
   it.each([
