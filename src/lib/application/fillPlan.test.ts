@@ -951,3 +951,25 @@ describe("pickOne: a US time zone in other words (#2640)", () => {
     expect(pickOne("CT", ["Connecticut", "New York"])).toBe(0);
   });
 });
+
+describe("pickOne: a decline answer in other words (#2644)", () => {
+  it("picks the one option that declines", () => {
+    expect(pickOne("Prefer not to say", ["Yes", "No", "I don't wish to answer"])).toBe(2);
+    expect(pickOne("Prefer not to say", ["Yes", "No", "Decline to self-identify"])).toBe(2);
+    expect(pickOne("I don't wish to answer", ["Yes", "No", "Prefer not to say"])).toBe(2);
+    expect(pickOne("I don’t wish to answer", ["He/him", "She/her", "I'd rather not say"])).toBe(2);
+    expect(pickOne("Decline to answer", ["Male", "Female", "Prefer not to disclose"])).toBe(2);
+    expect(pickOne("Decline", ["18-24", "25-34", "I choose not to disclose"])).toBe(2);
+    expect(pickOne("I prefer not to answer.", ["Yes", "No", "Decline to state"])).toBe(2);
+  });
+  it("picks nothing for other answers, two decline options, or options that only mention it", () => {
+    expect(sameMeaning("No", ["Yes", "Prefer not to say"])).toBe(-1);
+    expect(pickOne("Prefer not to say", ["Yes", "Decline to answer", "I don't wish to answer"])).toBe(-1);
+    expect(pickOne("Prefer not to say", ["Yes", "No", "I prefer not to say why"])).toBe(-1);
+    expect(sameMeaning("Declined offer", ["Decline", "Accept"])).toBe(-1);
+    expect(sameMeaning("Prefer not to relocate", ["Prefer not to say", "Yes"])).toBe(-1);
+  });
+  it("lets a saved answer keep the option the filler picks", () => {
+    expect(sameOption("Prefer not to say", ["Yes", "No", "I don't wish to answer"])).toBe("I don't wish to answer");
+  });
+});

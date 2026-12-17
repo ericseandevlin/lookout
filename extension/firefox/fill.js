@@ -496,6 +496,9 @@
   function sameMeaning(answer, labels) {
     const GROUPS = [
       /^(?:immediate(?:ly)?(?: available| start)?|asap|as soon as possible|right away|now|available (?:immediately|now|right away)|(?:can )?start (?:immediately|now|right away))$/,
+      // A decline in any of its words: "Prefer not to say", "I don't wish to answer", "Decline to self-identify", "I'd rather not
+      // say", "Choose not to disclose", "Decline" (#2644). EEO questions have their own list in eeo.ts.
+      /^(?:(?:i(?:'d| would)? )?(?:prefer not to|rather not|choose not to|(?:do not|don't) (?:wish|want) to|decline to|wish not to)(?: (?:say|answer|disclose|respond|specify|state|share|provide|identify|self ?(?: - )?identify))?(?: this(?: information)?)?|declined?|no answer|undisclosed|not disclosed)$/,
       // Fully remote: "Remote", "Fully remote", "100% remote", "Remote only", "Work from home", "WFH" (#2633).
       /^(?:(?:fully|100 ?%|all|completely) remote|remote(?: only| work)?|work(?:ing)? (?:from|at) home|wfh)$/,
       // In the office: "On-site", "Onsite", "In office", "In-person", "Office-based", "In the office" (#2633).

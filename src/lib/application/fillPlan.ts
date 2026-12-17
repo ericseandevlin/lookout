@@ -300,6 +300,9 @@ const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie)$/;
 const SAME_MEANING: RegExp[] = [
   // Start now: "Immediately", "Immediate", "ASAP", "As soon as possible", "Right away", "Now", "Available immediately".
   /^(?:immediate(?:ly)?(?: available| start)?|asap|as soon as possible|right away|now|available (?:immediately|now|right away)|(?:can )?start (?:immediately|now|right away))$/,
+  // A decline in any of its words: "Prefer not to say", "I don't wish to answer", "Decline to self-identify", "I'd rather not
+  // say", "Choose not to disclose", "Decline" (#2644). EEO questions have their own list in eeo.ts.
+  /^(?:(?:i(?:'d| would)? )?(?:prefer not to|rather not|choose not to|(?:do not|don't) (?:wish|want) to|decline to|wish not to)(?: (?:say|answer|disclose|respond|specify|state|share|provide|identify|self ?(?: - )?identify))?(?: this(?: information)?)?|declined?|no answer|undisclosed|not disclosed)$/,
   // Fully remote: "Remote", "Fully remote", "100% remote", "Remote only", "Work from home", "WFH" (#2633).
   /^(?:(?:fully|100 ?%|all|completely) remote|remote(?: only| work)?|work(?:ing)? (?:from|at) home|wfh)$/,
   // In the office: "On-site", "Onsite", "In office", "In-person", "Office-based", "In the office" (#2633).
@@ -317,7 +320,8 @@ const SAME_MEANING: RegExp[] = [
 
 /**
  * The one option that says what the answer says in other words, or -1: "Immediately" is "ASAP" or "Available immediately"
- * (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633), "ET" is "Eastern Time" (#2640). Whole answer and whole option only, and only one option may say it.
+ * (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633), "ET" is "Eastern Time" (#2640), "Prefer not to say" is
+ * "I don't wish to answer" (#2644). Whole answer and whole option only, and only one option may say it.
  */
 export function sameMeaning(answer: string, labels: string[]): number {
   const plain = (t: string) => normChoice(t).replace(/[.!]/g, "").trim();
