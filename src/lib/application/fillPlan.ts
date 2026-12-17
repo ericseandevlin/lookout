@@ -136,6 +136,7 @@ export const sameOption = (answer: string, options: string[]): string | undefine
  * With no option naming the same band, an answer band held whole by one option picks it: "15+ years" is "10+ years" (#2486).
  * "Within 2 weeks" is up to 2 weeks, so a "2 weeks" notice picks it (#2583).
  * A unit cut short with a dot reads as the unit, so "5 years" is "3-5 yrs." (#2658).
+ * A trailing "notice" is not part of the option, so "Two weeks" and "14 days" are "2 weeks notice" (#2659).
  * fill.js carries the same rule.
  */
 export function inRange(answer: string, labels: string[]): number {
@@ -198,7 +199,7 @@ export function inRange(answer: string, labels: string[]): number {
   // A level name with its band in brackets, "Senior (8+ years)" or "Entry level (less than a year)", is that band (#2622).
   const bracketed = (t: string) => t.match(/^[^()\d]*\(([^()]*\d[^()]*)\)$/)?.[1].trim() ?? t;
   const read = (t: string) => {
-    const { text: raw, cur } = money(comparator(hedged(bracketed(words(normChoice(t))))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
+    const { text: raw, cur } = money(comparator(hedged(bracketed(words(normChoice(t))))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/(?:'s?)?\s+notice(?:\s+period)?$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
     // "50%", "50 %" and "50 percent" are 50 with the unit percent, so "50%" is "26-50%" (#2446).
     const s = raw.replace(/\s*%|\bper ?cent(?:age)?\b/g, " percent ");
     const u = s.match(UNIT)?.[1];

@@ -409,7 +409,7 @@
     // A level name with its band in brackets, "Senior (8+ years)" or "Entry level (less than a year)", is that band (#2622).
     const bracketed = (t) => ((t.match(/^[^()\d]*\(([^()]*\d[^()]*)\)$/) || [])[1] || t).trim();
     const read = (t) => {
-      const { text: raw, cur } = money(comparator(hedged(bracketed(words(norm(t))))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
+      const { text: raw, cur } = money(comparator(hedged(bracketed(words(norm(t))))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/(?:'s?)?\s+notice(?:\s+period)?$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
       // "50%", "50 %" and "50 percent" are 50 with the unit percent, so "50%" is "26-50%" (#2446).
       const s = raw.replace(/\s*%|\bper ?cent(?:age)?\b/g, " percent ");
       const u = (s.match(UNIT) || [])[1];
