@@ -388,3 +388,32 @@ describe("a US standard (2026-12-10 walkthrough)", () => {
     expect(namesKeyword("Wrote SOX controls", "US GAAP")).toBe(false);
   });
 });
+
+describe("a British spelling backs the American keyword and the reverse (#2609)", () => {
+  it.each([
+    ["Built data visualisation dashboards in D3", "data visualization"],
+    ["Built data visualization dashboards in D3", "data visualisation"],
+    ["Optimised checkout funnels for mobile", "optimized"],
+    ["Led conversion optimisation across 4 markets", "conversion optimization"],
+    ["Organisational design for a 40-person studio", "organizational design"],
+    ["Researched user behaviour in onboarding", "user behavior"],
+    ["Ran programme management for 3 launches", "program management"],
+    ["Built financial modelling for the board", "financial modeling"],
+    ["Analysed churn by cohort", "analyzed"],
+    ["Moved two data centres to the cloud", "data centers"],
+    ["Redesigned order fulfilment", "fulfillment"],
+    ["Colour and typography for the design system", "color"],
+    ["Shipped a product catalogue for 10,000 SKUs", "product catalog"],
+    ["Defence contracts", "defense"],
+  ])("%j backs %j", (line, term) => {
+    expect(namesKeyword(line, term)).toBe(true);
+  });
+
+  it.each([
+    ["Worked 40 hours a week", "hors"],
+    ["Metric dashboards for sales", "meter"],
+    ["Analyses of churn by cohort", "analysis"],
+  ])("%j does not back %j", (line, term) => {
+    expect(namesKeyword(line, term)).toBe(false);
+  });
+});

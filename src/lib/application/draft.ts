@@ -177,8 +177,32 @@ export function resumePrompt(inp: DraftInputs) {
   return `${todayLine()}\n\nPosting: ${inp.posting.title} at ${inp.posting.company}\n<posting>\n${inp.posting.text}\n</posting>\n\n<master_resume>\n${inp.resume}\n</master_resume>${inp.notes ?? ""}`;
 }
 
-// Dots stay only inside words (.NET, node.js); sentence periods go.
-const norm = (s: string) => ` ${s.toLowerCase().replace(/\.(?![a-z0-9])/g, " ").replace(/[^a-z0-9+#.]+/g, " ").trim()} `;
+// Dots stay only inside words (.NET, node.js); sentence periods go. Words in one spelling, American (#2609).
+const norm = (s: string) => ` ${usSpelling(s.toLowerCase().replace(/\.(?![a-z0-9])/g, " ").replace(/[^a-z0-9+#.]+/g, " ").trim())} `;
+
+/**
+ * British spellings in American form, so a UK resume backs a US posting's keyword and the reverse (#2609): "data
+ * visualisation" is "data visualization", "behaviour" is "behavior", "programme" is "program", "modelling" is "modeling".
+ * Text and keyword both pass through here, so a word changed on both sides still meets itself ("expertise" is "expertize"
+ * in each). Only named stems for -our, -tre and the doubled l, so "hour", "tour", "four", "metric" and "fell" stay.
+ */
+const US_SPELLING: [RegExp, string][] = [
+  [/\bpractis(e|ed|es|ing)\b/g, "practic$1"],
+  [/\b([a-z]{3,})is(ation|ations|ational|ationally|e|ed|es|ing|er|ers)\b/g, "$1iz$2"],
+  [/\b(anal|catal|paral)ys(e|ed|es|ing|er|ers)\b/g, "$1yz$2"],
+  [/\b(behavi|col|fav|lab|hon|harb|neighb|flav|hum|endeav|savi|vig|rum|arm|od|splend|rig|clam)our(s|al|ally|ed|ing|ite|ites|ful|able|ably|ist|ists|less)?\b/g, "$1or$2"],
+  [/\b(cen|fib|thea|me|li|spec|calib)tre(s)?\b/g, "$1ter$2"],
+  [/\bcentred\b/g, "centered"],
+  [/\b(model|label|travel|cancel|signal|level|channel|fuel|counsel|tunnel|total|marshal)l(ing|ed|er|ers)\b/g, "$1$2"],
+  [/\b(fulfil|enrol|instal)(ment|ments|s)\b/g, "$1l$2"],
+  [/\b(fulfil|enrol)\b/g, "$1l"],
+  [/\bprogramme(s)?\b/g, "program$1"],
+  [/\b(lic|def|off)ence(s)?\b/g, "$1ense$2"],
+  [/\b(catal|dial|anal)ogue(s)?\b/g, "$1og$2"],
+  [/\b(judg|acknowledg)ement(s)?\b/g, "$1ment$2"],
+  [/\bageing\b/g, "aging"],
+];
+const usSpelling = (s: string) => US_SPELLING.reduce((out, [re, to]) => out.replace(re, to), s);
 
 // A hyphen inside a word dropped: "e-commerce" is "ecommerce" and "front-end" is "frontend" (#2278).
 const joined = (s: string) => s.replace(/(?<=[a-z0-9])-(?=[a-z0-9])/gi, "");
