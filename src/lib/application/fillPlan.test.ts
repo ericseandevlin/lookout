@@ -97,6 +97,18 @@ describe("pickOptions (#165)", () => {
     expect(pickOptions("JavaScript (ES6)", ["Java", "JavaScript"])).toEqual(["JavaScript"]);
     expect(pickOptions("Yes, I am authorized", ["Yes", "No"])).toEqual(["Yes"]);
   });
+  it("picks none of two or more options the answer only starts (#2602)", () => {
+    const cities = ["London, England, United Kingdom", "London, Ontario, Canada", "London, Kentucky, United States"];
+    expect(pickOptions("London", cities)).toEqual([]);
+    expect(pickOne("London", cities)).toBe(-1);
+    expect(pickOne("London, Ontario", cities)).toBe(1);
+    expect(pickOne("London", ["London, England, United Kingdom", "Paris, France"])).toBe(0);
+    const sponsor = ["No, I will not require sponsorship", "No, but I will in the future", "Yes"];
+    expect(pickOne("No", sponsor)).toBe(-1);
+    expect(pickOne("No, I will not", sponsor)).toBe(0);
+    // An option the answer goes on past still counts when the answer starts several others.
+    expect(pickOptions("Yes, I am authorized", ["Yes", "Yes, I am authorized to work in the US", "Yes, I am authorized with a visa"])).toEqual(["Yes"]);
+  });
   it("matches a prefix only at a word boundary (#632)", () => {
     expect(pickOptions("Nonprofit", ["No", "Yes"])).toEqual([]);
   });
