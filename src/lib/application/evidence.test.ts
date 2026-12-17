@@ -361,6 +361,25 @@ describe("one or many of the same thing backs a keyword (#1662)", () => {
   });
 });
 
+describe("a Title Case keyword in the other number (#2653)", () => {
+  it("is backed by the same plain words in the other number", () => {
+    expect(namesKeyword("Built the design system for 12 teams", "Design Systems")).toBe(true);
+    expect(namesKeyword("Led three design systems", "Design System")).toBe(true);
+    expect(namesKeyword("Data visualizations for execs", "Data Visualization")).toBe(true);
+    expect(namesKeyword("Shipped two mobile apps. Mobile app reviews rose 20%", "Mobile Apps")).toBe(true);
+    expect(namesKeyword("Shipped the iOS app; Product roadmaps were next", "Product Roadmap")).toBe(true);
+    expect(namesKeyword("- Design systems for 3 brands", "Design System")).toBe(true);
+    expect(namesKeyword("Ran the design-systems guild", "Design System")).toBe(true);
+    expect(namesKeyword("Owned software as a service products", "Software as a Service")).toBe(true);
+  });
+  it("is not backed by a name in capitals", () => {
+    expect(namesKeyword("Partnered with the Microsoft team on a renewal", "Microsoft Teams")).toBe(false);
+    expect(namesKeyword("Moved the team to Design Systems Inc", "Design System")).toBe(false);
+    expect(namesKeyword("Shipped the design tool", "Design Systems")).toBe(false);
+    expect(namesKeyword("Built the design system", "UX Design Systems")).toBe(false);
+  });
+});
+
 describe("an acronym in the other number backs a keyword (#2535)", () => {
   it("backs 'APIs' with 'API' and the reverse", () => {
     expect(namesKeyword("Built an API for partner billing", "APIs")).toBe(true);
