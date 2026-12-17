@@ -1025,6 +1025,29 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(false);
   });
 
+  it("drops remote.co, FlexJobs, Remote Rocketship and Authentic Jobs list pages, not their postings (#2665)", () => {
+    for (const u of [
+      "https://remote.co/remote-jobs/designer/",
+      "https://remote.co/remote-jobs/",
+      "https://www.flexjobs.com/remote-jobs/design",
+      "https://www.flexjobs.com/remote-jobs/graphic-design/new-york",
+      "https://www.flexjobs.com/search?search=designer",
+      "https://www.remoterocketship.com/jobs/product-designer",
+      "https://www.remoterocketship.com/jobs?page=2",
+      "https://authenticjobs.com/?search_keywords=designer",
+      "https://authenticjobs.com/",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://remote.co/job/senior-product-designer-acme/",
+      "https://www.flexjobs.com/publicjobs/senior-designer-1234567",
+      "https://www.flexjobs.com/HostedJob.aspx?id=1234567",
+      "https://www.remoterocketship.com/company/acme/jobs/senior-product-designer-united-states-remote",
+      "https://authenticjobs.com/job/12345/senior-product-designer/",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("drops an ATS board home that names no job", () => {
     for (const u of [
       "https://jobs.lever.co/acme",

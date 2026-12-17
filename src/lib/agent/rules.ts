@@ -784,6 +784,12 @@ const CATEGORY_LIST = /^remotive\.com\/remote-jobs\/[^/?]+\/?(?:\?|$)|^adzuna\.[
 const EURO_LIST =
   /^jobs\.ch\/(?:[a-z]{2}\/)?(?:vacancies|stellenangebote|offres-emplois|offerte-lavoro)\/?(?:\?|$)|^infojobs\.net\/ofertas-trabajo(?:\/[^/?]+)?\/?(?:\?|$)|^catho\.com\.br\/vagas(?:\/[^/?\d]+)*\/?(?:\?|$)|^(?:[a-z]{2}\.)?computrabajo\.com\/(?:trabajo-de-|empleos-(?:en|de)-)[^/?]*\/?(?:\?|$)|^jobindex\.dk\/jobsoegning(?:[/?]|$)|^arbetsformedlingen\.se\/platsbanken\/annonser\/?(?:\?|$)|^himalayas\.app\/jobs(?:\/[^/?]+){1,2}\/?(?:\?|$)/i;
 
+// Remote boards' category and search pages (#2665): remote.co's /remote-jobs/<category>/ (postings /job/<slug>/), FlexJobs'
+// /remote-jobs/... and /search (postings /publicjobs/<slug>-<id> and /HostedJob.aspx?id=), Remote Rocketship's /jobs/<category>
+// (postings /company/<co>/jobs/<slug>) and Authentic Jobs' home with a search (postings /job/<id>/<slug>/).
+const REMOTE_LIST =
+  /^remote\.co\/remote-jobs(?:\/[^/?]+)?\/?(?:\?|$)|^flexjobs\.com\/(?:remote-jobs|search)(?:[/?]|$)|^remoterocketship\.com\/jobs(?:[/?]|$)|^authenticjobs\.com\/?(?:\?|$)/i;
+
 // ATS hosts where every posting has an ID jobKey reads, so an address there without one is the board, not a job.
 const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com)$/i;
 
@@ -892,7 +898,7 @@ export function listPage(u: string): boolean {
     const url = new URL(u);
     host = url.hostname;
     const page = host.replace(/^www\./i, "") + url.pathname + url.search;
-    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page) || INTL_LIST.test(page) || CATEGORY_LIST.test(page) || EURO_LIST.test(page)) return true;
+    if (BOARD_LIST.test(page) || PUBLIC_LIST.test(page) || INTL_LIST.test(page) || CATEGORY_LIST.test(page) || EURO_LIST.test(page) || REMOTE_LIST.test(page)) return true;
     if (slugList(url)) return true;
   } catch {
     return false;
