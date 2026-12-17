@@ -546,6 +546,18 @@
     return hits.length === 1 ? hits[0] : -1;
   }
 
+  // The one long consent option a "Yes" or "No" means, or -1 (#2650). Same rule as consentOption in fillPlan.ts.
+  function consentOption(answer, labels) {
+    const a = norm(answer);
+    if (a !== "yes" && a !== "no") return -1;
+    const longYes = /^(?:i )?(?:agree|accept|consent|acknowledge|understand)\b/;
+    const longNo = /^(?:i )?(?:(?:do not|don't) (?:agree|accept|consent|acknowledge|understand)|disagree|decline)\b/;
+    const no = labels.flatMap((l, i) => (longNo.test(norm(l)) ? [i] : []));
+    const yes = labels.flatMap((l, i) => (longYes.test(norm(l)) && !no.includes(i) ? [i] : []));
+    if (yes.length !== 1 || no.length !== 1) return -1;
+    return a === "yes" ? yes[0] : no[0];
+  }
+
   /**
    * The index of the one option a dropdown answer means: exact text, then the pickOptions rule, then the long-label
    * match (first 80 characters). A plain prefix put "No" on "None of the above" (#644). Same rule as pickOne in fillPlan.ts (#695).
@@ -558,9 +570,12 @@
     // Yes and no in the form's own language count too: "Oui/Non", "Ja/Nein", "Sí/No", "Sim/Não", "Ja/Nee", "Tak/Nie" (#2627).
     const yn =
       a === "yes" || a === "no"
-        ? labels.findIndex((l) => (a === "yes" ? /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak|(?:i )?(?:agree|accept|consent|acknowledge|understand)|agreed|accepted)[.!]?$/ : /^(?:n|false|non|nein|nee|nej|n[aã]o|nie|(?:i )?(?:do not|don't) (?:agree|accept|consent)|(?:i )?(?:disagree|decline)|declined)[.!]?$/).test(norm(l)))
+        ? labels.findIndex((l) => (a === "yes" ? /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak|(?:i )?(?:agree|accept|consent|acknowledge|understand)|agreed|accepted)[.!]?$/ : /^(?:n|false|non|nein|nee|nej|n[aã]o|nie|(?:i )?(?:do not|don't) (?:agree|accept|consent|acknowledge|understand)|(?:i )?(?:disagree|decline)|declined)[.!]?$/).test(norm(l)))
         : -1;
     if (yn >= 0) return yn;
+    // "Yes" on "I consent to X retaining my CV" beside "I do not consent" (#2650). Same rule as consentOption in fillPlan.ts.
+    const consent = consentOption(answer, labels);
+    if (consent >= 0) return consent;
     // "USA" is "United States", "NY" is "New York", "United States" is "USA": whole options only (#2032).
     const place = placeOf(answer);
     const named = place ? labels.findIndex((l) => placeOf(l) === place) : -1;

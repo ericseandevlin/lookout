@@ -38,7 +38,7 @@ type Rules = {
   checksBox: (a: string) => boolean;
   answersBox: (a: string) => boolean;
 };
-const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "degreeOf", "degreeOption", "sameMeaning", "listedIn", "pickOne", "numberAnswer", "numberIn", "dateAnswer"];
+const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "degreeOf", "degreeOption", "sameMeaning", "listedIn", "consentOption", "pickOne", "numberAnswer", "numberIn", "dateAnswer"];
 const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, numberIn, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
 
 describe("fill.js answer rules match the worker's (#1541)", () => {
@@ -228,6 +228,10 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["Accept", "Decline"],
       ["I consent.", "I do not consent."],
       ["I agree to receive texts about other jobs", "Not now"],
+      ["I consent to Deliveroo retaining my CV", "I do not consent"],
+      ["I acknowledge", "I do not acknowledge"],
+      ["I understand the role is on-site", "I do not understand"],
+      ["I agree to the terms", "I agree to receive texts", "I do not agree"],
       ["Oui", "Non"],
       ["Ja", "Nein"],
       ["Sí", "No"],

@@ -1015,3 +1015,23 @@ describe("pickOne: a Yes or No answer on consent options (#2646)", () => {
     expect(pickOne("Maybe", ["I agree", "I do not agree"])).toBe(-1);
   });
 });
+
+describe("pickOne: a Yes or No answer on long consent options (#2650)", () => {
+  it("picks the long consent option beside its no", () => {
+    const deliveroo = ["I consent to Deliveroo retaining my CV", "I do not consent"];
+    expect(pickOne("Yes", deliveroo)).toBe(0);
+    expect(pickOne("No", deliveroo)).toBe(1);
+    expect(pickOne("Yes", ["I do not agree to the terms", "I agree to the terms"])).toBe(1);
+    expect(pickOne("No", ["I agree to the terms", "I do not agree to the terms"])).toBe(1);
+  });
+  it("picks 'I do not acknowledge' or 'I do not understand' for No", () => {
+    expect(pickOne("Yes", ["I acknowledge", "I do not acknowledge"])).toBe(0);
+    expect(pickOne("No", ["I acknowledge", "I do not acknowledge"])).toBe(1);
+    expect(pickOne("No", ["I understand", "I don’t understand"])).toBe(1);
+  });
+  it("picks nothing unless each side is one option", () => {
+    expect(pickOne("Yes", ["I agree to the terms", "I agree to receive texts", "I do not agree"])).toBe(-1);
+    expect(pickOne("Yes", ["I agree to receive texts about other jobs", "Not now"])).toBe(-1);
+    expect(pickOne("No", ["I agree to receive texts about other jobs", "Not now"])).toBe(-1);
+  });
+});
