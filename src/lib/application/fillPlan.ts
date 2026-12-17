@@ -294,7 +294,23 @@ export function pickOptions(content: string, options: string[] = []): string[] {
 // A whole option that says yes or no, in English or the form's own language (#2589, #2627). fill.js carries the same.
 // A consent option says it too: "I agree", "Accept", "I consent" are yes; "I do not agree", "Disagree", "Decline" are no (#2646).
 const YES_WORD = /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak|(?:i )?(?:agree|accept|consent|acknowledge|understand)|agreed|accepted)[.!]?$/;
-const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie|(?:i )?(?:do not|don't) (?:agree|accept|consent)|(?:i )?(?:disagree|decline)|declined)[.!]?$/;
+const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie|(?:i )?(?:do not|don't) (?:agree|accept|consent|acknowledge|understand)|(?:i )?(?:disagree|decline)|declined)[.!]?$/;
+// A long consent option: "I consent to Deliveroo retaining my CV", "I do not agree to the terms" (#2650).
+const LONG_YES = /^(?:i )?(?:agree|accept|consent|acknowledge|understand)\b/;
+const LONG_NO = /^(?:i )?(?:(?:do not|don't) (?:agree|accept|consent|acknowledge|understand)|disagree|decline)\b/;
+
+/**
+ * The one long consent option a "Yes" or "No" means, or -1 (#2650): "Yes" is "I consent to X retaining my CV" beside
+ * "I do not consent". Only when exactly one option says each side, so a list of statements never gets a pick.
+ */
+export function consentOption(answer: string, labels: string[]): number {
+  const a = normChoice(answer);
+  if (a !== "yes" && a !== "no") return -1;
+  const no = labels.flatMap((l, i) => (LONG_NO.test(normChoice(l)) ? [i] : []));
+  const yes = labels.flatMap((l, i) => (LONG_YES.test(normChoice(l)) && !no.includes(i) ? [i] : []));
+  if (yes.length !== 1 || no.length !== 1) return -1;
+  return a === "yes" ? yes[0] : no[0];
+}
 
 // Whole answers and options that say the same thing in other words (#2632). Dots and a closing "!" aside, so "A.S.A.P." is
 // "ASAP". fill.js carries the same list.
@@ -408,6 +424,9 @@ export function pickOne(answer: string, labels: string[]): number {
   // Yes and no in the form's own language count too: "Oui/Non", "Ja/Nein", "Sí/No", "Sim/Não", "Ja/Nee", "Tak/Nie" (#2627).
   const yn = a === "yes" || a === "no" ? labels.findIndex((l) => (a === "yes" ? YES_WORD : NO_WORD).test(norm(l))) : -1;
   if (yn >= 0) return yn;
+  // "Yes" on "I consent to X retaining my CV" beside "I do not consent" (#2650).
+  const consent = consentOption(answer, labels);
+  if (consent >= 0) return consent;
   // "USA" is "United States", "NY" is "New York", "United States" is "USA": whole options only (#2032).
   const place = placeOf(answer);
   const named = place ? labels.findIndex((l) => placeOf(l) === place) : -1;
