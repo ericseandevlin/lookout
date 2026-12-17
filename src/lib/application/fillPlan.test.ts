@@ -971,6 +971,8 @@ describe("pickOne: a decline answer in other words (#2644)", () => {
   });
   it("lets a saved answer keep the option the filler picks", () => {
     expect(sameOption("Prefer not to say", ["Yes", "No", "I don't wish to answer"])).toBe("I don't wish to answer");
+  });
+});
 
 describe("pickOne: an associate or high school answer on options named by level (#2645)", () => {
   it("picks the one option at that level", () => {
