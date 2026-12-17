@@ -347,6 +347,15 @@ const spelledToDigits = (s: string) =>
     return small!.toLowerCase() === "one" ? all : String(below100(small!));
   });
 
+// "Doubled", "tripled", "quadrupled" and "halved", as the figures a draft writes for them (#2594).
+const MULTIPLE: [RegExp, string][] = [
+  [/\b(?:doubl(?:e|ed|es|ing)|twice|two-?fold)\b/i, "2x"],
+  [/\b(?:tripl(?:e|ed|es|ing)|three-?fold)\b/i, "3x"],
+  [/\b(?:quadrupl(?:e|ed|es|ing)|four-?fold)\b/i, "4x"],
+  [/\b(?:halv(?:e|ed|es|ing)|cut\s+(?:\w+\s+){0,3}in\s+half)\b/i, "50%"],
+];
+const multiples = (s: string) => MULTIPLE.filter(([re]) => re.test(s)).map(([, n]) => n).join(" ");
+
 /**
  * Numbers in the draft that never appear in the master resume: the most common way a draft invents facts. A unit counts
  * only when it ends the token, so "6 mid-level" is 6, not 6m (#891).
@@ -387,7 +396,9 @@ export function newNumbers(master: string, draft: string): string[] {
   // A year is written bare, as in the text: "2,000" has a thousands comma, so it is a count, not the year 2000 (#1218).
   const years = new Set((norm(draft).match(/(?<![a-z\d])\$?\d[\d,.]*/gi) ?? []).map((n) => n.replace(/\.$/, "")).filter((n) => /^(19|20)\d\d$/.test(n)));
   // The master's "five designers" is the draft's "5 designers": the same fact in digits (#1760, #1798).
-  const have = new Set([...nums(spelledToDigits(master))].map(short));
+  // Its "doubled" is the draft's "2x", and "halved" its "50%" (#2594). The master side only, so a draft that writes
+  // "doubled" where the master has "tripled" is still read against the master's own figure.
+  const have = new Set([...nums(`${spelledToDigits(master)} ${multiples(master)}`)].map(short));
   // The master's "over 20" is "20+": a plain "20" in the draft says no more than that (#1148). The draft's "twelve designers"
   // is a count too, read the same way, so a made-up number spelled out is still flagged (#1931).
   return [...nums(spelledToDigits(draft))].filter((n) => n && !years.has(n) && !have.has(short(n)) && !have.has(short(n) + "+"));
