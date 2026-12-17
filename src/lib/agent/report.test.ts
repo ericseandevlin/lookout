@@ -55,6 +55,12 @@ describe("buildTips", () => {
     expect(tip?.text).toContain("“No relocation; No contract roles; No small firms”");
   });
 
+  it("cuts a long dealbreaker quote at a word (walkthrough 12-17)", () => {
+    const answers = { ...profile.answers, q5: "No more than 40% overnight travel. No capital equipment sales." };
+    const tip = buildTips(run({ postings: 6, dealbreaker: 1 }), { ...profile, answers }).find((t) => t.href === "/profile#q-q5");
+    expect(tip?.text).toContain("“No more than 40% overnight travel. No capital equipment…”");
+  });
+
   it("caps at two tips and never links the same field twice", () => {
     const tips = buildTips(run({ postings: 9, belowFloor: 3, offLocation: 3 }, { results: 0 }), { ...profile, answers: { q1: "PM" }, hasResume: false });
     expect(tips).toHaveLength(2);

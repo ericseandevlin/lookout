@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneStep, dropLine, noNewBody, noPostingsBody, whyNoneAdded, addedCopy } from "./runOutcome";
+import { doneStep, dropLine, linkFailure, noNewBody, noPostingsBody, whyNoneAdded, addedCopy } from "./runOutcome";
 
 const tally = (t: Partial<{ postings: number; known: number; dealbreaker: number; belowFloor: number; added: number; unscored: number }>) => ({ postings: 0, known: 0, dealbreaker: 0, belowFloor: 0, added: 0, ...t });
 
@@ -129,5 +129,23 @@ describe("noPostingsBody (#2349)", () => {
   it("keeps the old line when nothing was read, or for runs from before the tally", () => {
     expect(noPostingsBody(0, { postings: 0, notPostings: 0 })).toMatch(/^Nothing new matched your profile/);
     expect(noPostingsBody(undefined, null)).toMatch(/^Nothing new matched your profile/);
+  });
+});
+
+describe("linkFailure (walkthrough 12-17)", () => {
+  it.each([
+    ["The page answered 404", /gone/],
+    ["The page answered 410", /gone/],
+    ["The page answered 403", /doesn't let .* read/],
+    ["The page answered 429", /doesn't let .* read/],
+    ["The page answered 503", /didn't answer/],
+  ])("says %s in words", (error, want) => {
+    expect(linkFailure(error)).toMatch(want);
+    expect(linkFailure(error)).not.toMatch(/\d{3}/);
+  });
+
+  it("passes other errors through", () => {
+    expect(linkFailure("That address isn't allowed")).toBe("That address isn't allowed");
+    expect(linkFailure(null)).toBe("Something went wrong.");
   });
 });

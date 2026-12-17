@@ -9,6 +9,32 @@ Senior Developer at Globex 2015 - 2019
 - Ran the mobile team.`;
 
 describe("looseDates", () => {
+  // Walkthrough 12-17: a title line over "Company, City | dates" is a common layout, and the dates are next to the title.
+  const stacked = `Regional Sales Manager, Southeast
+Carolina Surgical Systems, Charlotte, NC | Mar 2021 - Present
+- Lead 8 account executives across NC, SC and GA.
+Senior Account Executive
+Carolina Surgical Systems, Charlotte, NC | Jan 2018 - Feb 2021
+- Managed 34 accounts.
+Account Executive
+Piedmont Medical Supply, Raleigh, NC | Jun 2014 - Dec 2017
+- Sold wound care products.`;
+  const stackedMd = `### Carolina Surgical Systems | Charlotte, NC | Jan 2018 – Present
+#### Regional Sales Manager, Southeast | Mar 2021 – Present
+#### Senior Account Executive | Jan 2018 – Feb 2021
+### Piedmont Medical Supply | Raleigh, NC | Jun 2014 – Dec 2017
+#### Account Executive | Jun 2014 – Dec 2017`;
+
+  it("says nothing when each title sits on the line over its company and dates (walkthrough 12-17)", () => {
+    expect(looseDates(stackedMd, stacked)).toEqual([]);
+  });
+
+  it("still warns when the dates line under a title names another employer, or the title is only in a bullet", () => {
+    expect(looseDates("### Piedmont Medical Supply | Raleigh, NC | Jan 2018 – Feb 2021\n#### Senior Account Executive | Jan 2018 – Feb 2021", stacked)).toHaveLength(1);
+    const bullet = "- Account executive work for clients\nPiedmont Medical Supply, Raleigh, NC | Jun 2014 - Dec 2017";
+    expect(looseDates("### Piedmont Medical Supply | Raleigh, NC | Jun 2014 – Dec 2017\n#### Account Executive | Jun 2014 – Dec 2017", bullet)).toHaveLength(1);
+  });
+
   it("says nothing when the dates were on the title line (Title | Company | dates)", () => {
     expect(looseDates("### Staff Engineer | Acme Corp | 03/2019 – 06/2021", source)).toEqual([]);
   });
