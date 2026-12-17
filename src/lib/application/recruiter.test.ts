@@ -228,6 +228,17 @@ Design Systems Lead
     }
   });
 
+  it("reads by a fourth, one-fourth and seven-digit as scale (#2666)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of ["Cut costs by a fourth.", "Reduced review time by one-fourth.", "Moved three-fourths of traffic to the new stack.", "Owned a seven-digit design budget.", "Closed six digit enterprise deals."]) {
+      expect(bareOf(line), line).toBe(false);
+    }
+    for (const line of ["Led the fourth redesign of onboarding.", "Led the fifth redesign of onboarding."]) {
+      expect(bareOf(line), line).toBe(true);
+    }
+  });
+
   it("flags vague skill phrases in the skills section", () => {
     expect(f.some((x) => x.what.includes('"Accessibility Concepts"'))).toBe(true);
   });
