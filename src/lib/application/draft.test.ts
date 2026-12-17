@@ -274,6 +274,16 @@ describe("keywordReport with the person's picks", () => {
   });
 });
 
+describe("keywordReport counts a keyword in the other number (#2656)", () => {
+  it("counts 'LLM' for 'large language models' and 'Large Language Models'", () => {
+    const r = keywordReport("Shipped LLM features.", "Shipped LLM features. Built the design system.", { keywords: ["large language models", "Large Language Models", "Design Systems"], resume: "", changes: [], notes: [] });
+    expect(r).toEqual([
+      { term: "large language models", before: true, after: true },
+      { term: "Design Systems", before: false, after: true },
+    ]);
+  });
+});
+
 describe("keywordReport with the posting", () => {
   it("drops keywords that aren't in the posting (invented or planted)", () => {
     const r = keywordReport("Led design systems.", "Led design systems and pomegranate work.", { keywords: ["design systems", "pomegranate"], resume: "", changes: [], notes: [] }, "We need design systems leadership.");
