@@ -506,6 +506,19 @@
     return hits.length === 1 ? hits[0] : -1;
   }
 
+  /** Same as listedIn in fillPlan.ts: the one option whose parentheses list the answer as a whole item (#2634). */
+  function listedIn(answer, labels) {
+    const a = norm(answer).replace(/\.$/, "");
+    if (a.length < 3 || /^(?:yes|no|other|others|none|n\/a|all|any|both)$/.test(a)) return -1;
+    const items = (l) =>
+      [...norm(l).matchAll(/\(([^()]*)\)/g)]
+        .flatMap((m) => m[1].replace(/^(?:e\.?g\.?|i\.?e\.?|such as|including|incl\.?|like)[\s,:]*/, "").split(/\s*(?:[,;/]|\bor\b|\band\b)\s*/))
+        .map((t) => t.replace(/\b(?:etc|and more|and others)\.?$/, "").replace(/\.+$/, "").trim())
+        .filter(Boolean);
+    const hits = labels.flatMap((l, i) => (items(l).includes(a) ? [i] : []));
+    return hits.length === 1 ? hits[0] : -1;
+  }
+
   /**
    * The index of the one option a dropdown answer means: exact text, then the pickOptions rule, then the long-label
    * match (first 80 characters). A plain prefix put "No" on "None of the above" (#644). Same rule as pickOne in fillPlan.ts (#695).
@@ -536,6 +549,9 @@
     // "Immediately" is "ASAP" (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633).
     const meant = sameMeaning(answer, labels);
     if (meant >= 0) return meant;
+    // "LinkedIn" is "Job board (LinkedIn, Indeed, etc.)" (#2634).
+    const listed = listedIn(answer, labels);
+    if (listed >= 0) return listed;
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
   }
 
