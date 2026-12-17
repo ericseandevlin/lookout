@@ -106,8 +106,9 @@ const MULTIRACIAL = /two or more|multi[\s-]?racial|multiple (races|ethnic)|\bbi[
 const SYNONYMS: Record<string, RegExp> = {
   // "Cisgender woman" and "Cis Man" are the same answer; "Transgender man" never is (#816).
   // A list may say "Women" and "Men" (#2258). Anchored at the start, so "Men" never matches "Women".
-  Woman: /^(cis(gender)?[\s-]*)?(wom[ae]n|female)\b/i,
-  Man: /^(cis(gender)?[\s-]*)?(m[ae]n|male)\b/i,
+  // A list of single letters, "M" and "F", too: the whole option only, so a letter inside other text never counts (#2621).
+  Woman: /^(cis(gender)?[\s-]*)?(wom[ae]n|female)\b|^\s*f\.?\s*$/i,
+  Man: /^(cis(gender)?[\s-]*)?(m[ae]n|male)\b|^\s*m\.?\s*$/i,
   "Non-binary": /non.?binary|genderqueer/i,
   "Heterosexual or straight": /heterosexual|straight/i,
   Gay: /^gay\b/i,

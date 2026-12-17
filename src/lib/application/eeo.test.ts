@@ -53,6 +53,19 @@ describe("classify", () => {
     expect(classify("Sexual Orientation")).toBe("orientation");
   });
 
+  it("fills a Sex question whose options are the letters M and F (#2621)", () => {
+    const woman = { answers: { gender: "Woman" }, exact: {} };
+    const man = { answers: { gender: "Man" }, exact: {} };
+    expect(resolve(woman, "Sex", ["M", "F", "X"])).toBe("F");
+    expect(resolve(man, "Sex", ["M", "F", "X"])).toBe("M");
+    expect(resolve(woman, "Gender", ["M.", "F.", "Decline to answer"])).toBe("F.");
+    // Only the whole option: a longer option that starts with the letter is not it.
+    expect(matchOption("Man", ["Mixed", "Female"])).toBeNull();
+    expect(matchOption("Woman", ["Female", "F"])).toBe("Female");
+    // Non-binary on a two-letter list still has no answer.
+    expect(resolve({ answers: { gender: "Non-binary" }, exact: {} }, "Sex", ["M", "F"])).toBeNull();
+  });
+
   it("reads a Sex question worded as a sentence as gender, not a sex offense question (#1275)", () => {
     expect(classify("What is your sex?")).toBe("gender");
     expect(classify("Please select your legal sex")).toBe("gender");
