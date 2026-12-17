@@ -239,6 +239,34 @@ Design Systems Lead
     }
   });
 
+  it("reads 3D, 5G, K-12, Tier 1, Phase 2, Level 5 and the 2.0 relaunch as names, not scale (#2667)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of [
+      "Built the 3D configurator.",
+      "Worked on 5G devices.",
+      "Designed for the K-12 market.",
+      "Built a Tier 1 support dashboard.",
+      "Led Phase 2 of the rollout.",
+      "Hired for Level 5 roles.",
+      "Led the 2.0 relaunch.",
+    ]) {
+      expect(bareOf(line), line).toBe(true);
+    }
+    for (const line of [
+      "Cut Tier 1 tickets by 30%.",
+      "Led Phase 2 across 40 markets.",
+      "Built 3D views for 2M users.",
+      "Raised CSAT from 3.9 to 4.6.",
+      "Raised the app rating to 4.0.",
+      "Shipped 3 releases.",
+      "Ran 5 rounds of research.",
+      "Cut lead time to 2d.",
+    ]) {
+      expect(bareOf(line), line).toBe(false);
+    }
+  });
+
   it("flags vague skill phrases in the skills section", () => {
     expect(f.some((x) => x.what.includes('"Accessibility Concepts"'))).toBe(true);
   });
