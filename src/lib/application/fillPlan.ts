@@ -121,7 +121,9 @@ export const sameOption = (answer: string, options: string[]): string | undefine
     // "PhD" is the option "Doctorate (PhD)" (#2626).
     options[degreeOption(answer, options)] ??
     // "Immediately" is the option "ASAP" (#2632).
-    options[sameMeaning(answer, options)]
+    options[sameMeaning(answer, options)] ??
+    // "LinkedIn" is the option "Job board (LinkedIn, Indeed)" (#2634).
+    options[listedIn(answer, options)]
   );
 };
 
@@ -312,6 +314,23 @@ export function sameMeaning(answer: string, labels: string[]): number {
   return hits.length === 1 ? hits[0] : -1;
 }
 
+/**
+ * The one option whose parentheses list the answer as a whole item, or -1: "LinkedIn" is "Job board (LinkedIn, Indeed,
+ * etc.)" and "Indeed" is "Online job board (e.g. Indeed, Glassdoor)" (#2634). Two options listing it pick nothing, and a
+ * short answer like "Yes", "No" or "Other" never counts.
+ */
+export function listedIn(answer: string, labels: string[]): number {
+  const a = normChoice(answer).replace(/\.$/, "");
+  if (a.length < 3 || /^(?:yes|no|other|others|none|n\/a|all|any|both)$/.test(a)) return -1;
+  const items = (l: string) =>
+    [...normChoice(l).matchAll(/\(([^()]*)\)/g)]
+      .flatMap((m) => m[1].replace(/^(?:e\.?g\.?|i\.?e\.?|such as|including|incl\.?|like)[\s,:]*/, "").split(/\s*(?:[,;/]|\bor\b|\band\b)\s*/))
+      .map((t) => t.replace(/\b(?:etc|and more|and others)\.?$/, "").replace(/\.+$/, "").trim())
+      .filter(Boolean);
+  const hits = labels.flatMap((l, i) => (items(l).includes(a) ? [i] : []));
+  return hits.length === 1 ? hits[0] : -1;
+}
+
 // Generic degree names by level. Named degrees (MBA, MFA, JD, MD) have no level here, so a Master's never lands on MBA (#2626).
 const DEGREE_LEVELS: [string, RegExp][] = [
   ["bachelor", /^(?:bachelor'?s?|ba|bs|bsc)$/],
@@ -372,6 +391,9 @@ export function pickOne(answer: string, labels: string[]): number {
   // "Immediately" is "ASAP" (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633).
   const meant = sameMeaning(answer, labels);
   if (meant >= 0) return meant;
+  // "LinkedIn" is "Job board (LinkedIn, Indeed, etc.)" (#2634).
+  const listed = listedIn(answer, labels);
+  if (listed >= 0) return listed;
   const same = (x: string, y: string) => !!x && !!y && (x === y || x.startsWith(y.slice(0, 80)) || y.startsWith(x.slice(0, 80)));
   return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && same(norm(l), a));
 }

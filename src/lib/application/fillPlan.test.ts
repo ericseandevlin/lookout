@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, inRange, pickOne, pickOptions, placeName, placeOf, planFill, sameMeaning, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, inRange, pickOne, pickOptions, placeName, placeOf, planFill, listedIn, sameMeaning, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -882,5 +882,27 @@ describe("pickOne: a work mode in other words (#2633)", () => {
   });
   it("lets a saved answer keep the option the filler picks", () => {
     expect(sameOption("Remote", ["Fully remote", "Hybrid", "On-site"])).toBe("Fully remote");
+  });
+});
+
+describe("pickOne: an answer listed in an option's parentheses (#2634)", () => {
+  it("picks the one option that lists the answer", () => {
+    expect(pickOne("LinkedIn", ["Job board (LinkedIn, Indeed, etc.)", "Referral", "Company website"])).toBe(0);
+    expect(pickOne("Indeed", ["Online job board (e.g. Indeed, Glassdoor)", "Referral"])).toBe(0);
+    expect(pickOne("Twitter", ["Job board (Indeed)", "Social media (LinkedIn/Twitter)"])).toBe(1);
+    expect(pickOne("Glassdoor", ["Job sites (such as Indeed or Glassdoor)", "Other"])).toBe(0);
+  });
+  it("picks nothing when two options list it, the answer is short or generic, or only part of an item", () => {
+    expect(pickOne("LinkedIn", ["Job board (LinkedIn, Indeed)", "Social media (LinkedIn, Twitter)"])).toBe(-1);
+    expect(pickOne("Other", ["Job board (Indeed, other)", "Referral"])).toBe(-1);
+    expect(pickOne("Yes", ["Referral (yes, from an employee)", "No"])).toBe(-1);
+    expect(pickOne("Linked", ["Job board (LinkedIn, Indeed)", "Referral"])).toBe(-1);
+    expect(listedIn("Indeed", ["Indeed", "Referral"])).toBe(-1);
+  });
+  it("leaves an exact option first", () => {
+    expect(pickOne("LinkedIn", ["Job board (LinkedIn, Indeed)", "LinkedIn", "Referral"])).toBe(1);
+  });
+  it("lets a saved answer keep the option the filler picks", () => {
+    expect(sameOption("LinkedIn", ["Job board (LinkedIn, Indeed, etc.)", "Referral"])).toBe("Job board (LinkedIn, Indeed, etc.)");
   });
 });

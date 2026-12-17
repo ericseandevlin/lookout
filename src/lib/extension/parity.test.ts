@@ -38,7 +38,7 @@ type Rules = {
   checksBox: (a: string) => boolean;
   answersBox: (a: string) => boolean;
 };
-const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "degreeOf", "degreeOption", "sameMeaning", "pickOne", "numberAnswer", "numberIn", "dateAnswer"];
+const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "degreeOf", "degreeOption", "sameMeaning", "listedIn", "pickOne", "numberAnswer", "numberIn", "dateAnswer"];
 const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, numberIn, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
 
 describe("fill.js answer rules match the worker's (#1541)", () => {
@@ -212,6 +212,9 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["Work from home", "Hybrid", "Office"],
       ["In-person", "Hybrid", "Remote"],
       ["Remote only", "Remote (US)", "On-site"],
+      ["Job board (LinkedIn, Indeed, etc.)", "Referral", "Company website"],
+      ["Online job board (e.g. Indeed, Glassdoor)", "Social media (LinkedIn/Twitter)", "Other (please specify)"],
+      ["Job board (LinkedIn, Indeed)", "Social media (LinkedIn, Twitter)"],
       ["Y", "N"],
       ["True", "False"],
       ["Oui", "Non"],
@@ -224,7 +227,7 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["London, England, United Kingdom", "London, Ontario, Canada", "London, Kentucky, United States"],
       ["No, I will not require sponsorship", "No, but I will in the future", "Yes"],
     ];
-    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", "7", "7 years", "0.5", "10", "11 years of experience", "2 weeks", "2 months", "7+ years", "$150,000", "150000", "$160k", "$160,000 per year", "USD 95,000", "$60/hour", "$60", "1", "$80,000", "3", "£80,000", "80000 GBP", "€75.000", "75.000,00 €", "EUR 75,000", "C$110,000", "130000 CAD", "US$120,000", "1.5", "Less than 1 year", "<1 year", "More than 10 years", "10+ years", "3 to 5 years", "6 to 10 years", "1 year or less", "50%", "50 %", "50 percent", "25%", "0%", "60%", "15+ years", "12-15 years", "At least 12 years", "1-2 years", "about 4 years", "~4 years", "Approx. 7 years", "4 years approx.", "7 years or so", "About $150,000", "nearly 5 years", "Two years", "twenty-five", "One", "No one", "6 months", "18 months", "24 months", "26 weeks", "180 days", "Less than a year", "A year", "$150,000 a year", "an hour", "Bachelor's degree", "Master's Degree", "Degree", "PhD", "Ph.D.", "Doctorate", "MBA", "PhD candidate", "Master's", "No degree", "14 days", "10 days", "30 days", "1 month", "1 week", "3 weeks", "London", "London, Ontario", "No, I will not", "ON", "Ontario", "Québec", "Immediately", "ASAP", "A.S.A.P.", "As soon as possible", "Right away", "Now", "Remote", "On-site", "In office", "Hybrid", ""];
+    const answers = ["USA", "US", "U.S.", "us", "United States of America", "UK", "United Kingdom", "NY", "New York", "IN", "in", "Washington, D.C.", "No", "None", "Yes", "Full time", "Onsite", "Yes - I am authorized", "Yes—I am authorized", "I don't wish to answer", "yes", "Bachelors", "Masters", "Referral", "LinkedIn profile", "Something else", "12 years", "12", "15", "1 - 2 years", "3–5 years", "7", "7 years", "0.5", "10", "11 years of experience", "2 weeks", "2 months", "7+ years", "$150,000", "150000", "$160k", "$160,000 per year", "USD 95,000", "$60/hour", "$60", "1", "$80,000", "3", "£80,000", "80000 GBP", "€75.000", "75.000,00 €", "EUR 75,000", "C$110,000", "130000 CAD", "US$120,000", "1.5", "Less than 1 year", "<1 year", "More than 10 years", "10+ years", "3 to 5 years", "6 to 10 years", "1 year or less", "50%", "50 %", "50 percent", "25%", "0%", "60%", "15+ years", "12-15 years", "At least 12 years", "1-2 years", "about 4 years", "~4 years", "Approx. 7 years", "4 years approx.", "7 years or so", "About $150,000", "nearly 5 years", "Two years", "twenty-five", "One", "No one", "6 months", "18 months", "24 months", "26 weeks", "180 days", "Less than a year", "A year", "$150,000 a year", "an hour", "Bachelor's degree", "Master's Degree", "Degree", "PhD", "Ph.D.", "Doctorate", "MBA", "PhD candidate", "Master's", "No degree", "14 days", "10 days", "30 days", "1 month", "1 week", "3 weeks", "London", "London, Ontario", "No, I will not", "ON", "Ontario", "Québec", "Immediately", "ASAP", "A.S.A.P.", "As soon as possible", "Right away", "Now", "Remote", "On-site", "In office", "Hybrid", "LinkedIn", "Indeed", "Glassdoor", "Twitter", "Other", "etc.", ""];
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
