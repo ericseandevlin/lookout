@@ -185,6 +185,17 @@ const CLOSED = [
   /\bapplications (for this (job|role|position|posting|vacancy|opportunity|listing|opening) )?(are|is) no longer (open|available)\s*(?:[.!?\n]|$)/i,
   // "We have stopped accepting applications for this job", but not from agencies or by email, as above (#1458).
   limited(/\b(have|has|we['’]ve) (now )?stopped accepting (applications|applicants|candidates)\b/i),
+  // The same notice in German, French, Spanish, Italian, Dutch and Portuguese, as StepStone, jobs.ch, InfoJobs and the like
+  // show it (#2587). The job must be the subject, with "this" or "the" before it, so "Visa-Sponsoring ist nicht mehr
+  // verfügbar" and "Die Stelle ist ab sofort zu besetzen" (to be filled now) stay open.
+  /(?<![\p{L}])(?:diese|die|das)\s+(?:stelle|stellenanzeige|stellenausschreibung|stellenangebot|anzeige|ausschreibung|position|vakanz|jobanzeige)\s+(?:ist|wurde)\s+(?:leider\s+)?(?:nicht mehr (?:verfügbar|aktiv|online|ausgeschrieben|vorhanden)|(?:bereits |schon )?(?:besetzt|vergeben|abgelaufen|geschlossen|deaktiviert|entfernt|gelöscht|archiviert))(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:cette|l['’]|le|la|ce)\s*(?:offre(?: d['’]emploi)?|annonce|poste)\s+(?:n['’]est plus (?:disponible|active|en ligne|d['’]actualité|ouverte?|valable)|a expiré|a été (?:pourvue?|supprimée?|retirée?|clôturée?|fermée?|désactivée?)|est (?:expirée?|clôturée?|pourvue?|fermée?|désactivée?))(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:esta|este|la|el)\s+(?:vacante|oferta(?: de (?:trabajo|empleo))?|puesto|anuncio|empleo)\s+(?:ya no está (?:disponible|activ[oa]|vigente|publicad[oa])|no está disponible|ha (?:caducado|expirado|finalizado)|(?:está|ha sido) (?:cerrad[oa]|cubiert[oa]|finalizad[oa]|eliminad[oa]|retirad[oa]|caducad[oa]|expirad[oa]))(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:questa|quest['’]|l['’]|la)\s*(?:offerta(?: di lavoro)?|posizione|annuncio|inserzione)\s+(?:non è più (?:disponibile|attiv[ao]|valid[ao]|aperta)|è (?:scadut[ao]|chius[ao])|è stat[ao] (?:chius[ao]|rimoss[ao]|coperta|ricoperta))(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:deze|de)\s+(?:vacature|functie|advertentie|baan)\s+is\s+(?:niet meer (?:beschikbaar|actief|online|open)|(?:al |inmiddels )?(?:verlopen|gesloten|vervuld|ingevuld|verwijderd))(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:esta|essa|a)\s+(?:vaga|oferta(?: de emprego)?|posição|oportunidade)\s+(?:(?:já )?não está mais disponível|não está (?:mais )?(?:disponível|ativa)|(?:já )?foi (?:encerrada|preenchida|removida|fechada)|está (?:encerrada|expirada|fechada))(?![\p{L}])/iu,
+  // A bare headline on its own line or after a label: "Vaga encerrada", "Oferta caducada", "Stelle besetzt", "Offre expirée".
+  /(?:^|[\n:])\s*(?:vaga (?:encerrada|expirada|fechada)|oferta (?:caducada|expirada|cerrada|encerrada)|stelle (?:besetzt|vergeben)|offre (?:expirée|clôturée|pourvue)|vacature (?:verlopen|gesloten))[.!]?\s*(?:\n|$)/iu,
 ];
 // Pages that prove nothing either way.
 // Only a maintenance page's own wording: "the creation and maintenance of our design system" is a live posting (#933).
