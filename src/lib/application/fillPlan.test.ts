@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, inRange, pickOne, pickOptions, placeName, placeOf, planFill, listedIn, sameMeaning, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, degreeOf, degreeOption, inRange, listedIn, pickOne, pickOptions, placeName, placeOf, planFill, sameMeaning, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -971,5 +971,25 @@ describe("pickOne: a decline answer in other words (#2644)", () => {
   });
   it("lets a saved answer keep the option the filler picks", () => {
     expect(sameOption("Prefer not to say", ["Yes", "No", "I don't wish to answer"])).toBe("I don't wish to answer");
+
+describe("pickOne: an associate or high school answer on options named by level (#2645)", () => {
+  it("picks the one option at that level", () => {
+    expect(pickOne("Associate's degree", ["High School", "Associate Degree", "Bachelor's Degree"])).toBe(1);
+    expect(pickOne("Associate of Arts", ["High School", "Associate's", "Bachelor's"])).toBe(1);
+    expect(pickOne("AA", ["High School", "Associate's", "Bachelor's"])).toBe(1);
+    expect(pickOne("High school diploma", ["High School or equivalent", "Bachelor's", "Master's"])).toBe(0);
+    expect(pickOne("GED", ["High school or equivalent", "Associate's", "Bachelor's"])).toBe(0);
+    expect(pickOne("Secondary school", ["High School", "Bachelor's", "Master's"])).toBe(0);
+    expect(pickOne("HS Diploma", ["High school", "Bachelor's degree"])).toBe(0);
+  });
+  it("picks nothing when unfinished, post-secondary or off a degree list", () => {
+    expect(pickOne("Some high school", ["High School", "Bachelor's", "Master's"])).toBe(-1);
+    expect(degreeOf("Post-secondary certificate")).toBe(null);
+    expect(degreeOf("Postsecondary diploma")).toBe(null);
+    expect(degreeOption("Associate", ["Intern", "Associate Manager", "Director"])).toBe(-1);
+    expect(degreeOption("High school", ["High school", "Some college"])).toBe(-1);
+  });
+  it("lets a saved answer keep the option the filler picks", () => {
+    expect(sameOption("Associate's degree", ["High School", "Associate Degree", "Bachelor's Degree"])).toBe("Associate Degree");
   });
 });

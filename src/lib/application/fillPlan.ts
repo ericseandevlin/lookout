@@ -355,7 +355,11 @@ export function listedIn(answer: string, labels: string[]): number {
 }
 
 // Generic degree names by level. Named degrees (MBA, MFA, JD, MD) have no level here, so a Master's never lands on MBA (#2626).
+// High school and associate count as levels too, so "High school diploma" is "High School or equivalent" and "Associate's
+// degree" is "Associate Degree" (#2645).
 const DEGREE_LEVELS: [string, RegExp][] = [
+  ["highschool", /^(?:highschool|ged)$/],
+  ["associate", /^(?:associate'?s?|aa|aas)$/],
   ["bachelor", /^(?:bachelor'?s?|ba|bs|bsc)$/],
   ["master", /^(?:master'?s?|ma|ms|msc)$/],
   ["doctorate", /^(?:doctorate|doctoral|phd|dphil)$/],
@@ -363,9 +367,13 @@ const DEGREE_LEVELS: [string, RegExp][] = [
 // A degree not held yet is not the degree: "PhD candidate", "Master's student", "Some college".
 const DEGREE_UNFINISHED = /\b(?:candidate|student|pursuing|in progress|incomplete|ongoing|expected|some|currently|enrolled|abd)\b/;
 
-/** The one degree level a text names: "PhD" and "Doctorate (PhD)" are doctorate, "BS/BA" is bachelor (#2626). */
+/** The one degree level a text names: "PhD" and "Doctorate (PhD)" are doctorate, "BS/BA" is bachelor (#2626), "GED" is high school (#2645). */
 export function degreeOf(t: string): string | null {
-  const s = normChoice(t).replace(/\./g, "");
+  // "High school", "Secondary school" and "HS diploma" are one word here; "Post-secondary" is not high school (#2645).
+  const s = normChoice(t)
+    .replace(/\./g, "")
+    .replace(/\bpost ?(?: - )?secondary\b/g, "postsecondary")
+    .replace(/\b(?:high ?school|secondary(?: school)?|hs(?= diploma\b))\b/g, "highschool");
   if (DEGREE_UNFINISHED.test(s)) return null;
   const levels = new Set(s.split(/[^a-z']+/).flatMap((w) => DEGREE_LEVELS.filter(([, re]) => re.test(w)).map(([k]) => k)));
   return levels.size === 1 ? [...levels][0] : null;
