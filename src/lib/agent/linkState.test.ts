@@ -1375,4 +1375,24 @@ describe("closed notices in German, French, Spanish, Italian, Dutch and Portugue
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("open");
   });
+  // A limit on who may apply or how is not a closed job (#2598).
+  it.each([
+    "Este puesto no está disponible para trabajo remoto.",
+    "Este puesto no está disponible para candidatos fuera de España.",
+    "Esta vacante no está disponible en modalidad remota; es presencial en Madrid.",
+    "Esta vaga não está disponível para candidatos de fora do Brasil.",
+    "Questa posizione non è più disponibile in modalità remota.",
+    "Ce poste n'est plus disponible en télétravail.",
+    "Ce poste n'est plus ouvert au télétravail complet.",
+    "Deze vacature is niet meer beschikbaar voor freelancers.",
+    "Diese Stelle ist nicht mehr verfügbar für Bewerber aus dem Ausland.",
+  ])("keeps %s open (#2598)", (text) => {
+    expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  it.each(["Le poste a été pourvu en interne.", "Esta vacante ya no está disponible. Ver otras ofertas.", "Diese Stelle ist nicht mehr verfügbar\nÄhnliche Jobs"])(
+    "still reads %s as closed (#2598)",
+    (text) => {
+      expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("gone");
+    },
+  );
 });
