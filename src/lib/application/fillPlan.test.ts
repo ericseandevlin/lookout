@@ -109,6 +109,15 @@ describe("pickOptions (#165)", () => {
     // An option the answer goes on past still counts when the answer starts several others.
     expect(pickOptions("Yes, I am authorized", ["Yes", "Yes, I am authorized to work in the US", "Yes, I am authorized with a visa"])).toEqual(["Yes"]);
   });
+  it("picks the one option that ends the name where the answer ends (#2639)", () => {
+    expect(pickOne("New York", ["New York, NY", "New York Mills, MN"])).toBe(0);
+    expect(pickOne("Paris", ["Paris Hilton Hotels", "Paris, France"])).toBe(1);
+    expect(pickOne("Austin", ["Austin Peay", "Austin (TX)"])).toBe(1);
+    expect(pickOne("Austin", ["Austin Peay", "Austin - Texas"])).toBe(1);
+    expect(pickOptions("New York", ["New York, NY", "New York Mills, MN"])).toEqual(["New York, NY"]);
+    // Two that end there are still neither.
+    expect(pickOne("Portland", ["Portland, OR", "Portland, ME", "Portland Heights"])).toBe(-1);
+  });
   it("matches a prefix only at a word boundary (#632)", () => {
     expect(pickOptions("Nonprofit", ["No", "Yes"])).toEqual([]);
   });

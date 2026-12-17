@@ -267,7 +267,8 @@ export function inRange(answer: string, labels: string[]): number {
  * Which option labels to tick on a "select any that apply" question (#165). One answer per line.
  * Exact text first, then the same text spelled with or without hyphens and spaces (#1518), then a prefix match either way, so a long label cut short in the answer still lands.
  * Prefixes stop at a word boundary and the closest length wins, so "None" is "None of the above", not "No" (#632). An
- * answer that starts two or more options picks none of them (#2602).
+ * answer that starts two or more options picks none of them (#2602), unless only one of them ends the name where the
+ * answer ends: "New York" is "New York, NY" beside "New York Mills, MN" (#2639).
  */
 export function pickOptions(content: string, options: string[] = []): string[] {
   const norm = normChoice;
@@ -277,8 +278,11 @@ export function pickOptions(content: string, options: string[] = []): string[] {
     // Two or more options that go on past the answer make it ambiguous: "London" starts "London, England" and "London,
     // Ontario", "No" starts "No, I won't" and "No, but I will". Then only an option the answer itself goes on past counts (#2602).
     const longer = options.filter((o) => norm(o) !== p && startsWord(p, norm(o)));
+    // Of those, the one whose name ends where the answer ends, with a comma, dash or bracket after it, is the answer:
+    // "New York" is "New York, NY" beside "New York Mills, MN", but "London" beside "London, England" and "London, Ontario" is still neither (#2639).
+    const ended = longer.filter((o) => /^(?:,| - |\s*\()/.test(norm(o).slice(p.length)));
     const near = options
-      .filter((o) => (longer.length < 2 && startsWord(p, norm(o))) || startsWord(norm(o), p))
+      .filter((o) => (longer.length < 2 ? startsWord(p, norm(o)) : ended.length === 1 && o === ended[0]) || startsWord(norm(o), p))
       .sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
     const hit = options.find((o) => norm(o) === p) ?? options.find((o) => !!compactChoice(o) && compactChoice(o) === compactChoice(part)) ?? near[0];
     const label = hit ?? (options.length ? null : part);
