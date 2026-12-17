@@ -158,6 +158,28 @@ describe("keywords", () => {
     expect(hasKeyword("Designed the UI kit", "user experience")).toBe(false);
   });
 
+  it("matches an acronym and its spelled-out name (#2652)", () => {
+    expect(hasKeyword("Led search engine optimization for the marketing site", "SEO")).toBe(true);
+    expect(hasKeyword("Owned SEO for 40 product pages", "Search Engine Optimization")).toBe(true);
+    expect(hasKeyword("Owned SEO for 40 product pages", "SEO strategy")).toBe(false);
+    expect(hasKeyword("Set the search engine optimization strategy", "SEO strategy")).toBe(true);
+    expect(hasKeyword("Built natural language processing pipelines", "NLP")).toBe(true);
+    expect(hasKeyword("Built NLP pipelines", "Natural Language Processing")).toBe(true);
+    expect(hasKeyword("Shipped features on large language models", "LLMs")).toBe(true);
+    expect(hasKeyword("Shipped features on LLMs", "Large Language Models")).toBe(true);
+    expect(hasKeyword("Built a large language model evaluation suite", "LLM")).toBe(true);
+    expect(hasKeyword("Integrated our customer relationship management system", "CRM")).toBe(true);
+    expect(hasKeyword("Ran quality assurance for releases", "QA")).toBe(true);
+    expect(hasKeyword("Ran QA for releases", "Quality Assurance")).toBe(true);
+    expect(hasKeyword("Practiced test-driven development", "TDD")).toBe(true);
+    expect(hasKeyword("Built software as a service products", "SaaS")).toBe(true);
+    expect(hasKeyword("Built SaaS products", "Software as a Service")).toBe(true);
+    expect(hasKeyword("MS in Human-Computer Interaction", "HCI")).toBe(true);
+    expect(hasKeyword("MS in HCI", "Human-Computer Interaction")).toBe(true);
+    // Iowa is not information architecture.
+    expect(hasKeyword("Product Designer, Des Moines, IA", "Information Architecture")).toBe(false);
+  });
+
   it("matches a slash pair written in the other order (#2540)", () => {
     expect(hasKeyword("Led UI/UX design for the app", "UX/UI design")).toBe(true);
     expect(hasKeyword("Led UX/UI design for the app", "UI/UX design")).toBe(true);

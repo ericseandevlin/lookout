@@ -260,6 +260,16 @@ const ALIASES: string[][] = [
   ["machine learning", "ML"],
   ["artificial intelligence", "AI"],
   ["internationalization", "internationalisation", "i18n"],
+  // Spelled out or short (#2652). Not "IA" for information architecture: it is also Iowa ("Des Moines, IA").
+  ["search engine optimization", "seo"],
+  ["natural language processing", "nlp"],
+  ["large language model", "llm"],
+  ["large language models", "llms"],
+  ["customer relationship management", "crm"],
+  ["quality assurance", "qa"],
+  ["test driven development", "tdd"],
+  ["software as a service", "saas"],
+  ["human computer interaction", "hci"],
   ...MS_APPS.map((a) => [`microsoft ${a}`, `ms ${a}`]),
 ];
 
