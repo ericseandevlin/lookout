@@ -818,3 +818,25 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(pickOne("12 years", ["Less than 1 year", "1-2 years", "3-5 years", "6-10 years"])).toBe(-1);
   });
 });
+
+describe("pickOne: a degree answer on options named by level (#2626)", () => {
+  it("picks the one option at the answer's level", () => {
+    expect(pickOne("PhD", ["Bachelor's", "Master's", "Doctorate (PhD)"])).toBe(2);
+    expect(pickOne("Bachelor's degree", ["BS/BA", "MS/MA", "PhD"])).toBe(0);
+    expect(pickOne("Master's degree", ["BS/BA", "MS/MA", "PhD"])).toBe(1);
+    expect(pickOne("Ph.D.", ["B.Sc.", "M.Sc.", "Doctorate"])).toBe(2);
+    expect(pickOne("Doctorate", ["Bachelor's", "Master's", "PhD"])).toBe(2);
+  });
+  it("picks nothing when two options share the level, the degree is named or unfinished, or the list is no degree list", () => {
+    expect(pickOne("Bachelor's degree", ["Bachelor of Arts", "Bachelor of Science", "Master's", "PhD"])).toBe(-1);
+    expect(pickOne("MBA", ["Bachelor's", "Master's", "Doctorate"])).toBe(-1);
+    expect(pickOne("Master's degree", ["Bachelor's", "MBA", "PhD"])).toBe(-1);
+    expect(pickOne("PhD candidate", ["Bachelor's", "Master's", "Doctorate"])).toBe(-1);
+    expect(pickOne("Bachelor's degree", ["Some college", "Master's", "Doctorate"])).toBe(-1);
+    expect(pickOne("Master's degree", ["MA", "MS", "NY"])).toBe(-1);
+    expect(pickOne("Master's degree", ["MA", "NY", "CA"])).toBe(-1);
+  });
+  it("lets a saved answer keep the option the filler picks", () => {
+    expect(sameOption("PhD", ["Bachelor's", "Master's", "Doctorate (PhD)"])).toBe("Doctorate (PhD)");
+  });
+});

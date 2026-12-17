@@ -467,6 +467,29 @@
     return loose >= 0 ? loose : pick("inside");
   }
 
+  /** Same as degreeOf in fillPlan.ts: the one generic degree level a text names, never an unfinished one (#2626). */
+  function degreeOf(t) {
+    const LEVELS = [
+      ["bachelor", /^(?:bachelor'?s?|ba|bs|bsc)$/],
+      ["master", /^(?:master'?s?|ma|ms|msc)$/],
+      ["doctorate", /^(?:doctorate|doctoral|phd|dphil)$/],
+    ];
+    const s = norm(t).replace(/\./g, "");
+    if (/\b(?:candidate|student|pursuing|in progress|incomplete|ongoing|expected|some|currently|enrolled|abd)\b/.test(s)) return null;
+    const levels = new Set(s.split(/[^a-z']+/).flatMap((w) => LEVELS.filter(([, re]) => re.test(w)).map(([k]) => k)));
+    return levels.size === 1 ? [...levels][0] : null;
+  }
+
+  /** Same as degreeOption in fillPlan.ts: the one option at the answer's degree level, on a list naming two or more levels (#2626). */
+  function degreeOption(answer, labels) {
+    const want = degreeOf(answer);
+    if (!want) return -1;
+    const levels = labels.map(degreeOf);
+    if (new Set(levels.filter(Boolean)).size < 2) return -1;
+    const hits = levels.flatMap((l, i) => (l === want ? [i] : []));
+    return hits.length === 1 ? hits[0] : -1;
+  }
+
   /**
    * The index of the one option a dropdown answer means: exact text, then the pickOptions rule, then the long-label
    * match (first 80 characters). A plain prefix put "No" on "None of the above" (#644). Same rule as pickOne in fillPlan.ts (#695).
@@ -491,6 +514,9 @@
     // "7 years" is the option "6-9 years" (#2282).
     const ranged = inRange(answer, labels);
     if (ranged >= 0) return ranged;
+    // "PhD" is "Doctorate (PhD)", "Bachelor's degree" is "BS/BA" (#2626).
+    const degree = degreeOption(answer, labels);
+    if (degree >= 0) return degree;
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
   }
 
