@@ -294,7 +294,11 @@
     const out = [];
     for (const part of (content || "").split(/\n+/).map((t) => t.trim()).filter(Boolean)) {
       const p = norm(part);
-      const near = (options || []).filter((o) => startsWord(norm(o), p) || startsWord(p, norm(o))).sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
+      // An answer that starts two or more options is ambiguous: "London" on "London, England" and "London, Ontario" (#2602).
+      const longer = (options || []).filter((o) => norm(o) !== p && startsWord(p, norm(o)));
+      const near = (options || [])
+        .filter((o) => (longer.length < 2 && startsWord(p, norm(o))) || startsWord(norm(o), p))
+        .sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
       const hit = (options || []).find((o) => norm(o) === p) || (options || []).find((o) => !!compact(o) && compact(o) === compact(part)) || near[0];
       const label = hit || ((options || []).length ? null : part);
       if (label && !out.includes(label)) out.push(label);

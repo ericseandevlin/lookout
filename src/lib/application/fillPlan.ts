@@ -255,14 +255,20 @@ export function inRange(answer: string, labels: string[]): number {
 /**
  * Which option labels to tick on a "select any that apply" question (#165). One answer per line.
  * Exact text first, then the same text spelled with or without hyphens and spaces (#1518), then a prefix match either way, so a long label cut short in the answer still lands.
- * Prefixes stop at a word boundary and the closest length wins, so "None" is "None of the above", not "No" (#632).
+ * Prefixes stop at a word boundary and the closest length wins, so "None" is "None of the above", not "No" (#632). An
+ * answer that starts two or more options picks none of them (#2602).
  */
 export function pickOptions(content: string, options: string[] = []): string[] {
   const norm = normChoice;
   const out: string[] = [];
   for (const part of content.split(/\n+/).map((t) => t.trim()).filter(Boolean)) {
     const p = norm(part);
-    const near = options.filter((o) => startsWord(norm(o), p) || startsWord(p, norm(o))).sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
+    // Two or more options that go on past the answer make it ambiguous: "London" starts "London, England" and "London,
+    // Ontario", "No" starts "No, I won't" and "No, but I will". Then only an option the answer itself goes on past counts (#2602).
+    const longer = options.filter((o) => norm(o) !== p && startsWord(p, norm(o)));
+    const near = options
+      .filter((o) => (longer.length < 2 && startsWord(p, norm(o))) || startsWord(norm(o), p))
+      .sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
     const hit = options.find((o) => norm(o) === p) ?? options.find((o) => !!compactChoice(o) && compactChoice(o) === compactChoice(part)) ?? near[0];
     const label = hit ?? (options.length ? null : part);
     if (label && !out.includes(label)) out.push(label);
