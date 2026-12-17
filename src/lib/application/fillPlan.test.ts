@@ -906,3 +906,21 @@ describe("pickOne: an answer listed in an option's parentheses (#2634)", () => {
     expect(sameOption("LinkedIn", ["Job board (LinkedIn, Indeed, etc.)", "Referral"])).toBe("Job board (LinkedIn, Indeed, etc.)");
   });
 });
+
+describe("pickOne: an answer on one side of a slash in an option (#2638)", () => {
+  it("picks the one option that names the answer beside a slash", () => {
+    expect(pickOne("Permanent resident", ["US Citizen", "Green Card Holder / Permanent Resident", "H1B"])).toBe(1);
+    expect(pickOne("Permanent Resident", ["U.S. Citizen/Permanent Resident", "Visa holder"])).toBe(0);
+    expect(pickOne("Green card holder", ["US Citizen", "Green Card Holder / Permanent Resident (I-551)"])).toBe(1);
+    expect(sameOption("Permanent resident", ["US Citizen", "Green Card Holder / Permanent Resident"])).toBe("Green Card Holder / Permanent Resident");
+  });
+  it("picks nothing when two options name it, or the answer is short or only part of a side", () => {
+    expect(pickOne("Permanent Resident", ["Citizen / Permanent Resident", "Asylee / Permanent Resident"])).toBe(-1);
+    expect(pickOne("2", ["1/2 time", "Full time"])).toBe(-1);
+    expect(pickOne("Permanent", ["Green Card Holder / Permanent Resident", "Visa holder"])).toBe(-1);
+    expect(pickOne("No", ["Yes / Maybe", "Never / No"])).toBe(-1);
+  });
+  it("leaves an exact option first", () => {
+    expect(pickOne("Permanent Resident", ["Citizen / Permanent Resident", "Permanent Resident"])).toBe(1);
+  });
+});

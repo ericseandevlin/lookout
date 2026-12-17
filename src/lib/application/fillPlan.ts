@@ -317,7 +317,8 @@ export function sameMeaning(answer: string, labels: string[]): number {
 /**
  * The one option whose parentheses list the answer as a whole item, or -1: "LinkedIn" is "Job board (LinkedIn, Indeed,
  * etc.)" and "Indeed" is "Online job board (e.g. Indeed, Glassdoor)" (#2634). Two options listing it pick nothing, and a
- * short answer like "Yes", "No" or "Other" never counts.
+ * short answer like "Yes", "No" or "Other" never counts. A slash joins items the same way outside brackets, so
+ * "Permanent resident" is "Green Card Holder / Permanent Resident" (#2638).
  */
 export function listedIn(answer: string, labels: string[]): number {
   const a = normChoice(answer).replace(/\.$/, "");
@@ -327,7 +328,12 @@ export function listedIn(answer: string, labels: string[]): number {
       .flatMap((m) => m[1].replace(/^(?:e\.?g\.?|i\.?e\.?|such as|including|incl\.?|like)[\s,:]*/, "").split(/\s*(?:[,;/]|\bor\b|\band\b)\s*/))
       .map((t) => t.replace(/\b(?:etc|and more|and others)\.?$/, "").replace(/\.+$/, "").trim())
       .filter(Boolean);
-  const hits = labels.flatMap((l, i) => (items(l).includes(a) ? [i] : []));
+  // "Green Card Holder / Permanent Resident": each side of a slash outside brackets is an item (#2638).
+  const sides = (l: string) => {
+    const parts = normChoice(l).replace(/\([^()]*\)/g, " ").split("/");
+    return parts.length > 1 ? parts.map((t) => t.replace(/\.+$/, "").trim()).filter(Boolean) : [];
+  };
+  const hits = labels.flatMap((l, i) => (items(l).includes(a) || sides(l).includes(a) ? [i] : []));
   return hits.length === 1 ? hits[0] : -1;
 }
 
@@ -391,7 +397,7 @@ export function pickOne(answer: string, labels: string[]): number {
   // "Immediately" is "ASAP" (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633).
   const meant = sameMeaning(answer, labels);
   if (meant >= 0) return meant;
-  // "LinkedIn" is "Job board (LinkedIn, Indeed, etc.)" (#2634).
+  // "LinkedIn" is "Job board (LinkedIn, Indeed, etc.)" (#2634), "Permanent resident" is "Green Card Holder / Permanent Resident" (#2638).
   const listed = listedIn(answer, labels);
   if (listed >= 0) return listed;
   const same = (x: string, y: string) => !!x && !!y && (x === y || x.startsWith(y.slice(0, 80)) || y.startsWith(x.slice(0, 80)));
