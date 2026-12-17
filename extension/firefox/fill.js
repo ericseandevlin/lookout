@@ -558,7 +558,7 @@
     // Yes and no in the form's own language count too: "Oui/Non", "Ja/Nein", "Sí/No", "Sim/Não", "Ja/Nee", "Tak/Nie" (#2627).
     const yn =
       a === "yes" || a === "no"
-        ? labels.findIndex((l) => (a === "yes" ? /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak)$/ : /^(?:n|false|non|nein|nee|nej|n[aã]o|nie)$/).test(norm(l)))
+        ? labels.findIndex((l) => (a === "yes" ? /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak|(?:i )?(?:agree|accept|consent|acknowledge|understand)|agreed|accepted)[.!]?$/ : /^(?:n|false|non|nein|nee|nej|n[aã]o|nie|(?:i )?(?:do not|don't) (?:agree|accept|consent)|(?:i )?(?:disagree|decline)|declined)[.!]?$/).test(norm(l)))
         : -1;
     if (yn >= 0) return yn;
     // "USA" is "United States", "NY" is "New York", "United States" is "USA": whole options only (#2032).

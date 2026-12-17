@@ -292,8 +292,9 @@ export function pickOptions(content: string, options: string[] = []): string[] {
 }
 
 // A whole option that says yes or no, in English or the form's own language (#2589, #2627). fill.js carries the same.
-const YES_WORD = /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak)$/;
-const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie)$/;
+// A consent option says it too: "I agree", "Accept", "I consent" are yes; "I do not agree", "Disagree", "Decline" are no (#2646).
+const YES_WORD = /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak|(?:i )?(?:agree|accept|consent|acknowledge|understand)|agreed|accepted)[.!]?$/;
+const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie|(?:i )?(?:do not|don't) (?:agree|accept|consent)|(?:i )?(?:disagree|decline)|declined)[.!]?$/;
 
 // Whole answers and options that say the same thing in other words (#2632). Dots and a closing "!" aside, so "A.S.A.P." is
 // "ASAP". fill.js carries the same list.
