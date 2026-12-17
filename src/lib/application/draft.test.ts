@@ -100,6 +100,16 @@ describe("withLinkedin (#736)", () => {
 });
 
 describe("keywords", () => {
+  it("backs .NET with ASP.NET and VB.NET (#2593)", () => {
+    expect(hasKeyword("Built payment APIs in ASP.NET Core and C# for 3 million users", ".NET")).toBe(true);
+    expect(hasKeyword("Built APIs in ASP.NET MVC", ".NET")).toBe(true);
+    expect(hasKeyword("Built services in VB.NET.", ".NET")).toBe(true);
+    expect(hasKeyword("Moved the app to ASP.NET Core", ".NET Core")).toBe(true);
+    // Not the bare word, and not the reverse: ".NET" alone doesn't back "ASP.NET".
+    expect(hasKeyword("Visited the site example.com and the net", ".NET")).toBe(false);
+    expect(hasKeyword("Built services in .NET", "ASP.NET")).toBe(false);
+  });
+
   it("matches a JavaScript tool written with .js or JS (#2484)", () => {
     expect(hasKeyword("Used React.js and Redux", "React")).toBe(true);
     expect(hasKeyword("Built ReactJS apps", "React")).toBe(true);
