@@ -168,6 +168,20 @@ describe("dashes (#1277)", () => {
   });
 });
 
+describe("pickOne: Yes and No on Y/N and True/False options (#2589)", () => {
+  it("picks the one-letter or true/false option", () => {
+    expect(pickOne("Yes", ["Select", "Y", "N"])).toBe(1);
+    expect(pickOne("No", ["Select", "Y", "N"])).toBe(2);
+    expect(pickOne("yes", ["True", "False"])).toBe(0);
+    expect(pickOne("No", ["True", "False"])).toBe(1);
+  });
+  it("still takes an exact option first and never a word that starts with Y or N", () => {
+    expect(pickOne("No", ["Y", "N", "No"])).toBe(2);
+    expect(pickOne("Yes", ["Yearly", "Monthly"])).toBe(-1);
+    expect(pickOne("No", ["Never", "N/A"])).toBe(-1);
+  });
+});
+
 describe("pickOne (#695)", () => {
   const long = "I acknowledge that I have read and understood the privacy notice for job applicants in the United States";
   it("takes exact text, then a word-boundary prefix either way, then a long label by its first 80 characters", () => {
