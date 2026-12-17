@@ -188,8 +188,10 @@ export function inRange(answer: string, labels: string[]): number {
       .replace(/(?<!\S*\d\S*\s+)\ban?\s+(?=(?:years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?)\b)/g, "1 ")
       .replace(new RegExp(String.raw`\b(${TENS.join("|")})(?:\s*-\s*|\s+)(${ONES.slice(1, 10).join("|")})\b`, "g"), (_: string, a: string, b: string) => String(20 + 10 * TENS.indexOf(a) + ONES.indexOf(b)))
       .replace(new RegExp(String.raw`\b(${[...ONES, ...TENS].join("|")})\b`, "g"), (w: string) => String(ONES.includes(w) ? ONES.indexOf(w) : 20 + 10 * TENS.indexOf(w)));
+  // A level name with its band in brackets, "Senior (8+ years)" or "Entry level (less than a year)", is that band (#2622).
+  const bracketed = (t: string) => t.match(/^[^()\d]*\(([^()]*\d[^()]*)\)$/)?.[1].trim() ?? t;
   const read = (t: string) => {
-    const { text: raw, cur } = money(comparator(hedged(words(normChoice(t)))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
+    const { text: raw, cur } = money(comparator(hedged(bracketed(words(normChoice(t))))).replace(/\s+(?:of\s+)?(?:[a-z]+\s+)?experience$/, "").replace(/\b(?:per annum|p\.?a\.?|annually|yearly)$/, "per year"));
     // "50%", "50 %" and "50 percent" are 50 with the unit percent, so "50%" is "26-50%" (#2446).
     const s = raw.replace(/\s*%|\bper ?cent(?:age)?\b/g, " percent ");
     const u = s.match(UNIT)?.[1];

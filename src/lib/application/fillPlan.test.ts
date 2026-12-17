@@ -580,6 +580,15 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(inRange("10", ["6-10 years", "10+ years"])).toBe(-1);
     expect(inRange("2.5", years)).toBe(-1);
   });
+  it("reads the band in brackets after a level name (#2622)", () => {
+    const levels = ["Junior (0-3 years)", "Mid (4-7 years)", "Senior (8+ years)"];
+    expect(pickOne("12 years", levels)).toBe(2);
+    expect(pickOne("5", levels)).toBe(1);
+    expect(pickOne("6 months", ["Entry level (less than a year)", "Associate (1-3 years)"])).toBe(0);
+    // Words both sides of the brackets, or no number inside, stay as they were.
+    expect(inRange("12", ["Senior (8+) level", "Mid (4-7) level"])).toBe(-1);
+    expect(inRange("12", ["Senior (lead)", "Mid (IC)"])).toBe(-1);
+  });
   it("reads months or weeks against a band in years when no option holds it in its own unit (#2517)", () => {
     const ys = ["0-1 years", "1-3 years", "3-5 years", "5+ years"];
     expect(pickOne("6 months", ys)).toBe(0);
