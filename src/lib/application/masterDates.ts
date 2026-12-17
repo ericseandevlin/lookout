@@ -48,7 +48,10 @@ export function looseDates(md: string, source: string): string[] {
     for (let j = i + 1; j < rows.length && !/^#{1,3}\s/.test(rows[j]); j++) if (/^####\s/.test(rows[j])) return true;
     return false;
   };
+  // The employer a "#### Title" sits under, from its "### Company | ..." heading.
+  let company: string[] = [];
   for (const [i, l] of rows.entries()) {
+    if (/^###\s/.test(l)) company = roleName(l).split(/[\s,()/&]+/).filter((w) => w.length > 3);
     const m = l.match(/^#{3,4}\s+(.+?)\s*\|.*\|\s*([^|]*\d{4}[^|]*)$/) ?? l.match(/^#{3,4}\s+(.+?)\s*\|\s*([^|]*\d{4}[^|]*)$/);
     if (!m || (l.startsWith("### ") && hasTitles(i))) continue;
     const [, title, dates] = m;
@@ -59,7 +62,12 @@ export function looseDates(md: string, source: string): string[] {
     const words = split.filter((w) => w.length > 3);
     const short = words.length ? [] : split.filter((w) => w.length > 1 && /^[a-z0-9]+$/.test(w));
     const near = (x: string) => words.some((w) => x.includes(w)) || short.some((w) => new RegExp(`\\b${w}\\b`).test(x));
-    const together = lines.some((x) => (x.includes(d) || sameDates(x, d)) && near(x));
+    // A title on its own line over "Company, City | dates" is next to its dates too (walkthrough 12-17). Only when the dates
+    // line names the employer: a bare "New York, NY • 2016" line under some other heading is still a guess.
+    const withCompany = (x: string) => l.startsWith("#### ") && company.some((w) => x.includes(w));
+    const together = lines.some(
+      (x, j) => (x.includes(d) || sameDates(x, d)) && (near(x) || (withCompany(x) && [lines[j - 1], lines[j + 1]].some((y) => y !== undefined && !/^\s*[-•*▪●]/.test(y) && near(y)))),
+    );
     if (!together) out.push(`The dates ${dates.trim()} weren't next to "${title.trim()}" in your file, so ${BRAND.name} matched them by guess. Check them.`);
   }
   return out;

@@ -5,7 +5,13 @@ import { BRAND } from "@/lib/brand";
 export const emptyTally = (): RunTally => ({ postings: 0, notPostings: 0, known: 0, dealbreaker: 0, belowFloor: 0, offLocation: 0, added: 0 });
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+// Cut at a word: "No capital equipment sal…" read as a typo (walkthrough 12-17).
+const clip = (s: string, n: number) => {
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > n / 2 ? cut.slice(0, at) : cut.slice(0, n - 1)).replace(/[\s,;:.-]+$/, "")}…`;
+};
 
 /**
  * Up to two specific, fixable reasons a search came back thin, each linked to

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanEvents, eventFingerprint, shortCost, eventQueries, eventsDue, isPast, joinInterests, splitInterests, suggestInterests } from "./networking";
+import { cleanEvents, eventFingerprint, EventsDraft, shortCost, eventQueries, eventsDue, isPast, joinInterests, splitInterests, suggestInterests } from "./networking";
 
 const now = new Date("2026-11-06T12:00:00Z");
 
@@ -132,5 +132,13 @@ describe("eventsDue (#265)", () => {
     expect(eventsDue("weekly", new Date(now.getTime() - 7 * day + 3600_000), now)).toBe(true);
     expect(eventsDue("monthly", new Date(now.getTime() - 20 * day), now)).toBe(false);
     expect(eventsDue("monthly", new Date(now.getTime() - 30 * day), now)).toBe(true);
+  });
+});
+
+describe("EventsDraft miles (walkthrough 12-17)", () => {
+  it("asks for miles on every in-person event with a place, so How far can cut far ones", () => {
+    const desc = EventsDraft.shape.events.element.shape.miles.description ?? "";
+    expect(desc).toContain("for every in-person event with a city or address");
+    expect(desc).not.toContain("can't tell");
   });
 });

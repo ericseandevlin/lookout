@@ -85,3 +85,14 @@ export function addedCopy(added: number, byLink: boolean): { eyebrow: string; ti
   if (byLink) return { eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." };
   return { eyebrow: "Search complete", title: `${added} new ${added === 1 ? "find" : "finds"} on your board`, body: added === 1 ? "It's marked with a green dot. Open it to see why it matched." : "They're marked with a green dot. Open one to see why it matched." };
 }
+
+/**
+ * A link that could not be read says why in words, not "The page answered 403" (walkthrough 12-17). Other errors pass through.
+ */
+export function linkFailure(error: string | null | undefined): string {
+  const status = Number(error?.match(/answered (\d{3})\b/)?.[1]);
+  if (status === 404 || status === 410) return "That page is gone. The posting may have closed.";
+  if (status === 401 || status === 403 || status === 429) return `That site doesn't let ${BRAND.name} read its pages. Try the posting on the company's own careers site.`;
+  if (status >= 500) return "That site didn't answer. Try again later.";
+  return error || "Something went wrong.";
+}
