@@ -100,7 +100,9 @@ function topic(t: string): EeoCategory | null | undefined {
 const DECLINES =
   /decline|don.?t (wish|want)|do not (wish|want)|prefer not|(not to|to not) (answer|disclose|say|self)|choose not|rather not|wish not|\bno answer\b|\bopt.?out\b|undisclosed|^not (specified|declared|disclosed)\b/i;
 
-const MULTIRACIAL = /two or more|multi[\s-]?racial|multiple (races|ethnic)|\bbi[\s-]?racial\b|more than one (race|ethnicity)|\bmixed[\s-]+(race|ethnicity|heritage)\b|\bmixed or multiple\b/i;
+// A bare "Mixed" or "Mixed background", as UK and Irish race lists write it, is two or more races too (#2628).
+const MULTIRACIAL =
+  /two or more|multi[\s-]?racial|multiple (races|ethnic)|\bbi[\s-]?racial\b|more than one (race|ethnicity)|\bmixed[\s-]+(race|ethnicity|heritage)\b|\bmixed or multiple\b|^\s*mixed(?:\s+(?:background|ethnic background|ethnic groups?))?\s*$/i;
 
 /** How each profile choice shows up in form options. Order matters: the first option that matches wins. */
 const SYNONYMS: Record<string, RegExp> = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, DECLINE, emptyEeo, matchOption, resolve } from "./eeo";
+import { classify, DECLINE, type EeoProfile, emptyEeo, matchOption, resolve } from "./eeo";
 import { answerKey } from "./saved";
 
 // Real option lists from Greenhouse boards (Attentive, CLEAR, Understood), 2026-10-17.
@@ -624,5 +624,17 @@ describe("an exact answer stored before #2488 still applies", () => {
     const profile = { ...emptyEeo(), exact: { "are you a protected veteran in the united states": "I am not a protected veteran" } };
     const options = ["I am a protected veteran", "I am not a protected veteran", "I don't wish to answer"];
     expect(resolve(profile, "Are you a protected veteran in the United States?", options)).toBe("I am not a protected veteran");
+  });
+});
+
+describe("race: a bare 'Mixed' option (#2628)", () => {
+  const p = (race: string) => ({ answers: { race }, exact: {} }) as EeoProfile;
+  it("is two or more races", () => {
+    expect(resolve(p("Two or more races"), "Ethnicity", ["White", "Black", "Asian", "Mixed", "Other"])).toBe("Mixed");
+    expect(resolve(p("Two or more races"), "Race", ["White", "Mixed background", "Asian"])).toBe("Mixed background");
+  });
+  it("is not White, Black or Asian, and a word inside an option is not it", () => {
+    expect(resolve(p("White"), "Ethnicity", ["White", "Black", "Asian", "Mixed", "Other"])).toBe("White");
+    expect(resolve(p("Two or more races"), "Race", ["White", "Mixed feelings about this", "Asian"])).toBe(null);
   });
 });
