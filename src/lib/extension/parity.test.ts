@@ -231,6 +231,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same dropdown option for a US time zone (#2640)", () => {
+    const lists = [["Pacific Time (PT)", "Mountain Time (MT)", "Central Time (CT)", "Eastern Time (ET)"], ["PST", "CST", "EST", "AKST", "HST"], ["(GMT-05:00) Eastern Time (US & Canada)", "(GMT-08:00) Pacific Time (US & Canada)"], ["Eastern (UTC-5)", "Pacific (UTC-8)", "US/Central"], ["EST", "EDT", "PST"], ["Connecticut", "New York"]];
+    const answers = ["ET", "EST", "Eastern", "Eastern Time", "Eastern Time (ET)", "America/New_York", "Pacific", "PT", "Central Standard Time", "Hawaii", "Alaska", "US/Mountain", "MT", "CT", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same dropdown option for a city whose name another continues (#2639)", () => {
     const lists = [["New York, NY", "New York Mills, MN"], ["Paris Hilton Hotels", "Paris, France"], ["Austin Peay", "Austin (TX)", "Austin - Texas"], ["Portland, OR", "Portland, ME", "Portland Heights"], ["London, England, United Kingdom", "London, Ontario, Canada"]];
     const answers = ["New York", "Paris", "Austin", "Portland", "New York Mills", "York", "London", "London, Ontario", ""];
