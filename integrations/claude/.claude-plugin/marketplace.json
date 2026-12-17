@@ -1,0 +1,11 @@
+{
+  "name": "lookout",
+  "owner": { "name": "Eric Devlin" },
+  "plugins": [
+    {
+      "name": "lookout",
+      "source": "./",
+      "description": "Work your Lookout job board from Claude. Approving and sending applications stays in Lookout."
+    }
+  ]
+}

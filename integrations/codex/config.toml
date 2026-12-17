@@ -1,0 +1,4 @@
+# Add to ~/.codex/config.toml. Set LOOKOUT_TOKEN in your shell to a token from Lookout's Settings.
+[mcp_servers.lookout]
+url = "https://lookout.ericdevlin.co/api/mcp"
+bearer_token_env_var = "LOOKOUT_TOKEN"

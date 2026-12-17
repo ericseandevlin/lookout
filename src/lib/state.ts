@@ -177,6 +177,7 @@ export async function getState(user: SessionUser): Promise<AppState> {
       events: featureOn("EVENTS"),
       searches: featureOn("SEARCHES"),
       interview: featureOn("INTERVIEW"),
+      mcp: featureOn("MCP"),
       interviewOpen: featureOn("INTERVIEW") && !s?.interviewBannerClosed && canUseAutoApply(user) ? await hasOpenQuestion(user.id) : false,
     },
     settings: {

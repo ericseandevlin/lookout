@@ -526,6 +526,27 @@ export const extensionTokens = pgTable(
   (t) => [index("extension_tokens_user_idx").on(t.userId)],
 );
 
+/**
+ * Personal access tokens for AI assistants that use the MCP server (#2351). Stored hashed, like sessions.
+ * A person can have several (one per assistant), each read-only or read and write, and revoke any of them.
+ */
+export const mcpTokens = pgTable(
+  "mcp_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** What the person called it, e.g. "Claude Code on my laptop". */
+    name: text("name").notNull(),
+    scope: text("scope").$type<"read" | "write">().notNull().default("read"),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("mcp_tokens_hash_idx").on(t.tokenHash), index("mcp_tokens_user_idx").on(t.userId)],
+);
+
 export type InboundTriage = {
   kind: "recruiter" | "invitee" | "user" | "vendor" | "spam" | "other";
   summary: string;

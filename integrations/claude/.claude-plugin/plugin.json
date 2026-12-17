@@ -1,0 +1,10 @@
+{
+  "name": "lookout",
+  "version": "0.1.0",
+  "description": "Work your Lookout job board from Claude: see new finds, sort them, add a job by link, run the search and start application drafts. Applications are still approved and sent in Lookout.",
+  "author": { "name": "Eric Devlin" },
+  "homepage": "https://github.com/ericseandevlin/lookout/blob/main/docs/mcp.md",
+  "repository": "https://github.com/ericseandevlin/lookout",
+  "license": "MIT",
+  "keywords": ["jobs", "job search", "mcp", "lookout"]
+}
