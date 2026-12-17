@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, typeFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -1391,5 +1391,34 @@ describe("'User Experience' is UX and 'User Interface' is UI in the title (#2616
     expect(uxFingerprint("Acme", "User Experience Designer", "Remote")).not.toBe(fingerprint("Acme", "User Experience Designer", "Remote"));
     expect(uxFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
     expect(uxFingerprint("Acme ApS", "Designer", "Oslo")).toBe(fingerprint("Acme ApS", "Designer", "Oslo"));
+  });
+});
+
+describe("an employment type after a dash, comma or bar (#2618)", () => {
+  const k = (t: string) => fingerprint("Acme", t, "New York, NY");
+  it.each([
+    "Product Designer - Contract",
+    "Product Designer, Contract",
+    "Product Designer – Full-time",
+    "Product Designer | Full Time",
+    "Product Designer - Part-time",
+    "Product Designer - Temporary",
+    "Product Designer - Freelance",
+    "Product Designer - Permanent",
+    "Product Designer - Contract to Hire",
+    "Product Designer - 6 Month Contract",
+  ])("%s is Product Designer", (t) => {
+    expect(k(t)).toBe(k("Product Designer"));
+    expect(k(t)).toBe(k("Product Designer (Contract)"));
+  });
+  it("keeps a team or other word after the dash", () => {
+    expect(k("Product Designer - Growth")).not.toBe(k("Product Designer"));
+    expect(k("Product Designer - Contracts Team")).not.toBe(k("Product Designer"));
+    expect(k("Contract Manager")).not.toBe(k("Manager"));
+  });
+  it("keeps the key from before #2618 for a posting saved with the type", () => {
+    expect(typeFingerprint("Acme", "Product Designer - Contract", "Remote")).not.toBe(fingerprint("Acme", "Product Designer - Contract", "Remote"));
+    expect(typeFingerprint("Acme", "Product Designer", "Remote")).toBe(fingerprint("Acme", "Product Designer", "Remote"));
+    expect(uxFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
   });
 });

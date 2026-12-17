@@ -258,7 +258,11 @@ const ownPlace = (rest: string, own: Own) => {
   const abroad = COUNTRY_NAME[r.replace(/^the (?=\S)/, "")] ?? r.replace(/^the (?=\S)/, "");
   return (!!state && state === own.state) || (!!country && country === own.country) || (!state && !country && ABROAD.has(abroad) && abroad === own.country);
 };
-const placelessTitle = (title: string, city: string, loose = false, own: Own = null, renamed = false) => {
+// An employment type at the end goes too (#2618): "Product Designer - Contract", "Product Designer, Full-time" and "| Part-time"
+// are "Product Designer", as "Product Designer (Contract)" already was with its bracket dropped.
+const EMPLOYMENT_TYPE =
+  /^(?:(?:\d+ (?:month|mo|week|wk)s? )?contract(?:or)?(?: (?:to hire|to perm|to permanent|role|position))?|full time|fulltime|part time|parttime|temporary|temp|freelance|permanent|perm|fixed term)$/;
+const placelessTitle = (title: string, city: string, loose = false, own: Own = null, renamed = false, types = false) => {
   for (const m of title.matchAll(TITLE_SPLIT)) {
     const head = title.slice(0, m.index).trim();
     const rest = title.slice(m.index + m[0].length);
@@ -266,7 +270,7 @@ const placelessTitle = (title: string, city: string, loose = false, own: Own = n
     const spelledPlace = spellCity(normPart(true)(rest.split(",")[0]));
     const place = renamed ? cityName(spelledPlace) : spelledPlace;
     const mode = normPart(true)(rest);
-    if ((city && place === city) || (loose ? LOOSE_WORK_MODE.test(mode) : workMode(mode)) || ownPlace(mode, own)) return head;
+    if ((city && place === city) || (loose ? LOOSE_WORK_MODE.test(mode) : workMode(mode)) || ownPlace(mode, own) || (types && EMPLOYMENT_TYPE.test(mode))) return head;
   }
   return title;
 };
@@ -280,8 +284,8 @@ const key = (
   spell: Spell = fold ? spellTitle : unspelled,
   city: boolean | "metro" | "mode" | "places" | "coded" | "named" | "spaced" | "remote" | "renamed" = fold && "renamed",
   // true drops a city or work mode at the end of the title (#1915), "loose" with the rule as first written (#2056), and
-  // "region" also the posting's own state or country (#2414).
-  titlePlace: boolean | "loose" | "region" = fold && "region",
+  // "region" also the posting's own state or country (#2414), and "types" also an employment type (#2618).
+  titlePlace: boolean | "loose" | "region" | "types" = fold && "types",
 ) => {
   const renamed = city === "renamed";
   const anyRemote = city === "remote" || renamed;
@@ -300,7 +304,7 @@ const key = (
   const spelled = city === "metro" || late ? spellMetroCity(l0) : city ? spellCity(l0) : l0;
   const plain = anyRemote ? plainRemote(spelled) : spelled;
   const l = renamed ? cityName(plain) : plain;
-  const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose", titlePlace === "region" ? region(one, spaced) : null, renamed) : title);
+  const t = normPart(fold)(titlePlace ? placelessTitle(title, l, titlePlace === "loose", titlePlace === "region" || titlePlace === "types" ? region(one, spaced) : null, renamed, titlePlace === "types") : title);
   return (
     // nosemgrep: javascript.lang.security.audit.node-sha1.node_sha1 -- SHA-1 here only fingerprints postings for dedupe, not security
     createHash("sha1")
@@ -336,17 +340,24 @@ const CITY_NAMES: Record<string, string> = {
 const cityName = (folded: string) => (Object.hasOwn(CITY_NAMES, folded) ? CITY_NAMES[folded] : folded);
 
 /**
+ * The key stored from #2616 until #2618, with an employment type after a dash, comma or bar kept in the title ("product
+ * designer contract"). The same as fingerprint for a title without one. baseKey looks it up so a posting saved under it is
+ * matched, not saved again.
+ */
+export const typeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "renamed", "region");
+
+/**
  * The key stored from #2615 until #2616, with "User Experience" and "User Interface" in the title as written. The same as
  * fingerprint for a title with neither. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const uxFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitleUntil2616);
+export const uxFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitleUntil2616, "renamed", "region");
 
 /**
  * The key stored from #2534 until #2615, with "ApS", "ASA", "Sp. z o.o.", "s.r.o.", "Kft.", "Zrt." and "d.o.o." kept in the
  * company ("acme aps"). The same as fingerprint for a company with none. baseKey looks it up so a posting saved under it is
  * matched, not saved again.
  */
-export const formFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616);
+export const formFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "renamed", "region");
 
 /**
  * The key stored from #2533 until #2534, with a city's other name keyed as written ("bangalore" and "bengaluru"). The same
