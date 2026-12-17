@@ -178,6 +178,7 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       ["C$100k-C$125k", "CA$125,000+", "$100,000 - $149,999"],
       ["<1 year", "1-2 years", "3+ years"],
       ["1-4 years", "5-9 years", "10 years or more"],
+      ["Junior (0-3 years)", "Mid (4-7 years)", "Senior (8+ years)"],
       ["0-25%", "26-50%", "51-75%", "76-100%"],
       ["0%", "Up to 25%", "Up to 50%", "More than 50%"],
       ["Up to 1 year", "Up to 3 years", "Over 3 years"],
