@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -1372,5 +1372,24 @@ describe("legal forms from Denmark, Norway and Central Europe (#2615)", () => {
   it("keeps the key from before #2615 for a posting saved with the form", () => {
     expect(formFingerprint("Acme ApS", "Designer", "Oslo")).not.toBe(fingerprint("Acme ApS", "Designer", "Oslo"));
     expect(formFingerprint("Acme Inc.", "Designer", "Oslo")).toBe(fingerprint("Acme Inc.", "Designer", "Oslo"));
+  });
+});
+
+describe("'User Experience' is UX and 'User Interface' is UI in the title (#2616)", () => {
+  const k = (t: string) => fingerprint("Acme", t, "Remote");
+  it("keys both spellings as one", () => {
+    expect(k("Lead User Experience Designer")).toBe(k("Lead UX Designer"));
+    expect(k("Senior User Interface Engineer")).toBe(k("Sr. UI Engineer"));
+    expect(k("User Experience/User Interface Designer")).toBe(k("UX/UI Designer"));
+    expect(k("Director of User Experience")).toBe(k("Director, UX"));
+  });
+  it("leaves other titles apart", () => {
+    expect(k("User Researcher")).not.toBe(k("UX Researcher"));
+    expect(k("Customer Experience Designer")).not.toBe(k("UX Designer"));
+  });
+  it("keeps the key from before #2616 for a posting saved with the long form", () => {
+    expect(uxFingerprint("Acme", "User Experience Designer", "Remote")).not.toBe(fingerprint("Acme", "User Experience Designer", "Remote"));
+    expect(uxFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
+    expect(uxFingerprint("Acme ApS", "Designer", "Oslo")).toBe(fingerprint("Acme ApS", "Designer", "Oslo"));
   });
 });

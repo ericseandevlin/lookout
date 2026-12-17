@@ -150,7 +150,7 @@ const spellRank = (t: string) => t.replace(/\b(?:sr|snr)\b/g, "senior").replace(
 // "Dir" a director. "VP of Design" is "VP, Design": an "of" right after the leading role goes, so "Head of Design" is
 // "Head, Design" too. "Designer II" is "Designer 2", and I, III and IV likewise; "Designer I" stays apart from "Designer II".
 const ROMAN: Record<string, string> = { i: "1", ii: "2", iii: "3", iv: "4" };
-const spellTitle = (t: string) =>
+const spellTitleUntil2616 = (t: string) =>
   spellRank(t)
     .replace(/\bsvp\b/g, "senior vice president")
     .replace(/\bevp\b/g, "executive vice president")
@@ -160,6 +160,8 @@ const spellTitle = (t: string) =>
     .replace(/\bdir\b/g, "director")
     .replace(/^((?:(?:senior|executive|assistant|associate|group) )*(?:vice president|director|head|manager)) of (?=\S)/, "$1 ")
     .replace(/\b(?:i{1,3}|iv)\b/g, (r) => ROMAN[r]);
+// "User Experience" is "UX" and "User Interface" is "UI" (#2616): "Lead User Experience Designer" is "Lead UX Designer".
+const spellTitle = (t: string) => spellTitleUntil2616(t).replace(/\buser experience\b/g, "ux").replace(/\buser interface\b/g, "ui");
 
 type Bare = (c: string) => string;
 const asWritten: Bare = (c) => c;
@@ -334,30 +336,36 @@ const CITY_NAMES: Record<string, string> = {
 const cityName = (folded: string) => (Object.hasOwn(CITY_NAMES, folded) ? CITY_NAMES[folded] : folded);
 
 /**
+ * The key stored from #2615 until #2616, with "User Experience" and "User Interface" in the title as written. The same as
+ * fingerprint for a title with neither. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const uxFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitleUntil2616);
+
+/**
  * The key stored from #2534 until #2615, with "ApS", "ASA", "Sp. z o.o.", "s.r.o.", "Kft.", "Zrt." and "d.o.o." kept in the
  * company ("acme aps"). The same as fingerprint for a company with none. baseKey looks it up so a posting saved under it is
  * matched, not saved again.
  */
-export const formFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615);
+export const formFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616);
 
 /**
  * The key stored from #2533 until #2534, with a city's other name keyed as written ("bangalore" and "bengaluru"). The same
  * as fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const remoteFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "remote", "region");
+export const remoteFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "remote", "region");
 
 /**
  * The key stored from #2527 until #2533, with "Fully Remote" and "Remote - Worldwide" keyed as written. The same as
  * fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const spacedStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "spaced", "region");
+export const spacedStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "spaced", "region");
 
 /**
  * The key stored from #2414 until #2527, with a state code written after the city without a comma kept in the city ("austin
  * tx" for "Austin TX"). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is
  * matched, not saved again.
  */
-export const commaStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "named", "region");
+export const commaStateFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "named", "region");
 
 // A state or province code after the city with no comma between (#2527): "Austin TX", "New York NY 10001", "Sydney NSW". Codes
 // only, never a state's name ("Kansas City" stays), and only after a word of the city's own. Australia's three short codes
@@ -374,48 +382,48 @@ const withoutSpacedState = (folded: string): { city: string; code: string | null
  * product designer us" for "Senior Product Designer - US" in "Remote, US"). The same as fingerprint for a title without
  * one. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const ownRegionTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "named", true);
+export const ownRegionTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "named", true);
 
 /**
  * The key stored from #2396 until #2415, with a country-first place read only in codes ("United States-Texas-Dallas" keyed
  * as written). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not
  * saved again.
  */
-export const codedPlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "coded", true);
+export const codedPlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "coded", true);
 
 /**
  * The key stored from #2384 until #2396, with a country-first place kept as written ("us ny new york" for "US-NY-New
  * York"). The same as fingerprint for any other place. baseKey looks it up so a posting saved under it is matched, not
  * saved again.
  */
-export const onePlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "places", true);
+export const onePlaceFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "places", true);
 
 /**
  * The key stored from #2302 until #2384, with every place up to the first comma and a mode after the city kept ("new york
  * san francisco" for "New York; San Francisco"). The same as fingerprint for one place. baseKey looks it up so a posting
  * saved under it is matched, not saved again.
  */
-export const modeBeforeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "mode", true);
+export const modeBeforeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "mode", true);
 
 /**
  * The key stored from #2298 until #2302, with a work mode before the place kept ("hybrid new york" for "Hybrid - New
  * York, NY"). The same as fingerprint for a location without one. baseKey looks it up so a posting saved under it is
  * matched, not saved again.
  */
-export const leadingModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, "metro", true);
+export const leadingModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, "metro", true);
 
 /**
  * The key stored until #2298, with a metro area kept as written ("greater boston" for "Greater Boston"). The same as
  * fingerprint for a city with no metro words. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const metroAreaFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, true, true);
+export const metroAreaFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, true, true);
 
 /**
  * The key stored from #1915 until #2056, with any word beside a work mode taken as part of the mode ("Designer, Growth -
  * Remote" keyed as "designer"). The same as fingerprint for every other title. baseKey looks it up so a posting saved under
  * it is matched, not saved again.
  */
-export const looseModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, true, "loose");
+export const looseModeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, true, "loose");
 
 /**
  * The key stored from #1645 until #1828, with "Sr." and "Jr." in the title as written. The same as fingerprint for a title
@@ -427,13 +435,13 @@ export const unspelledFingerprint = (company: string, title: string, location: s
  * The key stored from #1914 until #1915, with a place at the end of the title kept ("senior product designer new york").
  * The same as fingerprint for a title without one. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const placedTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitle, true, false);
+export const placedTitleFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompanyUntil2615, spellTitleUntil2616, true, false);
 
 /**
  * The key stored from #1913 until #1914, with a leading "The" kept in the company ("the home depot"). The same as
  * fingerprint for a company without it. baseKey looks it up so a posting saved under it is matched, not saved again.
  */
-export const withTheFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompanyUntil2615, spellTitle, true, false);
+export const withTheFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, bareCompanyUntil2615, spellTitleUntil2616, true, false);
 
 /**
  * The key stored from #1830 until #1913, with only "Sr." and "Jr." spelled out in the title ("vp of design" as written). The
