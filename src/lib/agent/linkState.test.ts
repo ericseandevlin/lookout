@@ -1315,3 +1315,41 @@ describe("classifyPage: a deactivated headline, the requested job, closed submis
     expect(classifyPage(200, t).state).toBe("open");
   });
 });
+
+describe("closed notices in German, French, Spanish, Italian, Dutch and Portuguese (#2587)", () => {
+  it.each([
+    "Diese Stelle ist leider nicht mehr verfügbar.",
+    "Diese Stellenanzeige ist nicht mehr aktiv.",
+    "Die Stelle wurde bereits besetzt.",
+    "Das Stellenangebot ist abgelaufen.",
+    "Cette offre n'est plus disponible.",
+    "Cette offre d'emploi a expiré.",
+    "Le poste a été pourvu.",
+    "Esta vacante ya no está disponible.",
+    "Esta oferta ha caducado",
+    "El puesto ha sido cubierto.",
+    "Questa offerta non è più disponibile",
+    "L'annuncio è scaduto.",
+    "Deze vacature is niet meer beschikbaar",
+    "Deze vacature is verlopen",
+    "Esta vaga não está mais disponível",
+    "Esta vaga já foi preenchida.",
+    "Vaga encerrada",
+    "Stelle besetzt\nÄhnliche Jobs",
+  ])("reads %s as closed", (text) => {
+    expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("gone");
+  });
+  it.each([
+    "Die Stelle ist ab sofort zu besetzen. Jetzt bewerben.",
+    "Visa-Sponsoring ist nicht mehr verfügbar. Jetzt bewerben.",
+    "Diese Stelle ist unbefristet und in Vollzeit.",
+    "Cette offre est ouverte jusqu'au 31 janvier.",
+    "La vacante está disponible para trabajo remoto.",
+    "Esta vaga está aberta a pessoas de todo o Brasil.",
+    "Vaga aberta\nCandidate-se",
+    "Deze vacature is geschikt voor starters.",
+    "Questa posizione è aperta a candidati junior.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+});
