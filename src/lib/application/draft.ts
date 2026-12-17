@@ -192,6 +192,9 @@ const joined = (s: string) => s.replace(/(?<=[a-z0-9])-(?=[a-z0-9])/gi, "");
 export function hasKeyword(text: string, keyword: string): boolean {
   if (wordsIn(text, keyword)) return true;
   const k = keyword.trim();
+  // A name that starts with a dot is the end of longer ones: "ASP.NET Core" and "VB.NET" back ".NET" (#2593).
+  const dotted = norm(k).trim();
+  if (/^\.[a-z]/.test(dotted) && new RegExp(`[a-z0-9]${dotted.replace(/[.+#]/g, "\\$&")} `).test(norm(text))) return true;
   const tail = splitTail(k);
   if (tail && wordsIn(text, tail)) return true;
   // A pair in the other order: "UX/UI" is "UI/UX", "Agile/Scrum" is "Scrum/Agile" (#2540). Parts of 2 letters or more, so
