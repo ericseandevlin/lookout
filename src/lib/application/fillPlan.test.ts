@@ -1085,3 +1085,24 @@ describe("pickOne: a Yes or No answer on long consent options (#2650)", () => {
     expect(pickOne("No", ["I agree to receive texts about other jobs", "Not now"])).toBe(-1);
   });
 });
+
+describe("pickOne: a source answer in other words (#2683)", () => {
+  it("picks the one option that names the same source", () => {
+    expect(pickOne("Referral", ["Employee referral", "Job board", "Other"])).toBe(0);
+    expect(pickOne("Employee referral", ["Referral", "Job board", "Other"])).toBe(0);
+    expect(pickOne("Referred by an employee", ["LinkedIn", "Referral", "Other"])).toBe(1);
+    expect(pickOne("Referral", ["LinkedIn", "Referred by a friend", "Other"])).toBe(1);
+    expect(pickOne("Company website", ["Careers page", "LinkedIn", "Other"])).toBe(0);
+    expect(pickOne("Careers page", ["LinkedIn", "Company website", "Other"])).toBe(1);
+    expect(pickOne("Company's website", ["Job board", "Career site", "Other"])).toBe(1);
+    expect(pickOne("Our website", ["Indeed", "Company careers page"])).toBe(1);
+    expect(sameOption("Referral", ["Employee referral", "Job board"])).toBe("Employee referral");
+  });
+  it("picks nothing for two matching options or a different source", () => {
+    expect(pickOne("Referral", ["Employee referral", "Friend referral", "Other"])).toBe(-1);
+    expect(pickOne("Referral", ["Recruiter", "Agency referral", "Other"])).toBe(-1);
+    expect(pickOne("Company website", ["Careers page", "Our website", "LinkedIn"])).toBe(-1);
+    expect(pickOne("Company website", ["Job board website", "LinkedIn", "Other"])).toBe(-1);
+    expect(sameMeaning("Website", ["Careers page", "LinkedIn"])).toBe(-1);
+  });
+});
