@@ -12,7 +12,7 @@ const db = drizzle(pg, { schema });
 vi.mock("@/lib/db", () => ({ db, schema }));
 
 const { loadContext, save, realDate } = await import("./discover");
-const { fingerprint, legacyFingerprint, looseModeFingerprint, pairFingerprint, placedTitleFingerprint, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } = await import("./rules");
+const { fingerprint, legacyFingerprint, looseModeFingerprint, pairFingerprint, reqFingerprint, placedTitleFingerprint, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } = await import("./rules");
 type Ctx = Awaited<ReturnType<typeof loadContext>>;
 type Find = Parameters<typeof save>[1][number];
 
@@ -719,6 +719,21 @@ describe("save", () => {
     const old = pairFingerprint("Acme", "UI/UX Designer - Contract", "New York, NY");
     await db.insert(schema.opportunities).values({ company: "Acme", title: "UI/UX Designer - Contract", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
     await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "UI/UX Designer - Contract", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'Product Designer - JR12345' and 'Product Designer' as one job (#2705)", async () => {
+    await save(ctx(), [find({ url: "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/New-York/Product-Designer_JR12345", title: "Product Designer - JR12345", location: "New York, NY" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345679", title: "Product Designer", location: "New York, NY" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #2705, not a second row", async () => {
+    const old = reqFingerprint("Acme", "Product Designer [REQ-1234]", "New York, NY");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "Product Designer [REQ-1234]", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "Product Designer [REQ-1234]", location: "New York, NY" })], "agent");
     const opps = await db.select().from(schema.opportunities);
     expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
   });
