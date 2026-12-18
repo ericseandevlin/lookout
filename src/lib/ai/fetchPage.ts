@@ -335,9 +335,12 @@ export function ghJidBoards(rawUrl: string, html: string): string[] {
 /** The Greenhouse job JSON as a small page: title, location, pay and the description. Null if it isn't one. */
 export function greenhouseToHtml(json: string): string | null {
   try {
-    const job = JSON.parse(json) as { title?: unknown };
+    const job = JSON.parse(json) as { title?: unknown; first_published?: unknown };
     const { postingHtml } = parseGreenhouse(job);
-    return postingHtml && typeof job.title === "string" ? `<title>${esc(job.title)}</title>\n${postingHtml}` : null;
+    // The day it went up is in the JSON, not the description: without it every Greenhouse find said "No date posted" (walkthrough 12-17).
+    const day = typeof job.first_published === "string" ? /^\d{4}-\d{2}-\d{2}/.exec(job.first_published)?.[0] : undefined;
+    const posted = day ? `<p>Date posted: ${day}</p>\n` : "";
+    return postingHtml && typeof job.title === "string" ? `<title>${esc(job.title)}</title>\n${posted}${postingHtml}` : null;
   } catch {
     return null;
   }
@@ -647,6 +650,15 @@ export function greenhouseJobPost(html: string): string | null {
   return null;
 }
 
+/**
+ * The day a job-boards.greenhouse.io posting went up, from its embedded Remix data ("published_at"), or null. The page
+ * shows no date and has no JSON-LD, so every Greenhouse find said "No date posted" (walkthrough 12-17 and 12-18).
+ */
+export function greenhousePosted(html: string): string | null {
+  if (!/window\.__remixContext/.test(html)) return null;
+  return /"published_at"\s*:\s*"(\d{4}-\d{2}-\d{2})T/.exec(html)?.[1] ?? null;
+}
+
 /** JSON-LD with its JobPosting description taken out, or as it was when it does not parse. */
 function withoutDescription(json: string): string {
   try {
@@ -741,7 +753,8 @@ export function pageToText(html: string, maxChars = 9000) {
   // Pay goes right under the title: ATS pages often list it last, where the length cap would cut it off.
   // Read from the whole page: a board's own pay box sits outside the job text.
   const pay = findPay(html, whole);
-  return [title && `TITLE: ${title}`, pay && payLine(pay), ld.length && `STRUCTURED DATA:\n${ld.join("\n")}`, `TEXT:\n${text}`]
+  const posted = greenhousePosted(html);
+  return [title && `TITLE: ${title}`, posted && `Date posted: ${posted}`, pay && payLine(pay), ld.length && `STRUCTURED DATA:\n${ld.join("\n")}`, `TEXT:\n${text}`]
     .filter(Boolean)
     .join("\n\n")
     .slice(0, maxChars);
