@@ -687,15 +687,23 @@ describe("a number answer picks the range that holds it (#2282)", () => {
     expect(pickOne("$150,000 a year", ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999"])).toBe(2);
     expect(pickOne("$150k a year", ["Under $100,000", "$100,000 - $149,999", "$150,000 - $199,999"])).toBe(2);
   });
-  it("reads days against weeks, never against months (#2523)", () => {
+  it("reads days against weeks (#2523)", () => {
     const weeks = ["1 week", "2 weeks", "1 month"];
     expect(pickOne("14 days", weeks)).toBe(1);
     expect(pickOne("7 days", weeks)).toBe(0);
     expect(pickOne("2 weeks", ["7 days", "14 days", "30 days"])).toBe(1);
     expect(pickOne("10 days", ["Immediately", "1-2 weeks", "3-4 weeks"])).toBe(1);
-    // A month is not a set number of days.
-    expect(pickOne("30 days", weeks)).toBe(-1);
-    expect(pickOne("1 month", ["7 days", "14 days", "30 days"])).toBe(-1);
+  });
+  it("reads a month as 30 days between days and months (#2708)", () => {
+    const notice = ["Immediately", "2 weeks", "1 month", "2 months"];
+    expect(pickOne("30 days", notice)).toBe(2);
+    expect(pickOne("60 days", notice)).toBe(3);
+    expect(pickOne("30 days", ["1 week", "2 weeks", "1 month"])).toBe(2);
+    expect(pickOne("1 month", ["7 days", "14 days", "30 days"])).toBe(2);
+    expect(pickOne("2 months", ["30 days", "60 days", "90 days"])).toBe(1);
+    expect(pickOne("45 days", ["Less than 1 month", "1-2 months", "More than 2 months"])).toBe(1);
+    // Days still never become years.
+    expect(pickOne("365 days", ["Less than 1 year", "1 year", "More than 1 year"])).toBe(-1);
   });
   it("reads a month as 4 weeks between months and weeks (#2560)", () => {
     expect(pickOne("1 month", ["Immediately", "2 weeks", "4 weeks", "More than 4 weeks"])).toBe(2);
