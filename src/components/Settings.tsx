@@ -147,7 +147,7 @@ export function Settings() {
       </Row>
 
       <Section id="discovery">Search</Section>
-      <Row title="How often to search" help={`${BRAND.name} checks job boards and company sites on this schedule.`}>
+      <Row title="How often to search" help={<>{BRAND.name} checks job boards and company sites on this schedule. <Link href="/docs/search-schedule" style={{ color: color.brick, fontWeight: 600 }}>How this works</Link></>}>
         <Seg opts={[["Weekly", "Weekly"], ["Twice a week", "Twice a week"], ["Daily", "Daily"]]} cur={st.freq} pick={(v) => put({ freq: v })} />
       </Row>
       {st.freq !== "Daily" && (
