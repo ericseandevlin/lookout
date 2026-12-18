@@ -895,6 +895,24 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(true);
   });
 
+  it("keeps a ZipRecruiter posting, and its search and title pages stay lists (#2676)", () => {
+    for (const u of [
+      "https://www.ziprecruiter.com/jobs/acme-corp-1a2b3c4d/senior-product-designer-5e6f7a8b",
+      "https://www.ziprecruiter.com/jobs/acme-corp-1a2b3c4d/senior-product-designer-5e6f7a8b?lvk=abc&tsid=1",
+      "https://ziprecruiter.com/jobs/acme-1A2B3C4D/ux-director/",
+      "https://www.ziprecruiter.co.uk/jobs/acme-ltd-0f9e8d7c/product-designer-11223344",
+    ])
+      expect(listPage(u), u).toBe(false);
+    for (const u of [
+      "https://www.ziprecruiter.com/Jobs/UX-Director",
+      "https://www.ziprecruiter.com/Jobs/UX-Director/-in-New-York,NY",
+      "https://www.ziprecruiter.com/jobs-search?search=ux+director&location=New+York",
+      "https://www.ziprecruiter.com/jobs/",
+      "https://www.ziprecruiter.com/jobs/acme-corp/senior-product-designer",
+    ])
+      expect(listPage(u), u).toBe(true);
+  });
+
   it("drops Built In, Dice, YC, RemoteOK and We Work Remotely list pages, not their postings (#1614)", () => {
     for (const u of [
       "https://www.builtinnyc.com/jobs/design-ux",
