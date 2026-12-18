@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, reqFingerprint, typeFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, jobSiteQuery, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, reqFingerprint, typeFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -1536,5 +1536,15 @@ describe("a requisition number in the title is not part of the job (#2705)", () 
   it("keeps the key from before #2705 for a posting saved with its number", () => {
     expect(reqFingerprint("Acme", "Product Designer - JR12345", "Remote")).not.toBe(k("Product Designer - JR12345"));
     expect(reqFingerprint("Acme", "Product Designer", "Remote")).toBe(k("Product Designer"));
+  });
+});
+
+describe("jobSiteQuery (walkthrough 12-18)", () => {
+  it("searches Workday postings where they live", () => {
+    expect(jobSiteQuery("Assistant Controller manufacturer Minneapolis site:ashbyhq.com OR site:workday.com")).toBe("Assistant Controller manufacturer Minneapolis site:ashbyhq.com OR site:myworkdayjobs.com");
+    expect(jobSiteQuery("Area Director site:www.workday.com")).toBe("Area Director site:myworkdayjobs.com");
+  });
+  it("leaves other sites alone", () => {
+    for (const q of ["Controller site:myworkdayjobs.com", "Controller site:greenhouse.io", "Workday analyst jobs Denver", "site:workday.community"]) expect(jobSiteQuery(q)).toBe(q);
   });
 });
