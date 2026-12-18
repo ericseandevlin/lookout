@@ -214,7 +214,11 @@ export async function newConfirmation(page: ConfirmPage, seen: string[], wait: {
  * uses nothing from this file.
  */
 export const isPhoneCountry = (e: Element) => {
-  const all = Array.from(e.ownerDocument.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=combobox]"));
+  // A hidden helper input is no neighbor: react-select puts `<input required tabindex="-1" aria-hidden="true">` between a
+  // required phone's picker and the number (#2699).
+  const all = Array.from(e.ownerDocument.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=combobox]")).filter(
+    (c) => c === e || (c.getAttribute("aria-hidden") !== "true" && c.getAttribute("tabindex") !== "-1"),
+  );
   const i = all.indexOf(e);
   if (i < 0) return false;
   const names: string[] = [];
