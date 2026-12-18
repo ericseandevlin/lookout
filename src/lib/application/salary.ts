@@ -200,8 +200,27 @@ export const isSalaryQuestion = (prompt: string) =>
   sentences(prompt).some((s) => FOREIGN_ASK.test(s) || (SALARY_ASK.test(s) && asksForNumber(s) && !asksPastPay(s) && !rangeCheck(s)));
 
 // A second question in the same label: "Why do you want to work here, and what are your salary expectations?" (#2112).
-const OTHER_ASK = /\b(why|how (?!much)|tell us|describe|explain|walk us)\b/i;
-const clauses = (t: string) => sentences(t).flatMap((s) => s.split(/,?\s+(?:and|also)\s+(?=(?:what|why|how|where|when|which|who|tell|describe|share|explain|please)\b)/i));
+// The same in the FOREIGN_ASK languages (#2689): "Warum möchten Sie bei uns arbeiten und was ist Ihre Gehaltsvorstellung?".
+// "Why" and "describe" words count anywhere. "How" words count only at the start of a clause, since "wie", "come",
+// "como" and "comment" also mean "as" or "like", and "wie hoch", "hoe veel" or "hur mycket" ask for the number.
+const OTHER_ASK = new RegExp(
+  "\\b(?:why|how (?!much)|tell us|describe|explain|walk us)\\b" +
+    "|(?<!\\p{L})(?:warum|weshalb|wieso|beschreiben|beschreibe|erz[äa]hlen sie|erkl[äa]ren sie|pourquoi|d[ée]crivez|expliquez|parlez-nous" +
+    "|por ?qu[ée]|porqu[eê]|describa|descr[íi]banos|expl[íi]quenos|descreva|perch[ée]|descriva|descrivi|waarom|beschrijf" +
+    "|varf[öo]r|hvorfor|beskriv|dlaczego|opisz|prosz[ęe] opisa[ćc])(?!\\p{L})" +
+    "|^[\\s¿¡\"'(]*(?:wie (?!hoch|viel)|comment|c[óo]mo|come|hoe (?!hoog|veel)|hur (?!mycket|h[öo]g)|hvordan|jak(?!\\p{L}))",
+  "iu",
+);
+// A clause after "and" in English or a FOREIGN_ASK language that starts with a question word.
+const NEXT_QUESTION =
+  "what|why|how|where|when|which|who|tell|describe|share|explain|please" +
+  "|was|wie|warum|welche[rsn]?|wo|que|quel(?:le)?s?|pourquoi|comment|qu[ée]|cu[áa]l(?:es)?|cu[áa]nto|c[óo]mo|por ?qu[ée]" +
+  "|qual|quais|quanto|porqu[eê]|quale|quali|perch[ée]|come|wat|welke?|waarom|hoe|vad|vilk(?:en|et|a)|varf[öo]r|hur" +
+  "|hva|hvad|hvilke?[nt]?|hvorfor|hvordan|jakie|jaka|jaki|dlaczego|jak|ile" +
+  // "and state ..." imperatives, like "share" and "tell" above.
+  "|nennen|teilen|geben|indiquez|pr[ée]cisez|indique|ind[íi]quenos|indica|indichi|vermeld|geef|ange|angiv|oppgi|podaj";
+const CLAUSE_BREAK = new RegExp(`,?\\s+(?:and|also|und|sowie|et|y|e|ed|en|och|og|i|oraz)\\s+(?=[¿¡]?(?:(?:${NEXT_QUESTION})(?!\\p{L})|qu'))`, "iu");
+const clauses = (t: string) => sentences(t).flatMap((s) => s.split(CLAUSE_BREAK));
 
 /** A salary ask and nothing else, so its answer is the number alone (#2112). */
 export const asksOnlyPay = (prompt: string) => isSalaryQuestion(prompt) && !clauses(prompt).some((c) => OTHER_ASK.test(c) && !isSalaryQuestion(c));

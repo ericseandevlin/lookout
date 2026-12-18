@@ -1146,6 +1146,47 @@ describe("asksOnlyPay (#2112)", () => {
   });
 });
 
+describe("asksOnlyPay in the form's own language (#2689)", () => {
+  it.each([
+    "Warum möchten Sie bei uns arbeiten und was ist Ihre Gehaltsvorstellung?",
+    "Warum möchten Sie bei uns arbeiten? Was ist Ihre Gehaltsvorstellung?",
+    "Beschreiben Sie Ihre Erfahrung und nennen Sie Ihre Gehaltsvorstellung.",
+    "Was ist Ihre Gehaltsvorstellung und wie sehen Sie Ihre Rolle im Team?",
+    "Pourquoi souhaitez-vous nous rejoindre et quelles sont vos prétentions salariales ?",
+    "Quelles sont vos prétentions salariales et comment voyez-vous votre rôle ?",
+    "Décrivez votre parcours et indiquez vos prétentions salariales.",
+    "¿Por qué quieres trabajar aquí y cuál es tu pretensión salarial?",
+    "¿Cuál es tu expectativa salarial y cómo te ves en el equipo?",
+    "Describa su experiencia e indique su pretensión salarial.",
+    "Por que você quer trabalhar aqui e qual é a sua pretensão salarial?",
+    "Perché vuoi lavorare con noi e quali sono le tue aspettative economiche?",
+    "Waarom wil je bij ons werken en wat is je salarisindicatie?",
+    "Wat is je salarisindicatie en hoe zie je je rol?",
+    "Varför vill du jobba hos oss och vad är ditt löneanspråk?",
+    "Hvorfor vil du arbejde hos os, og hvad er dine lønforventninger?",
+    "Hvorfor vil du jobbe hos oss og hva er dine lønnsforventninger?",
+    "Dlaczego chcesz u nas pracować i jakie są Twoje oczekiwania finansowe?",
+  ])("%s asks something else too", (q) => {
+    expect(isSalaryQuestion(q)).toBe(true);
+    expect(asksOnlyPay(q)).toBe(false);
+  });
+  it.each([
+    "Was ist Ihre Gehaltsvorstellung?",
+    "Wie hoch ist Ihre Gehaltsvorstellung?",
+    "Gehaltsvorstellung (brutto, wie im Vertrag)",
+    "Quelles sont vos prétentions salariales ?",
+    "¿Cuál es tu pretensión salarial?",
+    "Indique su pretensión salarial como monto bruto anual.",
+    "Quali sono le tue aspettative economiche? Indica la RAL come importo lordo.",
+    "Wat is je salarisindicatie?",
+    "Hoe hoog is je salarisverwachting?",
+    "Vad är ditt löneanspråk?",
+    "Jakie są Twoje oczekiwania finansowe?",
+  ])("%s asks only for pay", (q) => {
+    expect(asksOnlyPay(q)).toBe(true);
+  });
+});
+
 describe("askCurrency: lakhs, LPA, crores and Rs. are rupees (#2159)", () => {
   it.each(["Expected CTC (in LPA)", "Expected CTC in lakhs per annum", "Expected salary (Rs.)", "Current CTC in lacs", "Expected CTC (Rs. in lakhs)", "Expected package in crores"])(
     "%s asks in INR and leaves the dollar target out",
