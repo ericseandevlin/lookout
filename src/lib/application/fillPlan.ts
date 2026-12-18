@@ -300,18 +300,21 @@ export function pickOptions(content: string, options: string[] = []): string[] {
 // A consent option says it too: "I agree", "Accept", "I consent" are yes; "I do not agree", "Disagree", "Decline" are no (#2646).
 const YES_WORD = /^(?:y|true|oui|ja|s[ií]|s[iì]|sim|tak|(?:i )?(?:agree|accept|consent|acknowledge|understand)|agreed|accepted)[.!]?$/;
 const NO_WORD = /^(?:n|false|non|nein|nee|nej|n[aã]o|nie|(?:i )?(?:do not|don't) (?:agree|accept|consent|acknowledge|understand)|(?:i )?(?:disagree|decline)|declined)[.!]?$/;
-// A long consent option: "I consent to Deliveroo retaining my CV", "I do not agree to the terms" (#2650).
-const LONG_YES = /^(?:i )?(?:agree|accept|consent|acknowledge|understand)\b/;
+// A long consent option: "I consent to Deliveroo retaining my CV", "I do not agree to the terms" (#2650), and "I have read
+// and agree", "I have read and understood the privacy policy" (#2709).
+const LONG_YES = /^(?:i )?(?:(?:have )?read,? and )?(?:agree|accept|consent|acknowledge|understand|understood)\b/;
 const LONG_NO = /^(?:i )?(?:(?:do not|don't) (?:agree|accept|consent|acknowledge|understand)|disagree|decline)\b/;
 
 /**
  * The one long consent option a "Yes" or "No" means, or -1 (#2650): "Yes" is "I consent to X retaining my CV" beside
- * "I do not consent". Only when exactly one option says each side, so a list of statements never gets a pick.
+ * "I do not consent". Only when exactly one option says each side, so a list of statements never gets a pick. A plain "No"
+ * is the no side when no option says it at length: "I have read and understand" beside "No" (#2709).
  */
 export function consentOption(answer: string, labels: string[]): number {
   const a = normChoice(answer);
   if (a !== "yes" && a !== "no") return -1;
-  const no = labels.flatMap((l, i) => (LONG_NO.test(normChoice(l)) ? [i] : []));
+  const longNo = labels.flatMap((l, i) => (LONG_NO.test(normChoice(l)) ? [i] : []));
+  const no = longNo.length ? longNo : labels.flatMap((l, i) => (/^no[.!]?$/.test(normChoice(l)) || NO_WORD.test(normChoice(l)) ? [i] : []));
   const yes = labels.flatMap((l, i) => (LONG_YES.test(normChoice(l)) && !no.includes(i) ? [i] : []));
   if (yes.length !== 1 || no.length !== 1) return -1;
   return a === "yes" ? yes[0] : no[0];
