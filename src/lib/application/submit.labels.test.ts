@@ -73,6 +73,9 @@ describe("isPhoneCountry: the picker beside a phone is not the Country question 
 
   it("skips hidden inputs between the picker and the phone", () => {
     expect(isPhoneCountry(first(`<label for="c">Country</label><input id="c"><input type="hidden" name="cc"><label for="p">Phone number</label><input id="p">`))).toBe(true);
+    // react-select's hidden required input on a required Greenhouse phone (#2699).
+    expect(isPhoneCountry(first(`<label for="c">Country *</label><input id="c" role="combobox"><input required tabindex="-1" aria-hidden="true" class="requiredInput"><label for="p">Phone *</label><input id="p" type="tel">`))).toBe(true);
+    expect(isPhoneCountry(first(`<label for="c">Country</label><input id="c" role="combobox"><input required tabindex="-1" aria-hidden="true"><label for="s">State</label><input id="s">`))).toBe(false);
   });
 
   it("is not the employer's Country question beside other fields", () => {

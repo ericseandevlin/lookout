@@ -110,7 +110,10 @@
   function isPhoneCountry(el) {
     // "Country (required)" and "(optional)" too, as the worker reads it (#2697); norm already drops "*" and "✱".
     if (bare(labelOf(el)) !== "country") return false;
-    const all = [...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=combobox]")];
+    // A hidden helper input is no neighbor: react-select puts one between a required phone's picker and the number (#2699).
+    const all = [...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=combobox]")].filter(
+      (c) => c === el || (c.getAttribute("aria-hidden") !== "true" && c.getAttribute("tabindex") !== "-1"),
+    );
     const i = all.indexOf(el);
     const phone = (c) => !!c && c !== el && (c.type === "tel" || /^(?:(?:mobile|cell(?:ular)?|home|primary) )?phone\b/.test(labelOf(c)));
     return i >= 0 && (phone(all[i - 1]) || phone(all[i + 1]));

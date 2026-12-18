@@ -326,7 +326,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     const phones = [`<label for="p">Phone</label><input id="p">`, `<input id="p" type="tel">`, `<label for="p">Mobile phone *</label><input id="p">`, `<label for="p">Email</label><input id="p">`];
     for (const label of labels)
       for (const phone of phones)
-        for (const html of [`<label for="c">${label}</label><input id="c" role="combobox">${phone}`, `${phone}<label for="c">${label}</label><select id="c"></select>`]) {
+        for (const html of [
+          `<label for="c">${label}</label><input id="c" role="combobox">${phone}`,
+          `${phone}<label for="c">${label}</label><select id="c"></select>`,
+          // A required phone on Greenhouse: react-select's hidden required input sits between the picker and the number (#2699).
+          `<label for="c">${label}</label><input id="c" role="combobox"><input required tabindex="-1" aria-hidden="true" class="requiredInput">${phone}`,
+        ]) {
           const w = new JSDOM(`<!doctype html><body><form>${html}</form></body>`, { runScripts: "outside-only" }).window;
           const extPicker = w.eval(`(() => { ${["norm", "bare", "ownText", "labelOf", "isPhoneCountry"].map(grab).join("\n")}\nreturn isPhoneCountry; })()`) as (e: Element) => boolean;
           const el = w.document.getElementById("c")!;
