@@ -749,6 +749,10 @@ export function normUrl(u: string) {
 const AGGREGATOR =
   /(indeed|linkedin|glassdoor|ziprecruiter|simplyhired|monster|careerbuilder)\.[a-z]{2,3}(\.[a-z]{2})?\/(jobs(?!\/view\/)|q-|l-|m\/jobs)|glassdoor\.[a-z]{2,3}(\.[a-z]{2})?\/(job\/|.*SRCH_)|wellfound\.com\/(role|location)s?\/|\/search\?|\/jobs\/?$/i;
 
+// ZipRecruiter's one posting, /jobs/<company>-<8 hex>/<title>-<8 hex> (#2676). Its lists, /jobs-search?, /Jobs/<Title> and
+// /Jobs/<Title>/-in-<City>, stay lists.
+const ZIP_POSTING = /^https?:\/\/(?:[a-z]+\.)?ziprecruiter\.[a-z]{2,3}(?:\.[a-z]{2})?\/jobs\/[^/?#]+-[0-9a-f]{8}\/(?!-)[^/?#]+\/?(?:[?#]|$)/i;
+
 // Other boards' list pages (#1614): Built In's /jobs/<category> on any city site, Dice's /jobs search, YC's /jobs and
 // /jobs/role/<role>, RemoteOK's /remote-<tag>-jobs and We Work Remotely's /categories/. Their postings are /job/<slug>/<id>,
 // /job-detail/<id>, /companies/<co>/jobs/<id>, /remote-jobs/<id> and /remote-jobs/<slug>.
@@ -892,6 +896,7 @@ export function jobPageUrl(u: string): string {
  * jobs.lever.co/acme or acme.wd1.myworkdayjobs.com/External (#1537). Dropped before triage so it doesn't take a pick.
  */
 export function listPage(u: string): boolean {
+  if (ZIP_POSTING.test(u)) return false;
   if (AGGREGATOR.test(u)) return true;
   let host: string;
   try {
