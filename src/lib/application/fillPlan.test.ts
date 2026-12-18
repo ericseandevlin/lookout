@@ -1086,6 +1086,23 @@ describe("pickOne: a Yes or No answer on long consent options (#2650)", () => {
   });
 });
 
+describe("pickOne: 'I have read and agree' is a yes (#2709)", () => {
+  it("picks the read-and-agree option for Yes, its no for No", () => {
+    expect(pickOne("Yes", ["I have read and agree", "I do not agree"])).toBe(0);
+    expect(pickOne("No", ["I have read and agree", "I do not agree"])).toBe(1);
+    expect(pickOne("Yes", ["I have read and understood the privacy policy", "I do not agree"])).toBe(0);
+    expect(pickOne("Yes", ["I do not accept", "I have read, and accept the terms"])).toBe(1);
+  });
+  it("takes a plain No as the no side when no option says it at length", () => {
+    expect(pickOne("Yes", ["I have read and understand", "No"])).toBe(0);
+    expect(pickOne("Yes", ["I agree to the terms", "No"])).toBe(0);
+  });
+  it("still picks nothing for a list of statements", () => {
+    expect(pickOne("Yes", ["I have read and agree", "I agree to receive texts", "No"])).toBe(-1);
+    expect(pickOne("Yes", ["I agree to receive texts about other jobs", "Not now"])).toBe(-1);
+  });
+});
+
 describe("pickOne: a source answer in other words (#2683)", () => {
   it("picks the one option that names the same source", () => {
     expect(pickOne("Referral", ["Employee referral", "Job board", "Other"])).toBe(0);

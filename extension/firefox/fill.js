@@ -567,9 +567,12 @@
   function consentOption(answer, labels) {
     const a = norm(answer);
     if (a !== "yes" && a !== "no") return -1;
-    const longYes = /^(?:i )?(?:agree|accept|consent|acknowledge|understand)\b/;
+    // "I have read and agree" and "I have read and understood" too, and a plain "No" when no option says no at length (#2709).
+    const longYes = /^(?:i )?(?:(?:have )?read,? and )?(?:agree|accept|consent|acknowledge|understand|understood)\b/;
     const longNo = /^(?:i )?(?:(?:do not|don't) (?:agree|accept|consent|acknowledge|understand)|disagree|decline)\b/;
-    const no = labels.flatMap((l, i) => (longNo.test(norm(l)) ? [i] : []));
+    const noWord = /^(?:no|n|false|non|nein|nee|nej|n[aã]o|nie|(?:i )?(?:do not|don't) (?:agree|accept|consent|acknowledge|understand)|(?:i )?(?:disagree|decline)|declined)[.!]?$/;
+    const long = labels.flatMap((l, i) => (longNo.test(norm(l)) ? [i] : []));
+    const no = long.length ? long : labels.flatMap((l, i) => (noWord.test(norm(l)) ? [i] : []));
     const yes = labels.flatMap((l, i) => (longYes.test(norm(l)) && !no.includes(i) ? [i] : []));
     if (yes.length !== 1 || no.length !== 1) return -1;
     return a === "yes" ? yes[0] : no[0];
