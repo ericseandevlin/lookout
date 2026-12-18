@@ -17,12 +17,16 @@ export type Block =
 // A month, then a four-digit year or a short one with its apostrophe ("Jan '19", "Mar’21"); the open end is also "Today",
 // "Ongoing", "to date", "till date" and "until now", the spellings the master rebuild reads (#1730, #1844, #1997).
 const MON = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?(?:\s+|(?=['’‘]))`;
-const YR = String.raw`(?:\d{1,2}\/)?\d{4}|['’‘]\d{2}\b`;
+// An ISO year-month ("2020-01") is a date too: the master rebuild keeps it as written (#2431, #2480).
+const YR = String.raw`(?:\d{1,2}\/)?\d{4}(?:-(?:0[1-9]|1[0-2])\b)?|['’‘]\d{2}\b`;
+// A month and a two-digit year, "01/20", is a date too, and a range may end in a two-digit year: "2019 – 21", "2020-21" (#2541).
+const MM_YY = String.raw`(?<![\d/])(?:0?[1-9]|1[0-2])\/\d{2}(?![\d/])`;
+const END_YY = String.raw`\d{2}(?![\d/])`;
 const OPEN = String.raw`(?:present|current|now|today|ongoing|date|(?:to|till|til|until)\s+(?:date|now|present))\b`;
 // A lone year may have a whole month name or a season before it: "May 2020", "Sept. 2019", "Summer 2019" (#2048). Whole
 // names only, so "Head of Marketing 2019" is not split at "Marketing".
 const MONTH_NAME = String.raw`(?:\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?|\b(?:spring|summer|fall|autumn|winter))\s+`;
-const DATE = new RegExp(String.raw`(${MON})?(?:${YR})(?:\s*(?:–|-|to)\s*|\s+(?=(?:till|til|until)\b))(${MON})?(?:${YR}|${OPEN})|(?:${MONTH_NAME})?\b(19|20)\d{2}\b$`, "i");
+const DATE = new RegExp(String.raw`(${MON})?(?:${YR}|${MM_YY})(?:\s*(?:–|-|to)\s*|\s+(?=(?:till|til|until)\b))(${MON})?(?:${YR}|${MM_YY}|${OPEN}|${END_YY})|(?:${MONTH_NAME})?\b(19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?\b$`, "i");
 
 /** Em dashes read as machine-written; people use commas, pipes and en dashes in date ranges. */
 export function humanize(s: string) {
@@ -120,19 +124,40 @@ export function liftHeadline(line: string): { headline?: string; rest: string } 
 
 export type ContactPart = { text: string; href?: string };
 
-/** Split a contact line into its pieces and make each one a link where it is one. */
+// A label before a value: "Email: jane@x.com", "LinkedIn: linkedin.com/in/jane" (#2481).
+const LABEL = /^(?:e-?mail|phone|tel|mobile|cell|linkedin|github|portfolio|website|web|site)\s*:\s*/i;
+
+/** Where a contact piece links to, or nothing when it is not an email, phone or URL. A label before the value is fine. */
+function linkFor(piece: string): string | undefined {
+  const text = piece.replace(LABEL, "");
+  if (/^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(text)) return `mailto:${text}`;
+  const digits = text.replace(/[^\d+]/g, "");
+  if (/^\+?[\d\s().-]{10,}$/.test(text) && digits.replace("+", "").length >= 10) return `tel:${digits}`;
+  if (/^(https?:\/\/)?(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text)) return /^https?:/.test(text) ? text : `https://${text}`;
+}
+
+/**
+ * Split a contact line into its pieces and make each one a link where it is one. Commas split too, but only around a
+ * link: "jane@x.com, (555) 123-4567" is two pieces, while "New York, NY" stays one (#2481).
+ */
 export function contactParts(line: string): ContactPart[] {
-  return line
-    .split(/\s+[•|·]\s+|\s{2,}/)
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .map((text) => {
-      if (/^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(text)) return { text, href: `mailto:${text}` };
-      const digits = text.replace(/[^\d+]/g, "");
-      if (/^\+?[\d\s().-]{10,}$/.test(text) && digits.replace("+", "").length >= 10) return { text, href: `tel:${digits}` };
-      if (/^(https?:\/\/)?(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text)) return { text, href: /^https?:/.test(text) ? text : `https://${text}` };
-      return { text };
-    });
+  const out: ContactPart[] = [];
+  for (const piece of line.split(/\s+[•|·]\s+|\s{2,}/).map((t) => t.trim()).filter(Boolean)) {
+    let plain: string[] = [];
+    const flush = () => {
+      if (plain.length) out.push({ text: plain.join(", ") });
+      plain = [];
+    };
+    for (const sub of piece.split(/,\s+/)) {
+      const href = linkFor(sub);
+      if (href) {
+        flush();
+        out.push({ text: sub, href });
+      } else plain.push(sub);
+    }
+    flush();
+  }
+  return out;
 }
 
 export const TEMPLATES = ["classic", "modern", "cool"] as const;
@@ -293,7 +318,9 @@ const yearOnly = (s: string) => !/\b\d{1,2}\//.test(s) && !/\b(jan|feb|mar|apr|m
 
 function span(right?: string): Span | null {
   if (!right) return null;
-  const [from, to = from] = right.split(/\s*[–-]\s*|\s+to\s+/i);
+  // "Mar 2019 till date" and "2019 until now" have no dash: the open end starts at till, til or until, or the whole line
+  // read as the start and the end, and the current job looked finished (#2380).
+  const [from, to = from] = right.split(/\s*[–-]\s*|\s+to\s+|\s+(?=(?:till|til|until)\s)/i);
   const s = when(from, false);
   const e = when(to, true);
   if (s === null || e === null) return null;
@@ -503,7 +530,13 @@ function stints(group: Entry[], all: Entry[]): Entry[][] {
     const prev = sorted[i - 1].sp;
     const next = sorted[i].sp;
     // A month of overlap at either end still counts as between: people often start the next job the month they leave.
-    const between = others.some((o) => o.s >= prev.e - 1 && o.e <= next.s + 1 && o.s <= o.e);
+    // A bare year could be any month of it, so an edge given as one is compared by year, as within() does (#2406): Beta
+    // "2017 – 2019" sits between Acme "2015 – 2017" and Acme "2019 – Present". Stints that share their one bare year stay
+    // together, since a job inside that year may be on either side of the change.
+    const after = (o: Span) => (prev.ey || o.sy ? year(o.s) >= year(prev.e) : o.s >= prev.e - 1);
+    const before = (o: Span) => (next.sy || o.ey ? year(o.e) <= year(next.s) : o.e <= next.s + 1);
+    const apart = !(prev.ey || next.sy) || year(prev.e) < year(next.s);
+    const between = apart && others.some((o) => after(o) && before(o) && o.s <= o.e);
     if (between) runs.push([sorted[i].e]);
     else runs[runs.length - 1].push(sorted[i].e);
   }

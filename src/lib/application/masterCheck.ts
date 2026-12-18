@@ -16,7 +16,13 @@ import { BRAND } from "@/lib/brand";
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** "Team Expansion: Grew the team" → "Grew the team". The rebuild may drop such labels. */
 const unlabel = (s: string) => s.replace(/^\s*[A-Z][\w&/'-]*(\s+[\w&/'-]+){0,3}:\s+/, "");
-const BULLET = /^\s*[•●▪◦‣*-]\s+/;
+// PDF text keeps the file's own marks: "➢", "■", "►", an en dash, a middle dot, and Word's Symbol and Wingdings bullets,
+// which come out as private-use characters (U+F0B7, U+F0A7, U+F0D8, U+F076, U+F0FC). Without them, a bullet the rebuild
+// dropped was never flagged (#2392).
+// PDF text often loses the space after a glyph ("•Ran the team"); a dash, star or middle dot still needs one, so a
+// hyphenated word or "-5%" is not a bullet (#2463).
+// Word's sub-bullet is a Courier "o": a lone lowercase "o" then a space or tab, never a word like "of" or "over" (#2494).
+const BULLET = /^\s*(?:[•●▪◦‣⁃○■□▫►▸▹▶▷➢➤➣➔→✓✔◆◇♦❖]\s*|[∙·*–—o-]\s+)/;
 const KEY = 40;
 
 /** The file's text as one normalized string, with where each line starts in it. */
@@ -96,7 +102,8 @@ export function finishMaster(raw: string, source: string): { md: string; uncerta
   src.forEach((l, i) => {
     if (!BULLET.test(l)) return;
     let text = l.replace(BULLET, "").trim();
-    for (let j = i + 1; j < src.length && /^\s*[a-z(]/.test(src[j]); j++) text += ` ${src[j].trim()}`;
+    // A wrapped line goes on; a sub-bullet ("o Ran ...") starts its own (#2494).
+    for (let j = i + 1; j < src.length && /^\s*[a-z(]/.test(src[j]) && !BULLET.test(src[j]); j++) text += ` ${src[j].trim()}`;
     if (text.split(/\s+/).length < 4) return;
     if (!have.includes(norm(unlabel(text)).slice(0, KEY).trim())) dropped.push(humanize(text));
   });

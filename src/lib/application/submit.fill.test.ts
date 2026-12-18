@@ -384,6 +384,17 @@ describe("runFill (#385)", () => {
     expect(["18 months", "6 mos", "3 weeks", "Eight months", "7 years", "7"].map((t) => numberIn(t, years))).toEqual(["1.5", "0.5", "0.1", "0.7", "7", "7"]);
     expect(["2 years", "6 weeks"].map((t) => numberIn(t, "How many months of experience?"))).toEqual(["24", "1.4"]);
     expect(numberIn("1 month", "Notice period (weeks)")).toBe("4.3");
+    // A question asked in days (#2387): "2 weeks" is 14, not 2.
+    expect(numberIn("2 weeks", "Notice period (days)")).toBe("14");
+    // Whole days, 7 to a week (#2390): not 21.1 and 30.4.
+    expect(numberIn("3 weeks", "Notice period (days)")).toBe("21");
+    expect(numberIn("1 month", "Notice period in days")).toBe("30");
+    expect(numberIn("6 weeks", "Notice period (days)")).toBe("42");
+    expect(numberIn("2 months", "Notice period (days)")).toBe("61");
+    expect(numberIn("1 year", "Notice period (days)")).toBe("365");
+    expect(numberIn("30 days", "Notice period (weeks)")).toBe("4.3");
+    expect(numberIn("45", "Notice period (days)")).toBe("45");
+    expect(numberIn("3 days", "How many days a week can you be in the office?")).toBe("3");
     // Rates and money stay as read: the question or the answer is per a period, not a length of time.
     expect(numberIn("$12,500 a month", "Expected salary per year")).toBe("12500");
     expect(numberIn("40 hours a week", "How many hours per month?")).toBe("40");
@@ -408,6 +419,15 @@ describe("runFill (#385)", () => {
     expect(numberIn("Less than 2 years", years)).toBe("2");
     expect(numberIn("$120,000 a year", "Expected salary")).toBe("120000");
     expect(numberIn("8 years", years)).toBe("8");
+  });
+
+  it("keeps a calendar year for a question that asks for one (#2427)", () => {
+    const now = new Date("2026-12-15T12:00:00Z");
+    expect(numberIn("2027", "Expected graduation year", now)).toBe("2027");
+    expect(numberIn("2019", "What year did you graduate?", now)).toBe("2019");
+    expect(numberIn("1990", "Year of birth", now)).toBe("1990");
+    expect(numberIn("2019", "Years of experience", now)).toBe("");
+    expect(numberIn("Since 2016", "How many years of experience?", now)).toBe("10");
   });
 
   it('reads "Since 2016" as the years from then, never 2016 (#2315)', () => {
@@ -497,6 +517,11 @@ describe("runFill (#385)", () => {
     expect(["3.5", "$95.50", "$2.3K", "7.5 years", "$2.300K", "1.25"].map(numberAnswer)).toEqual(["3.5", "95.50", "2300", "7.5", "2300", "1.25"]);
   });
 
+  it("a lone '3.857' with no money is a decimal, as a GPA is (#2554)", () => {
+    expect(["3.857", "GPA 3.750", "3.900 / 4.000"].map(numberAnswer)).toEqual(["3.857", "3.750", "3.900"]);
+    expect(["€5.000", "5.000 EUR", "5.000,00", "5.000,-", "90.000", "1.250.000", "5.000 euros"].map(numberAnswer)).toEqual(["5000", "5000", "5000", "5000", "90000", "1250000", "5000"]);
+  });
+
   it("a space or apostrophe between groups of three is thousands (#1752)", () => {
     expect(["150 000 €", "150\u00a0000", "150\u202f000 €", "CHF 150'000", "1 250 000", "150 000,00 €", "€120 000 - €140 000"].map(numberAnswer)).toEqual(["150000", "150000", "150000", "150000", "1250000", "150000", "120000"]);
     expect(["5 years", "2 3", "12 3456", "120 - 150k", "$120 K", "10 1000"].map(numberAnswer)).toEqual(["5", "2", "12", "120000", "120000", "10"]);
@@ -515,6 +540,38 @@ describe("runFill (#385)", () => {
     const r = await runFill(id, "test");
     expect(r.log[0]).toMatchObject({ ok: true, how: "typed" });
     expect(page.did).toContain("fill Earliest start date=2026-12-01");
+  });
+
+  it.each([
+    ["month", "Graduation date", "May 2025", "2025-05"],
+    ["Month", "Available from", "2027-01-15", "2027-01"],
+    ["datetime-local", "Earliest start", "January 15, 2027", "2027-01-15T00:00"],
+    ["Date", "Start date", "12/01/2026", "2026-12-01"],
+  ])("a %s field labeled %s gets %s in its own format (#2498)", async (type, label, content, want) => {
+    const id = await seed("approved", [{ kind: "answer", prompt: label, content }]);
+    page = fakePage([{ kind: "control", label, type }]);
+    const r = await runFill(id, "test");
+    expect(r.log[0]).toMatchObject({ ok: true, how: "typed" });
+    expect(page.did).toContain(`fill ${label}=${want}`);
+  });
+
+  it("an answer on several lines goes in a one-line box with a space for each break, and in a text area as written (#2500)", async () => {
+    const id = await seed("approved", [
+      { kind: "answer", prompt: "Preferred locations", content: "Boston\nRemote" },
+      { kind: "answer", prompt: "Anything else", content: "Boston\nRemote" },
+    ]);
+    page = fakePage([{ kind: "control", label: "Preferred locations", type: "text" }, { kind: "control", label: "Anything else", tag: "textarea" }]);
+    await runFill(id, "test");
+    expect(page.did).toContain("fill Preferred locations=Boston Remote");
+    expect(page.did).toContain("fill Anything else=Boston\nRemote");
+  });
+
+  it("a slider gets the answer's number, as a number field does (#2499)", async () => {
+    const id = await seed("approved", [{ kind: "answer", prompt: "Years of experience", content: "7 years" }]);
+    page = fakePage([{ kind: "control", label: "Years of experience", type: "range" }]);
+    const r = await runFill(id, "test");
+    expect(r.log[0]).toMatchObject({ ok: true, how: "typed" });
+    expect(page.did).toContain("fill Years of experience=7");
   });
 
   it("a date field with no date in the answer is not filled (#1242)", async () => {
@@ -646,6 +703,25 @@ describe("runFill (#385)", () => {
       // A month from January 31 is the last day of February.
       vi.setSystemTime(new Date(2027, 0, 31, 12));
       expect(dateAnswer("1 month")).toBe("2027-02-28");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a week of a month is that week's first day, not the 1st (#2433)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 15, 12), toFake: ["Date"] });
+    try {
+      const cases: [string, string][] = [
+        ["Second week of January", "2027-01-08"],
+        ["Third week of January", "2027-01-15"],
+        ["the 4th week of January", "2027-01-22"],
+        ["Last week of January", "2027-01-25"],
+        ["Final week of February 2027", "2027-02-25"],
+        ["First week of March 2027", "2027-03-01"],
+        ["Last week of December", "2026-12-25"],
+        ["Second week of December", "2026-12-15"],
+      ];
+      for (const [t, want] of cases) expect(dateAnswer(t), t).toBe(want);
     } finally {
       vi.useRealTimers();
     }
@@ -1191,6 +1267,14 @@ describe("runFill controls (#567)", () => {
       expect(r.log.find((l) => l.prompt === "Cover Letter")).toMatchObject({ ok: true, how: "typed the letter" });
       expect(uploads()).toEqual(["upload Resume=Pat Lee - Acme Inc. Resume.docx"]);
       expect(page.did).toContain(`fill Cover Letter=${LETTER.content}`);
+    });
+
+    it("is typed on one line into a one-line text box, words kept apart (#2500)", async () => {
+      const id = await seed("approved", [RESUME, LETTER]);
+      page = fakePage([{ kind: "file", label: "Resume", type: "file" }, { kind: "control", label: "Cover Letter", type: "text" }]);
+      const r = await runFill(id, "test");
+      expect(r.log.find((l) => l.prompt === "Cover Letter")).toMatchObject({ ok: true, how: "typed the letter" });
+      expect(page.did).toContain("fill Cover Letter=Dear Acme team, I lead design systems. Pat Lee");
     });
 
     it("is typed into its own text box, not a Portfolio upload, when the form has two uploads (#1635)", async () => {

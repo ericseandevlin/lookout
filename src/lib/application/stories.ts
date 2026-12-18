@@ -38,6 +38,9 @@ export const storiesBlock = (list: PersonalStory[]) =>
  * for one. The ask goes in the note, not the item's question: answering a question replaces the item's
  * text, and one sentence must not replace the whole letter.
  */
+// A sentence about the letter's personal line or a story for it: "Left out a personal opening line because no story fits."
+const NO_STORY = /\bpersonal (?:opening )?(?:line|opener|story|stories|connection)\b|\b(?:no|none of (?:your|the)) (?:personal )?stor(?:y|ies)\b|\bstor(?:y|ies) (?:fits?|fit)\b/i;
+
 export function checkStory(d: Drafted, a: { storyId?: string; storyAsk?: string } | undefined, stories: PersonalStory[], company: string): Drafted {
   const id = a?.storyId?.trim();
   const ask = a?.storyAsk?.trim();
@@ -50,8 +53,14 @@ export function checkStory(d: Drafted, a: { storyId?: string; storyAsk?: string 
   if (id)
     return { ...d, question: `The opening line points to a personal story you never gave ${BRAND.name}. Rewrite it from one of your stories, or cut it.` };
   const q = ask || `Has ${company}'s work, or what it stands for, touched your life?`;
+  // The model often says it left the personal line out too; the sentence below says it once (#2458).
+  const rest = d.note
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => !NO_STORY.test(s))
+    .join(" ")
+    .trim();
   return {
     ...d,
-    note: [d.note, `None of your stories fits ${company}, so the letter has no personal line. ${q} If so, add it under Personal stories (Search profile, Application answers tab) and redraft the letter.`].filter(Boolean).join(" "),
+    note: [rest, `None of your stories fits ${company}, so the letter has no personal line. ${q} If so, add it under Personal stories (Search profile, Application answers tab) and redraft the letter.`].filter(Boolean).join(" "),
   };
 }

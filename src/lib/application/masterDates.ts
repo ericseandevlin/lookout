@@ -48,7 +48,10 @@ export function looseDates(md: string, source: string): string[] {
     for (let j = i + 1; j < rows.length && !/^#{1,3}\s/.test(rows[j]); j++) if (/^####\s/.test(rows[j])) return true;
     return false;
   };
+  // The employer a "#### Title" sits under, from its "### Company | ..." heading.
+  let company: string[] = [];
   for (const [i, l] of rows.entries()) {
+    if (/^###\s/.test(l)) company = roleName(l).split(/[\s,()/&]+/).filter((w) => w.length > 3);
     const m = l.match(/^#{3,4}\s+(.+?)\s*\|.*\|\s*([^|]*\d{4}[^|]*)$/) ?? l.match(/^#{3,4}\s+(.+?)\s*\|\s*([^|]*\d{4}[^|]*)$/);
     if (!m || (l.startsWith("### ") && hasTitles(i))) continue;
     const [, title, dates] = m;
@@ -59,13 +62,19 @@ export function looseDates(md: string, source: string): string[] {
     const words = split.filter((w) => w.length > 3);
     const short = words.length ? [] : split.filter((w) => w.length > 1 && /^[a-z0-9]+$/.test(w));
     const near = (x: string) => words.some((w) => x.includes(w)) || short.some((w) => new RegExp(`\\b${w}\\b`).test(x));
-    const together = lines.some((x) => (x.includes(d) || sameDates(x, d)) && near(x));
+    // A title on its own line over "Company, City | dates" is next to its dates too (walkthrough 12-17). Only when the dates
+    // line names the employer: a bare "New York, NY • 2016" line under some other heading is still a guess.
+    const withCompany = (x: string) => l.startsWith("#### ") && company.some((w) => x.includes(w));
+    const together = lines.some(
+      (x, j) => (x.includes(d) || sameDates(x, d)) && (near(x) || (withCompany(x) && [lines[j - 1], lines[j + 1]].some((y) => y !== undefined && !/^\s*[-•*▪●]/.test(y) && near(y)))),
+    );
     if (!together) out.push(`The dates ${dates.trim()} weren't next to "${title.trim()}" in your file, so ${BRAND.name} matched them by guess. Check them.`);
   }
   return out;
 }
 
-const OPEN_END = /\b(present|current|now|today|ongoing|(?:to|till|til|until)\s+(?:date|now|present))\b/i;
+// "2021 - Date" is open too, as WHEN reads it (#1844), so the draft gets "Date" back (#2430).
+const OPEN_END = /\b(present|current|now|today|ongoing|(?:to|till|til|until)\s+(?:date|now|present)|(?<=[-–—]\s*)date)\b/i;
 const roleDates = (l: string) => l.match(/^(#{3,4}\s.*\|\s*)([^|]*\d{4}[^|]*)$/);
 // The company or title a role line starts with, as compared: "### Acme | NYC | 2021 - present" is "acme".
 const roleName = (l: string) => l.replace(/^#{3,4}\s+/, "").split("|")[0].trim().toLowerCase();
@@ -105,10 +114,17 @@ export function keepPresent(master: string, draft: string, now = new Date()): st
       const hit = ended.some((c) => c.name === name)
         ? undefined
         : (starts.find((o) => o.name === name) ?? (ended.length ? undefined : starts[0]));
-      // The last dash or word between the two dates: "2021 – Dec 2026", "2021 to Dec 2026" (#2263).
-      const sep = [...m[2].matchAll(/\s*(?:[–—-]|\b(?:to|through|thru|until|till)\b)\s*/gi)].at(-1);
+      // The last dash or word between the two dates: "2021 – Dec 2026", "2021 to Dec 2026" (#2263). A hyphen inside an ISO
+      // date ("2026-12") is part of the date, not the dash between two (#2431).
+      // Nor is one inside a month and year: "Sep-2019 – Dec-2026" (#2462).
+      const sep = [...m[2].matchAll(/\s*(?:[–—]|(?<!\b(?:19|20)\d\d|[a-z])-|(?<![a-z])-(?!\d{1,2}\b)|\b(?:to|through|thru|until|till)\b)\s*/gi)].at(-1);
       if (!hit || !sep) return l;
-      return `${m[1]}${m[2].slice(0, sep.index)}${sep[0]}${hit.word}`;
+      // A word that brings its own "to" ("to Present", "till date") takes the place of a "to" between the dates, and after a
+      // dash goes without it: "Sep 2019 to Present", not "to to Present"; "2019 – date" (#2462).
+      const lead = hit.word.match(/^(?:to|till|til|until)\s+/i);
+      const before = `${m[1]}${m[2].slice(0, sep.index)}`;
+      if (lead && /[a-z]/i.test(sep[0])) return `${before}${sep[0].match(/^\s*/)![0]}${hit.word}`;
+      return `${before}${sep[0]}${lead ? hit.word.slice(lead[0].length) : hit.word}`;
     })
     .join("\n");
 }

@@ -115,12 +115,18 @@ export function jobKey(raw: string | null | undefined): string | null {
     /(^|\.)bamboohr\.com$/.test(host) &&
     (u.pathname.match(/^\/careers\/(\d+)(?:\/apply)?\/?$/i)?.[1] ?? (/^\/jobs\/view\.php$/i.test(u.pathname) ? u.searchParams.get("id")?.match(/^\d+$/)?.[0] : undefined));
   if (bamboo) return `bamboohr:${host}:${bamboo}`;
+  // AppliTrack (#2439): a district's posting is <district>/onlineapp/default.aspx?AppliTrackJobId=<id> and its form
+  // _application.aspx?posJobCodes=<id>. The path names the district; only the query names the job, so it joins the key.
+  const appliParam = (name: string) => [...u.searchParams].find(([k]) => k.toLowerCase() === name)?.[1].match(/^\d+$/)?.[0];
+  const appli =
+    /(^|\.)applitrack\.com$/.test(host) && /\/onlineapp\/(?:default|_application)\.aspx$/i.test(u.pathname) && (appliParam("applitrackjobid") ?? appliParam("posjobcodes"));
+  if (appli) return `applitrack:${host.replace(/^www\./, "")}${u.pathname.replace(/\/onlineapp\/.*$/i, "").toLowerCase()}:${appli}`;
   // Recruitee's form is at /o/<job>/c/new and Teamtailor's at /jobs/<id>-<title>/applications/new: apply steps too (#1200).
   // Teamtailor on its own host is keyed by ID above; a company's own domain still comes here.
   // UltiPro's posting is .../JobBoard/<board>/OpportunityDetail?opportunityId=<id> and its form OpportunityApply (#1497).
   const step = /(^|\.)ultipro\.com$/.test(host) ? /\/(opportunitydetail|opportunityapply)\/?$/i : /\/(apply|application|c\/new|applications\/new)\/?$/i;
   const path = u.pathname.replace(step, "").replace(/\/+$/, "");
-  return `url:${host.replace(/^www\./, "")}${path.toLowerCase()}${idQuery(u.searchParams)}${hashRoute(u)}`;
+  return `url:${host.replace(/^www\./, "")}${path.toLowerCase()}${idQuery(u.searchParams, host)}${hashRoute(u)}`;
 }
 
 /**
@@ -139,16 +145,18 @@ export function hashRoute(u: URL) {
 // Query params that name the job itself (indeed.com/viewjob?jk=..., careers pages with ?jobId=, UltiPro ?opportunityId=,
 // SuccessFactors ?career_job_req_id= (#840), Phenom's apply page ?jobSeqNo= (#1584), ?jobRequisitionId= (#1605)). Tracking params stay out (#508).
 const ID_PARAM = /^(v?jk|id|jid|job|jobs?id|jobreqid|careerjobreqid|req|reqid|requisitionid|jobrequisitionid|postingid|openingid|opportunityid|positionid|currentjobid|pid|jobseqno)$/;
-// Params that name the employer on a host many employers share: SuccessFactors ?company=, Brassring ?partnerid= (#895).
-// Req IDs there are small per-employer numbers, so they join the key whenever a job ID does.
-const TENANT_PARAM = /^(company|partnerid)$/;
+// Params that name the employer on a host many employers share: SuccessFactors ?company=, Brassring ?partnerid= (#895),
+// Paycom ?clientkey= (#2515). Req IDs there are small per-employer numbers, so they join the key whenever a job ID does.
+const TENANT_PARAM = /^(company|partnerid|clientkey)$/;
+// ADP Workforce Now names the employer in ?cid= (#2515). Elsewhere "cid" is often a tracking or campaign ID, so only on ADP.
+const ADP_TENANT = /^(company|partnerid|clientkey|cid)$/;
 
-function idQuery(params: URLSearchParams) {
+function idQuery(params: URLSearchParams, host = "") {
   const pick = (re: RegExp) =>
     [...params].filter(([k, v]) => v && re.test(k.toLowerCase().replace(/[_-]/g, ""))).map(([k, v]) => `${k.toLowerCase().replace(/[_-]/g, "")}=${v.toLowerCase()}`);
   const ids = pick(ID_PARAM);
   if (!ids.length) return "";
-  return `?${[...ids, ...pick(TENANT_PARAM)].sort().join("&")}`;
+  return `?${[...ids, ...pick(/(^|\.)adp\.com$/.test(host) ? ADP_TENANT : TENANT_PARAM)].sort().join("&")}`;
 }
 
 /** True when any of the page's URLs (top page and frames) is the same job as any of the application's URLs. */

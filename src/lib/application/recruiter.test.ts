@@ -142,6 +142,11 @@ Design Systems Lead
       "Led the COVID-19 response site.",
       "Shipped the v2.1 design tokens in 2024.",
       "Ran the 1990s archive redesign.",
+      // A small word ending in s after the year is no count (#2381).
+      "Rebuilt the checkout flow in 2023 across web and iOS.",
+      "Took over the design system in 2022 as its only engineer.",
+      "Led the redesign planned in 2021 with its first user tests.",
+      "Relaunched the site in 2024 plus the help center.",
     ])
       expect(bareOf(line), line).toBe(true);
     for (const line of [
@@ -164,6 +169,15 @@ Design Systems Lead
     for (const line of ["Cut costs by two-thirds.", "Made deploys 10x faster.", "Grew revenue to $5M.", "Lifted sign-ups 40%.", "Ran one launch a week for B2B clients.", "Covered 3 B2B markets."]) {
       expect(bareOf(line), line).toBe(false);
     }
+  });
+
+  it("reads a size or span hyphened onto a number word as a number, like '6-person' (#2548)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of ["Led a six-person design team across web and mobile.", "Ran a twelve-person sales org.", "Led a three-month redesign.", "Ran a two-day workshop for the board.", "Briefed forty-plus stakeholders."]) {
+      expect(bareOf(line), line).toBe(false);
+    }
+    for (const line of ["Built one-click checkout.", "Added two-factor sign-in."]) expect(bareOf(line), line).toBe(true);
   });
 
   it("reads cut in half and by a third as a number, like halved (#1273)", () => {
@@ -194,6 +208,62 @@ Design Systems Lead
     }
     for (const line of ["Ran a double-blind usability study.", "Built multi-tenant admin tools.", "Led the fifth redesign of onboarding."]) {
       expect(bareOf(line), line).toBe(true);
+    }
+  });
+
+  it("reads six-figure and one-fifth as scale (#2454)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of [
+      "Closed six-figure enterprise deals.",
+      "Managed a seven figure design budget.",
+      "Reduced costs by one-fifth.",
+      "Cut review time by two-fifths.",
+      "Moved nine-tenths of traffic to the new stack.",
+    ]) {
+      expect(bareOf(line), line).toBe(false);
+    }
+    for (const line of ["Figured out the onboarding gaps with support.", "Led the fifth redesign of onboarding."]) {
+      expect(bareOf(line), line).toBe(true);
+    }
+  });
+
+  it("reads by a fourth, one-fourth and seven-digit as scale (#2666)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of ["Cut costs by a fourth.", "Reduced review time by one-fourth.", "Moved three-fourths of traffic to the new stack.", "Owned a seven-digit design budget.", "Closed six digit enterprise deals."]) {
+      expect(bareOf(line), line).toBe(false);
+    }
+    for (const line of ["Led the fourth redesign of onboarding.", "Led the fifth redesign of onboarding."]) {
+      expect(bareOf(line), line).toBe(true);
+    }
+  });
+
+  it("reads 3D, 5G, K-12, Tier 1, Phase 2, Level 5 and the 2.0 relaunch as names, not scale (#2667)", () => {
+    const bareOf = (line: string) =>
+      recruiterChecks("resume", resume.replace("Built the design system site used across the firm.", line)).some((x) => x.dim === "impact" && x.line === line);
+    for (const line of [
+      "Built the 3D configurator.",
+      "Worked on 5G devices.",
+      "Designed for the K-12 market.",
+      "Built a Tier 1 support dashboard.",
+      "Led Phase 2 of the rollout.",
+      "Hired for Level 5 roles.",
+      "Led the 2.0 relaunch.",
+    ]) {
+      expect(bareOf(line), line).toBe(true);
+    }
+    for (const line of [
+      "Cut Tier 1 tickets by 30%.",
+      "Led Phase 2 across 40 markets.",
+      "Built 3D views for 2M users.",
+      "Raised CSAT from 3.9 to 4.6.",
+      "Raised the app rating to 4.0.",
+      "Shipped 3 releases.",
+      "Ran 5 rounds of research.",
+      "Cut lead time to 2d.",
+    ]) {
+      expect(bareOf(line), line).toBe(false);
     }
   });
 

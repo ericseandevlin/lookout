@@ -49,6 +49,18 @@ export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" 
 }
 
 /**
+ * The search panel's line when a search added nothing and read no job post. "Nothing new matched your profile" blamed
+ * the profile when every page read was a list or a careers home (2026-12-16 walkthrough, #2349): say what happened.
+ */
+export function noPostingsBody(read: number | undefined, t: Pick<RunTally, "postings" | "notPostings"> | null | undefined): string {
+  if (read && t && !t.postings && t.notPostings) {
+    const what = read === 1 ? "The page it read wasn't a job post" : `None of the ${read} pages it read was a job post`;
+    return `${what}. It'll look again on your schedule.`;
+  }
+  return "Nothing new matched your profile. It'll look again on your schedule.";
+}
+
+/**
  * Where the job posts dropped out, in one line, or "" (#1662). Under the floor is cut from the board (#740), so the
  * line no longer says pay "only marks a role down". Off on location always says it is still on the board: the tip
  * that says so for two or more can be cut by the two-tip limit, and the line then read as left off (2026-12-10 walkthrough).
@@ -56,13 +68,15 @@ export function noNewBody(found: number, t: Pick<RunTally, "postings" | "known" 
 export function dropLine(t: Pick<RunTally, "known" | "dealbreaker" | "belowFloor" | "offLocation">, tips: { href?: string }[] = []): string {
   // A tip under the line already says it, with a link to change it: say it once (2026-11-27 walkthrough).
   const tipFor = (field: string) => tips.some((x) => x.href?.endsWith(field));
+  // Already on the board is its own sentence: most of those were skipped before reading, so they are not among the
+  // job posts read. "0 job posts" then "Of the job posts: 2 already on your board" said both (2026-12-18 walkthrough).
+  const known = t.known ? `${t.known} already on your board.` : "";
   const outs = [
-    t.known && `${t.known} already on your board`,
     t.dealbreaker && !tipFor("#q-q5") && `${t.dealbreaker} hit a dealbreaker`,
     t.belowFloor && !tipFor("#q-comp") && `${t.belowFloor} under your pay floor`,
     t.offLocation && !tipFor("#q-where") && !tipFor("#q-geo") && `${t.offLocation} off on location, on your board marked down`,
   ].filter(Boolean) as string[];
-  return outs.length ? `Of the job posts: ${outs.join(" · ")}.` : "";
+  return [known, outs.length ? `Of the job posts: ${outs.join(" · ")}.` : ""].filter(Boolean).join(" ");
 }
 
 /**
@@ -72,4 +86,15 @@ export function dropLine(t: Pick<RunTally, "known" | "dealbreaker" | "belowFloor
 export function addedCopy(added: number, byLink: boolean): { eyebrow: string; title: string; body: string } {
   if (byLink) return { eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." };
   return { eyebrow: "Search complete", title: `${added} new ${added === 1 ? "find" : "finds"} on your board`, body: added === 1 ? "It's marked with a green dot. Open it to see why it matched." : "They're marked with a green dot. Open one to see why it matched." };
+}
+
+/**
+ * A link that could not be read says why in words, not "The page answered 403" (walkthrough 12-17). Other errors pass through.
+ */
+export function linkFailure(error: string | null | undefined): string {
+  const status = Number(error?.match(/answered (\d{3})\b/)?.[1]);
+  if (status === 404 || status === 410) return "That page is gone. The posting may have closed.";
+  if (status === 401 || status === 403 || status === 429) return `That site doesn't let ${BRAND.name} read its pages. Try the posting on the company's own careers site.`;
+  if (status >= 500) return "That site didn't answer. Try again later.";
+  return error || "Something went wrong.";
 }

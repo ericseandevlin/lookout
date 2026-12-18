@@ -117,6 +117,16 @@ describe("kindFor", () => {
     expect(kindFor("Would you like to include a cover letter?", "select")).toBe("answer");
     expect(kindFor("Why do you want to work here? (No cover letter needed)", "textarea")).toBe("answer");
     expect(kindFor("I have attached a cover letter", "checkbox")).toBe("answer");
+    // A box that only mentions the letter is a question, so the letter keeps its own slot (#2503).
+    for (const l of [
+      "Anything else not covered in your resume or cover letter",
+      "Additional information (optional, instead of a cover letter)",
+      "In lieu of a cover letter, tell us why you want to join",
+      "Writing sample (in addition to your cover letter)",
+      "Tell us about yourself (no cover letter)",
+    ])
+      expect(kindFor(l, "textarea"), l).toBe("answer");
+    for (const l of ["Paste your cover letter", "Cover Letter / Additional Information", "Please attach your cover letter, not your resume"]) expect(kindFor(l, "textarea"), l).toBe("cover_letter");
     expect(kindFor("Cover letter", "textarea")).toBe("cover_letter");
     expect(kindFor("Cover Letter (optional)", "file")).toBe("cover_letter");
   });
@@ -132,6 +142,12 @@ describe("kindFor", () => {
     expect(kindFor("Name of the person who referred you", "text")).toBe("answer");
     expect(kindFor("Address any gaps in your employment history", "text")).toBe("answer");
     expect(kindFor("Phone number for a reference", "text")).toBe("answer");
+  });
+
+  it("treats a field whose bracket names someone else as an answer (#2502)", () => {
+    for (const l of ["Email (referrer)", "Email Address (of the person who referred you)", "Name (Emergency Contact)", "Full name (referrer)", "Phone (for a reference)", "Phone number (manager)", "Name (Spouse/Partner)"])
+      expect(kindFor(l, "text"), l).toBe("answer");
+    for (const l of ["Name (first and last)", "Email (required)", "Phone (mobile)", "Current Location (City, State)", "Preferred Name (optional)"]) expect(kindFor(l, "text"), l).toBe("field");
   });
 
   it("treats a field word followed by more than the field's name as an answer (#725)", () => {
@@ -172,6 +188,28 @@ describe("parseGreenhouse", () => {
       content: "&lt;p&gt;Own the P&amp;amp;L.&lt;/p&gt;",
     });
     expect(r.postingHtml).toBe("<p>Title: Group AI Product Manager | Digital</p><p>Location: New York, NY</p><p>Total cash: $230,000 – $260,000 USD</p><p>Own the P&amp;L.</p>");
+  });
+
+  it("reads the employer's own 'Gender' and 'Veteran Status' lists as EEO, not as questions to draft (#2601)", () => {
+    const sel = (label: string, values: string[], required = false) => ({ label, required, fields: [{ type: "multi_value_single_select", values: values.map((v) => ({ label: v })) }] });
+    const r = parseGreenhouse({
+      ...job,
+      questions: [
+        ...job.questions,
+        sel("Gender", ["Male", "Female", "Prefer not to say"]),
+        sel("Veteran Status", ["I am a veteran", "I am not a veteran", "Prefer not to say"], true),
+        sel("Race / Ethnicity", ["Asian", "White", "Prefer not to say"]),
+      ],
+    });
+    const kind = (p: string) => r.items.find((i) => i.prompt === p)?.kind;
+    expect(kind("Gender")).toBe("eeo");
+    expect(kind("Veteran Status")).toBe("eeo");
+    expect(kind("Race / Ethnicity")).toBe("eeo");
+    expect(r.items.find((i) => i.prompt === "Veteran Status")?.required).toBe(true);
+    expect(r.hasEeo).toBe(true);
+    // Only the field name leads: a question that starts with the word and goes on is the employer's own.
+    expect(kind("Will you now or in the future require sponsorship to work in the US?")).not.toBe("eeo");
+    expect(parseGreenhouse(job).hasEeo).toBe(false);
   });
 
   it("writes pay in other currencies without a dollar sign (#633)", () => {
@@ -376,5 +414,14 @@ describe("repeated follow-ups (#2084)", () => {
   it("knows a follow-up from a question", () => {
     for (const p of ["If yes, please explain", "If so, explain", "If other, please specify", "Please explain", "Please provide details", "Details", "Explanation", "Please explain:", "Please explain below *"]) expect(isFollowUp(p), p).toBe(true);
     for (const p of ["Why do you want to work here?", "Website", "Describe a project you are proud of", "Explain your interest in this role"]) expect(isFollowUp(p), p).toBe(false);
+  });
+});
+
+describe("kindFor: Full Legal Name and Middle Initial are basic fields (#2469)", () => {
+  it.each(["Full Legal Name", "Full Legal Name*", "Full legal name:", "Middle Initial", "Middle Initial (optional)"])("%j is a field", (l) => {
+    expect(kindFor(l, "text")).toBe("field");
+  });
+  it.each(["Full legal name of your current employer", "Is your full legal name different from the name on your ID?"])("%j stays a question", (l) => {
+    expect(kindFor(l, "text")).toBe("answer");
   });
 });

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { parseMoney } from "@/lib/kinds";
 import { fetchPage, FetchError, pageToText } from "@/lib/ai/fetchPage";
+import { stripHidden } from "@/lib/application/posting";
 import { findPay, foreignPayOnly, type Pay } from "@/lib/ai/pay";
 import { APPLICATION_STATUSES, type RunReport, type RunTally, type SearchProfile } from "@/lib/db/schema";
 import { ensureSearchProfile, loadRawInputs, renderSearchProfile } from "./searchProfile";
@@ -15,7 +16,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, fingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, codedPlaceFingerprint, jobSiteQuery, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, reqFingerprint, typeFingerprint, uxFingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, modeBeforeFingerprint, onePlaceFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -129,7 +130,7 @@ const Queries = z.object({ queries: z.array(z.string()).describe("4 to 6 web sea
 const distinct = (list: string[]) => {
   const seen = new Set<string>();
   return list
-    .map((q) => q.trim())
+    .map((q) => jobSiteQuery(q.trim()))
     .filter((q) => {
       const k = q.toLowerCase().replace(/\s+/g, " ");
       return q && !seen.has(k) && !!seen.add(k);
@@ -219,7 +220,7 @@ async function pickHits(ctx: Context, hits: SearchHit[], usage: Usage) {
     usage,
     maxTokens: 800,
     system: "You triage search results for a recruiter.",
-    user: `${profileBlock(ctx)}\n\n<results>\n${list}\n</results>\n\nPick up to ${MAX_PICKS} results that are most likely a single, currently open job posting that fits this candidate. Skip list pages, articles, salary guides and expired posts. Return their indexes.`,
+    user: `${profileBlock(ctx)}\n\n<results>\n${list}\n</results>\n\nPick up to ${MAX_PICKS} results that are most likely a single, currently open job posting that fits this candidate. Skip list pages (a careers home, or a category, area or city page such as "Nursing careers" or "Jobs in Columbus"), articles, salary guides, staffing agency pitches and expired posts. Return their indexes.`,
   }).catch((e) => {
     console.warn("[discover] picks failed, using top results", e instanceof Error ? e.message : e);
     return { picks: [] as number[] };
@@ -247,6 +248,17 @@ export function topUpPicks<T extends { url: string }>(hits: T[], chosen: T[]): T
 // --- 4. fetch ------------------------------------------------------------------
 
 type Page = { url: string; text: string; pay: Pay | null };
+
+/**
+ * A page's text as a reader sees it, for the scorer. A career site template can ship a hidden "this job has been filled"
+ * banner on every posting and show it only once the job closes (Phenom, used by many health systems); read anyway, the
+ * scorer called live jobs filled and a nurse's first search added nothing (2026-12-16 walkthrough, #2349). The link
+ * check already reads the visible page (#1733). A page whose whole body is hidden until a script runs keeps its text.
+ */
+export function pageText(html: string, maxChars: number): string {
+  const visible = pageToText(stripHidden(html).html, maxChars);
+  return visible.replace(/^[\s\S]*?\nTEXT:\n/, "").trim().length > 300 ? visible : pageToText(html, maxChars);
+}
 
 const host = (u: string) => {
   try {
@@ -280,7 +292,7 @@ async function fetchAll(urls: string[], report?: Report, failed?: string[]): Pro
       done++;
       try {
         const { url, html } = await fetchPage(u);
-        const text = pageToText(html, 7000);
+        const text = pageText(html, 7000);
         if (text.length > 300) out.push({ url, text, pay: findPay(html) });
         // Usually a page that needs JavaScript. Logged so a host the reader can't read shows up (#724).
         else {
@@ -443,7 +455,18 @@ const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${sche
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2302
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2705
+ * ("Product Designer - JR12345" keyed with its requisition number), then the one from before #2703
+ * ("UI/UX Designer" keyed apart from "UX/UI Designer"), then the one from before #2618
+ * ("Designer - Contract" keyed with its type), then the one from before #2616
+ * ("User Experience Designer" keyed as written), then the one from before #2615
+ * ("Acme ApS" keyed with its legal form), then the one from before #2534
+ * ("Bangalore" keyed apart from "Bengaluru"), then the one from before #2533 ("Fully Remote" keyed with its "fully"), then the one from before #2527
+ * ("Austin TX" keyed with its state code in the city), then the one from before #2414
+ * ("Designer - US" in "Remote, US" keyed with its country), then the one from before #2415
+ * ("United States-Texas-Dallas" keyed as written), then the one from before #2396
+ * ("US-NY-New York" keyed as written), then the one from before #2384
+ * ("New York; San Francisco" keyed with both places), then the one from before #2302
  * ("Hybrid - New York, NY" keyed with its mode), then the one from before #2298
  * ("Greater Boston" keyed as written), then the one from before #2056
  * ("Designer, Growth - Remote" keyed as "Designer"), then the one from before #1915
@@ -459,6 +482,18 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   const keys = [
     ...new Set([
       fp,
+      reqFingerprint(f.company, f.title, f.location),
+      pairFingerprint(f.company, f.title, f.location),
+      typeFingerprint(f.company, f.title, f.location),
+      uxFingerprint(f.company, f.title, f.location),
+      formFingerprint(f.company, f.title, f.location),
+      remoteFingerprint(f.company, f.title, f.location),
+      spacedStateFingerprint(f.company, f.title, f.location),
+      commaStateFingerprint(f.company, f.title, f.location),
+      ownRegionTitleFingerprint(f.company, f.title, f.location),
+      codedPlaceFingerprint(f.company, f.title, f.location),
+      onePlaceFingerprint(f.company, f.title, f.location),
+      modeBeforeFingerprint(f.company, f.title, f.location),
       leadingModeFingerprint(f.company, f.title, f.location),
       metroAreaFingerprint(f.company, f.title, f.location),
       looseModeFingerprint(f.company, f.title, f.location),
@@ -474,10 +509,12 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   ];
   if (keys.length === 1) return fp;
   const rows = await db
-    .select({ fp: schema.opportunities.fingerprint })
+    .select({ fp: schema.opportunities.fingerprint, company: schema.opportunities.company, title: schema.opportunities.title, location: schema.opportunities.location })
     .from(schema.opportunities)
     .where(inArray(schema.opportunities.fingerprint, keys));
-  return keys.find((k) => rows.some((r) => r.fp === k)) ?? fp;
+  // An older key counts only for a row saved under it: a row whose own key today is that key is another job. "Designer,
+  // Growth - Remote" had the old key "designer", which is a "Designer" row's key now, and the new job was saved onto it (#2505).
+  return keys.find((k) => rows.some((r) => r.fp === k && (k === fp || fingerprint(r.company, r.title, r.location) !== k))) ?? fp;
 }
 
 /**
@@ -887,7 +924,7 @@ export async function addByUrl(searchId: string, url: string) {
     let page: Page;
     try {
       const { url: finalUrl, html } = await fetchPage(url);
-      page = { url: finalUrl, text: pageToText(html, 12000), pay: findPay(html) };
+      page = { url: finalUrl, text: pageText(html, 12000), pay: findPay(html) };
     } catch (e) {
       throw new Error(e instanceof FetchError ? e.message : "Couldn't load that page");
     }

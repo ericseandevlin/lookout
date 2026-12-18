@@ -335,9 +335,12 @@ export function ghJidBoards(rawUrl: string, html: string): string[] {
 /** The Greenhouse job JSON as a small page: title, location, pay and the description. Null if it isn't one. */
 export function greenhouseToHtml(json: string): string | null {
   try {
-    const job = JSON.parse(json) as { title?: unknown };
+    const job = JSON.parse(json) as { title?: unknown; first_published?: unknown };
     const { postingHtml } = parseGreenhouse(job);
-    return postingHtml && typeof job.title === "string" ? `<title>${esc(job.title)}</title>\n${postingHtml}` : null;
+    // The day it went up is in the JSON, not the description: without it every Greenhouse find said "No date posted" (walkthrough 12-17).
+    const day = typeof job.first_published === "string" ? /^\d{4}-\d{2}-\d{2}/.exec(job.first_published)?.[0] : undefined;
+    const posted = day ? `<p>Date posted: ${day}</p>\n` : "";
+    return postingHtml && typeof job.title === "string" ? `<title>${esc(job.title)}</title>\n${posted}${postingHtml}` : null;
   } catch {
     return null;
   }
@@ -609,6 +612,16 @@ export function jobBody(html: string): string | null {
 }
 
 /**
+ * The page text above the job's own box, or null when the page has no such box. LinkedIn shows a closed job's "No longer
+ * accepting applications" in the top card there, which pageToText leaves out (#2460). The part nearest the box only.
+ */
+export function textAboveJobBody(html: string, maxChars = 3000): string | null {
+  if (!jobBody(html)) return null;
+  const m = JOB_BODY.exec(html);
+  return m ? htmlText(html.slice(0, m.index)).slice(-maxChars) : null;
+}
+
+/**
  * The job text Greenhouse keeps in the page's embedded Remix data (#2206). Some boards render only the application form
  * on job-boards.greenhouse.io; the description then lives in loaderData > jobPost (introduction, content, conclusion)
  * and nowhere in the markup. Returns that HTML when the page has no job__description box of its own, else null.
@@ -635,6 +648,15 @@ export function greenhouseJobPost(html: string): string | null {
     if (out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length >= 200) return out;
   }
   return null;
+}
+
+/**
+ * The day a job-boards.greenhouse.io posting went up, from its embedded Remix data ("published_at"), or null. The page
+ * shows no date and has no JSON-LD, so every Greenhouse find said "No date posted" (walkthrough 12-17 and 12-18).
+ */
+export function greenhousePosted(html: string): string | null {
+  if (!/window\.__remixContext/.test(html)) return null;
+  return /"published_at"\s*:\s*"(\d{4}-\d{2}-\d{2})T/.exec(html)?.[1] ?? null;
 }
 
 /** JSON-LD with its JobPosting description taken out, or as it was when it does not parse. */
@@ -731,7 +753,8 @@ export function pageToText(html: string, maxChars = 9000) {
   // Pay goes right under the title: ATS pages often list it last, where the length cap would cut it off.
   // Read from the whole page: a board's own pay box sits outside the job text.
   const pay = findPay(html, whole);
-  return [title && `TITLE: ${title}`, pay && payLine(pay), ld.length && `STRUCTURED DATA:\n${ld.join("\n")}`, `TEXT:\n${text}`]
+  const posted = greenhousePosted(html);
+  return [title && `TITLE: ${title}`, posted && `Date posted: ${posted}`, pay && payLine(pay), ld.length && `STRUCTURED DATA:\n${ld.join("\n")}`, `TEXT:\n${text}`]
     .filter(Boolean)
     .join("\n\n")
     .slice(0, maxChars);

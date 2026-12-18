@@ -13,6 +13,7 @@ import { useConfirm } from "./Confirm";
 import { useFocusTrap } from "./useFocusTrap";
 import { color, font } from "@/lib/tokens";
 import { BRAND } from "@/lib/brand";
+import { AssistantsSection } from "./Assistants";
 
 const ORDER = Object.keys(DAYS);
 
@@ -178,6 +179,8 @@ export function Settings() {
       <Row title="Mark as new for" help="How long an untouched find keeps its green dot.">
         <Seg opts={[["3 days", 3], ["7 days", 7], ["14 days", 14]]} cur={st.newDays} pick={(v) => put({ newDays: v })} />
       </Row>
+
+      {state.user.mcp && <AssistantsSection />}
 
       {state.user.isAdmin && (
         <>

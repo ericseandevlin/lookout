@@ -6,6 +6,7 @@ import { sameOption } from "./fillPlan";
 import { storiesBlock } from "./stories";
 import { STRATEGY, suggestStrategy } from "./letterStrategy";
 import { BRAND } from "@/lib/brand";
+import { namesKeyword } from "./evidence";
 
 /**
  * Auto-apply step 3: draft every item (#40). Two model calls per application: the ATS resume, then
@@ -90,14 +91,31 @@ export function fillField(prompt: string, inp: DraftInputs): Drafted | null {
   const [first, ...rest] = inp.name.trim().split(/\s+/);
   const fact = (content: string, source: string): Drafted => ({ content, note: `From your ${source}.`, sources: [source], question: null });
   if (PREFERRED_NAME.test(p)) return first ? fact(first, "account name") : null;
+  // One field for both, "First Name / Last Name" or "Last Name, First Name", gets the whole name in the label's order (#2448).
+  // "Last Name / Family Name" names the last name twice and stays the last name (#1892).
+  // Only when the label opens with a name part: "Emergency contact first name and last name" or
+  // "Reference 1: First Name / Last Name" asks for someone else's name and goes to the model (#2450).
+  const firstAt = p.search(/\b(?:first|given) name\b/);
+  const lastAt = p.search(/\b(?:last|family) name\b|\bsurname\b/);
+  if (/^(?:first|last) name\b/.test(p) && firstAt >= 0 && lastAt >= 0 && first && rest.length) return fact(lastAt < firstAt ? `${rest.join(" ")}, ${first}` : inp.name.trim().replace(/\s+/g, " "), "account name");
   if (/^first name/.test(p)) return first ? fact(first, "account name") : null;
   if (/^last name/.test(p)) return rest.length ? fact(rest.join(" "), "account name") : null;
   // Labels often carry a required marker: "Name *", "Full name (required)", "Name:" (#817).
   const bare = p.replace(/\(\s*required\s*\)/g, "").replace(/[*:]/g, "").trim();
-  if (/^(full )?name$/.test(bare)) return inp.name.trim() ? fact(inp.name.trim(), "account name") : null;
+  // "Full Legal Name" is the account name too (#2472).
+  if (/^(full )?(legal )?name$/.test(bare)) return inp.name.trim() ? fact(inp.name.trim(), "account name") : null;
   if (/^e-?mail/.test(p)) return fact(inp.email, "account email");
   if (/linkedin/.test(p) && inp.linkedinUrl) return fact(linkedinUrl(inp.linkedinUrl), "LinkedIn on your profile");
   return null;
+}
+
+/**
+ * The account holds one name, so a middle name or initial can't be read from it: "Maya Ortiz Reyes" may have no middle
+ * name at all. A basic field is approved without review, so a model guess would go out unseen; ask instead (#2472).
+ */
+export function middleNameAsk(prompt: string): Drafted | null {
+  if (!/^\s*middle (?:name|initial)\b/i.test(prompt)) return null;
+  return { content: "", note: "Your account has one name with no separate middle name, so this is left to you.", sources: [], question: `What goes in "${prompt.replace(/[*:]+\s*$/, "").trim()}"? Leave it empty if you have none.` };
 }
 
 // --- The ATS resume.
@@ -160,14 +178,126 @@ export function resumePrompt(inp: DraftInputs) {
   return `${todayLine()}\n\nPosting: ${inp.posting.title} at ${inp.posting.company}\n<posting>\n${inp.posting.text}\n</posting>\n\n<master_resume>\n${inp.resume}\n</master_resume>${inp.notes ?? ""}`;
 }
 
-// Dots stay only inside words (.NET, node.js); sentence periods go.
-const norm = (s: string) => ` ${s.toLowerCase().replace(/\.(?![a-z0-9])/g, " ").replace(/[^a-z0-9+#.]+/g, " ").trim()} `;
+// Dots stay only inside words (.NET, node.js); sentence periods go. Words in one spelling, American (#2609).
+const norm = (s: string) => ` ${usSpelling(s.toLowerCase().replace(/\.(?![a-z0-9])/g, " ").replace(/[^a-z0-9+#.]+/g, " ").trim())} `;
+
+/**
+ * British spellings in American form, so a UK resume backs a US posting's keyword and the reverse (#2609): "data
+ * visualisation" is "data visualization", "behaviour" is "behavior", "programme" is "program", "modelling" is "modeling".
+ * Text and keyword both pass through here, so a word changed on both sides still meets itself ("expertise" is "expertize"
+ * in each). Only named stems for -our, -tre and the doubled l, so "hour", "tour", "four", "metric" and "fell" stay.
+ */
+const US_SPELLING: [RegExp, string][] = [
+  [/\bpractis(e|ed|es|ing)\b/g, "practic$1"],
+  [/\b([a-z]{3,})is(ation|ations|ational|ationally|e|ed|es|ing|er|ers)\b/g, "$1iz$2"],
+  [/\b(anal|catal|paral)ys(e|ed|es|ing|er|ers)\b/g, "$1yz$2"],
+  [/\b(behavi|col|fav|lab|hon|harb|neighb|flav|hum|endeav|savi|vig|rum|arm|od|splend|rig|clam)our(s|al|ally|ed|ing|ite|ites|ful|able|ably|ist|ists|less)?\b/g, "$1or$2"],
+  [/\b(cen|fib|thea|me|li|spec|calib)tre(s)?\b/g, "$1ter$2"],
+  [/\bcentred\b/g, "centered"],
+  [/\b(model|label|travel|cancel|signal|level|channel|fuel|counsel|tunnel|total|marshal)l(ing|ed|er|ers)\b/g, "$1$2"],
+  [/\b(fulfil|enrol|instal)(ment|ments|s)\b/g, "$1l$2"],
+  [/\b(fulfil|enrol)\b/g, "$1l"],
+  [/\bprogramme(s)?\b/g, "program$1"],
+  [/\b(lic|def|off)ence(s)?\b/g, "$1ense$2"],
+  [/\b(catal|dial|anal)ogue(s)?\b/g, "$1og$2"],
+  [/\b(judg|acknowledg)ement(s)?\b/g, "$1ment$2"],
+  [/\bageing\b/g, "aging"],
+];
+const usSpelling = (s: string) => US_SPELLING.reduce((out, [re, to]) => out.replace(re, to), s);
 
 // A hyphen inside a word dropped: "e-commerce" is "ecommerce" and "front-end" is "frontend" (#2278).
 const joined = (s: string) => s.replace(/(?<=[a-z0-9])-(?=[a-z0-9])/gi, "");
 
-/** Does the text contain the keyword, as whole words? A compound matches hyphenated or closed up (#2278). */
+/**
+ * Does the text contain the keyword, as whole words? A compound matches hyphenated or closed up (#2278). A JavaScript
+ * tool matches as "X.js" or "XJS" too: "React" is backed by "React.js" and "ReactJS", and "Node.js" by "NodeJS" (#2484).
+ * Not the bare name for an "X.js" keyword: "Next.js" is not backed by the word "next".
+ * A name that ends in an acronym or a number matches split or closed up: "Power BI" and "PowerBI", "SOC 2" and "SOC2" (#2529).
+ */
 export function hasKeyword(text: string, keyword: string): boolean {
+  if (wordsIn(text, keyword)) return true;
+  const k = keyword.trim();
+  // A name that starts with a dot is the end of longer ones: "ASP.NET Core" and "VB.NET" back ".NET" (#2593).
+  const dotted = norm(k).trim();
+  if (/^\.[a-z]/.test(dotted) && new RegExp(`[a-z0-9]${dotted.replace(/[.+#]/g, "\\$&")} `).test(norm(text))) return true;
+  const tail = splitTail(k);
+  if (tail && wordsIn(text, tail)) return true;
+  // A pair in the other order: "UX/UI" is "UI/UX", "Agile/Scrum" is "Scrum/Agile" (#2540). Parts of 2 letters or more, so
+  // "A/B testing" stays as written.
+  const swapped = k.replace(/(?<![A-Za-z0-9/])([A-Za-z]{2,})\s*\/\s*([A-Za-z]{2,})(?![A-Za-z0-9/])/, "$2/$1");
+  if (swapped !== k && wordsIn(text, swapped)) return true;
+  const js = /^([a-z][a-z0-9]*?)(?:\.js|js)$/i.exec(k);
+  const base = js ? js[1] : /^[a-z][a-z0-9]*$/i.test(k) ? k : null;
+  if (base && [`${base}.js`, `${base}js`].some((v) => v.toLowerCase() !== k.toLowerCase() && wordsIn(text, v))) return true;
+  return aliasForms(k).some((v) => wordsIn(text, v) && (v === v.toLowerCase() || caps(text, v)));
+}
+
+/** A name the ALIASES table writes in capitals appears so in the text: "REST", never the word "rest". */
+const caps = (text: string, v: string) =>
+  v
+    .split(" ")
+    .filter((w) => /[A-Z]/.test(w))
+    .every((w) => new RegExp(`(?<![A-Za-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`).test(text));
+
+// Names that mean the same tool or field, each group read every way (#2539): "Postgres" backs "PostgreSQL", "K8s" backs
+// "Kubernetes", "Golang" backs "Go". Whole words only. "TS" is left out: "TS clearance" is no skill.
+// "ML" and "AI" back "machine learning" and "artificial intelligence" only in capitals, so "500 mL" doesn't (#2565).
+// A name in capitals must be in capitals in the text, so "took a rest day" doesn't back "RESTful".
+const MS_APPS = ["excel", "word", "powerpoint", "office", "teams", "project", "visio", "outlook", "access", "sql server", "dynamics"];
+const ALIASES: string[][] = [
+  ["postgresql", "postgres"],
+  ["kubernetes", "k8s"],
+  ["golang", "go"],
+  ["google cloud platform", "google cloud", "gcp"],
+  ["amazon web services", "aws"],
+  ["REST", "restful"],
+  ["ci cd", "cicd"],
+  ["javascript", "js"],
+  ["mongodb", "mongo"],
+  [".net", "dotnet"],
+  ["user experience", "ux"],
+  ["user interface", "ui"],
+  ["accessibility", "a11y"],
+  ["machine learning", "ML"],
+  ["artificial intelligence", "AI"],
+  ["internationalization", "internationalisation", "i18n"],
+  // Spelled out or short (#2652). Not "IA" for information architecture: it is also Iowa ("Des Moines, IA").
+  ["search engine optimization", "seo"],
+  ["natural language processing", "nlp"],
+  ["large language model", "llm"],
+  ["large language models", "llms"],
+  ["customer relationship management", "crm"],
+  ["quality assurance", "qa"],
+  ["test driven development", "tdd"],
+  ["software as a service", "saas"],
+  ["human computer interaction", "hci"],
+  ...MS_APPS.map((a) => [`microsoft ${a}`, `ms ${a}`]),
+];
+
+/** The keyword with one of its words or phrases swapped for another name in its ALIASES group. */
+export function aliasForms(keyword: string): string[] {
+  const k = norm(keyword);
+  const out = new Set<string>();
+  for (const group of ALIASES)
+    for (const name of group) {
+      if (!k.includes(` ${name.toLowerCase()} `)) continue;
+      for (const other of group) if (other !== name) out.add(k.replace(` ${name.toLowerCase()} `, ` ${other} `).trim());
+    }
+  return [...out];
+}
+
+/**
+ * The other way to write a name that ends in an acronym in capitals or a number (#2529): "Power BI" as "PowerBI", "SOC 2" as
+ * "SOC2", and back. Only two parts, the first all letters, so "data base" and "TypeScript" have none.
+ */
+function splitTail(k: string): string | null {
+  const spaced = /^([A-Za-z]{2,})\s+([A-Z]{2,}|\d+)$/.exec(k);
+  if (spaced) return `${spaced[1]}${spaced[2]}`;
+  const closed = /^([A-Za-z]*[a-z])([A-Z]{2,})$/.exec(k) ?? /^([A-Za-z]{2,})(\d+)$/.exec(k);
+  return closed ? `${closed[1]} ${closed[2]}` : null;
+}
+
+function wordsIn(text: string, keyword: string): boolean {
   const k = norm(keyword).trim();
   if (k && norm(text).includes(` ${k} `)) return k.length > 2 || shortWordIn(text, k);
   const jk = joined(keyword);
@@ -218,8 +348,9 @@ export function keywordReport(master: string, tailored: string, d: z.infer<typeo
     .map((t) => t.trim())
     .filter((t) => t && (choice(t) || (!isJunkKeyword(t, posting) && (!posting || hasKeyword(posting, t)))) && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
     .map((term) => {
-      const before = hasKeyword(master, term);
-      const after = hasKeyword(tailored, term);
+      // The evidence rows' own test, so the counts take "LLM" for "large language models" too (#2656).
+      const before = namesKeyword(master, term);
+      const after = namesKeyword(tailored, term);
       const c = choice(term);
       return { term, before, after, ...(after && !before && where.get(term.toLowerCase()) ? { where: where.get(term.toLowerCase()) } : {}), ...(c ? { choice: c } : {}) };
     });
@@ -254,6 +385,15 @@ const spelledToDigits = (s: string) =>
     if (hundreds) return String((hundreds.toLowerCase() === "a" ? 1 : UNITS.indexOf(hundreds.toLowerCase()) + 1) * 100 + (rest ? below100(rest) : 0));
     return small!.toLowerCase() === "one" ? all : String(below100(small!));
   });
+
+// "Doubled", "tripled", "quadrupled" and "halved", as the figures a draft writes for them (#2594).
+const MULTIPLE: [RegExp, string][] = [
+  [/\b(?:doubl(?:e|ed|es|ing)|twice|two-?fold)\b/i, "2x"],
+  [/\b(?:tripl(?:e|ed|es|ing)|three-?fold)\b/i, "3x"],
+  [/\b(?:quadrupl(?:e|ed|es|ing)|four-?fold)\b/i, "4x"],
+  [/\b(?:halv(?:e|ed|es|ing)|cut\s+(?:\w+\s+){0,3}in\s+half)\b/i, "50%"],
+];
+const multiples = (s: string) => MULTIPLE.filter(([re]) => re.test(s)).map(([, n]) => n).join(" ");
 
 /**
  * Numbers in the draft that never appear in the master resume: the most common way a draft invents facts. A unit counts
@@ -295,7 +435,9 @@ export function newNumbers(master: string, draft: string): string[] {
   // A year is written bare, as in the text: "2,000" has a thousands comma, so it is a count, not the year 2000 (#1218).
   const years = new Set((norm(draft).match(/(?<![a-z\d])\$?\d[\d,.]*/gi) ?? []).map((n) => n.replace(/\.$/, "")).filter((n) => /^(19|20)\d\d$/.test(n)));
   // The master's "five designers" is the draft's "5 designers": the same fact in digits (#1760, #1798).
-  const have = new Set([...nums(spelledToDigits(master))].map(short));
+  // Its "doubled" is the draft's "2x", and "halved" its "50%" (#2594). The master side only, so a draft that writes
+  // "doubled" where the master has "tripled" is still read against the master's own figure.
+  const have = new Set([...nums(`${spelledToDigits(master)} ${multiples(master)}`)].map(short));
   // The master's "over 20" is "20+": a plain "20" in the draft says no more than that (#1148). The draft's "twelve designers"
   // is a count too, read the same way, so a made-up number spelled out is still flagged (#1931).
   return [...nums(spelledToDigits(draft))].filter((n) => n && !years.has(n) && !have.has(short(n)) && !have.has(short(n) + "+"));

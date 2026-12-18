@@ -50,6 +50,9 @@ export function classify(prompt: string): EeoCategory | null {
   if (/\blgbt|\blesbian|\bgay\b|\bbisexual|\bqueer\b/.test(p) && !/sexual orientation|\bsexuality\b|\bsexual identity\b/.test(p)) return null;
   // "Transgender" among a gender question's examples, "Gender identity (e.g. woman, man, transgender)", is not the question (#929).
   const asked = p.replace(/\([^)]*\)/g, " ").replace(/\b(e\.g\.|such as|for example)[^?]*/g, " ");
+  // "Transgender or non-binary?" asks more than the transgender answer: a non-binary person who is not transgender is a
+  // Yes. Ask the person; their answer is kept by its wording (#2552).
+  if (/transgender/.test(asked) && /non[\s-]?binary|\bgender[\s-]?(?:non[\s-]?conforming|queer|diverse|expansive|fluid)\b|\bgenderqueer\b/.test(asked)) return null;
   if (/transgender/.test(asked)) return "transgender";
   // "Which best describes your sexuality?" and "Sexual identity" ask orientation too (#2321).
   if (/sexual orientation|\bsexuality\b|\bsexual identity\b/.test(p)) return "orientation";
@@ -97,14 +100,17 @@ function topic(t: string): EeoCategory | null | undefined {
 const DECLINES =
   /decline|don.?t (wish|want)|do not (wish|want)|prefer not|(not to|to not) (answer|disclose|say|self)|choose not|rather not|wish not|\bno answer\b|\bopt.?out\b|undisclosed|^not (specified|declared|disclosed)\b/i;
 
-const MULTIRACIAL = /two or more|multi[\s-]?racial|multiple (races|ethnic)|\bbi[\s-]?racial\b|more than one (race|ethnicity)|\bmixed[\s-]+(race|ethnicity|heritage)\b|\bmixed or multiple\b/i;
+// A bare "Mixed" or "Mixed background", as UK and Irish race lists write it, is two or more races too (#2628).
+const MULTIRACIAL =
+  /two or more|multi[\s-]?racial|multiple (races|ethnic)|\bbi[\s-]?racial\b|more than one (race|ethnicity)|\bmixed[\s-]+(race|ethnicity|heritage)\b|\bmixed or multiple\b|^\s*mixed(?:\s+(?:background|ethnic background|ethnic groups?))?\s*$/i;
 
 /** How each profile choice shows up in form options. Order matters: the first option that matches wins. */
 const SYNONYMS: Record<string, RegExp> = {
   // "Cisgender woman" and "Cis Man" are the same answer; "Transgender man" never is (#816).
   // A list may say "Women" and "Men" (#2258). Anchored at the start, so "Men" never matches "Women".
-  Woman: /^(cis(gender)?[\s-]*)?(wom[ae]n|female)\b/i,
-  Man: /^(cis(gender)?[\s-]*)?(m[ae]n|male)\b/i,
+  // A list of single letters, "M" and "F", too: the whole option only, so a letter inside other text never counts (#2621).
+  Woman: /^(cis(gender)?[\s-]*)?(wom[ae]n|female)\b|^\s*f\.?\s*$/i,
+  Man: /^(cis(gender)?[\s-]*)?(m[ae]n|male)\b|^\s*m\.?\s*$/i,
   "Non-binary": /non.?binary|genderqueer/i,
   "Heterosexual or straight": /heterosexual|straight/i,
   Gay: /^gay\b/i,
@@ -168,6 +174,9 @@ export function matchOption(choice: string, options: string[]): string | null {
   // A race answer that fits several options ("Asian" on a list with East, South and Southeast Asian) is not a guess
   // to make: ask once and remember the exact wording (#954).
   if (hits.length > 1 && RACES.has(choice)) return null;
+  // "Bisexual or pansexual" joins two identities: a form that lists Bisexual and Pansexual apart asks which, so ask the
+  // person once rather than pick the first (#2412).
+  if (choice === "Bisexual or pansexual" && hits.some((o) => /bisexual/i.test(o) && !/pansexual/i.test(o)) && hits.some((o) => /pansexual/i.test(o) && !/bisexual/i.test(o))) return null;
   return hits[0] ?? null;
 }
 
@@ -192,6 +201,9 @@ function categoryOf(prompt: string, options: string[]): EeoCategory | null {
 const VETERAN_KIND =
   /^\W*(?:are you|do you (?:identify|consider yourself)(?: as)?|would you describe yourself as)\s+(?:an?\s+)?(?:special\s+)?(?:disabled|recently[\s-]+separated|active[\s-]+duty\s+wartime|campaign[\s-]+badge|armed\s+forces\s+service\s+medal)\b/i;
 
+// A gender option that also says the person is not transgender: "Cisgender woman", "Cis Man" (#2376).
+const CISGENDER = /^\s*cis(gender)?\b/i;
+
 /** The answer to fill for one EEO question: the exact wording first, then the category answer. */
 export function resolve(profile: EeoProfile, prompt: string, options: string[] | null, multi = false): string | null {
   const opts = options ?? [];
@@ -209,5 +221,9 @@ export function resolve(profile: EeoProfile, prompt: string, options: string[] |
   // A combined race list says "White (Not Hispanic or Latino)": someone whose profile says Hispanic must never get one
   // of those. With nothing else that fits, ask them once instead of picking for them (#1024).
   const hispanic = cat === "race" && choice !== DECLINE && profile.answers.hispanic === "Yes";
-  return matchOption(choice, hispanic ? opts.filter((o) => !NOT_HISPANIC.test(o)) : opts);
+  const hit = matchOption(choice, hispanic ? opts.filter((o) => !NOT_HISPANIC.test(o)) : opts);
+  // "Cisgender woman" says the person is not transgender. Only the profile's own "No" says that; with "Yes", a decline or
+  // no answer, ask once instead (#2376).
+  if (cat === "gender" && hit && CISGENDER.test(hit) && profile.answers.transgender !== "No") return null;
+  return hit;
 }

@@ -20,7 +20,9 @@ export function refactNotes(list: SkillNote[], old: string, next: string | null)
   const o = old.trim().replace(/[.!?;]$/, "");
   if (!o) return list;
   const n = next?.trim().replace(/[.!?;]$/, "") ?? "";
-  const at = new RegExp(`${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([.!?;])?(?=\\s|$)`, "g");
+  // Only a whole fact (#2442): it starts the note or follows a stop, and ends at a stop or the note's end. "Led a team of 6"
+  // is not the start of "Led a team of 6 at Acme", nor "6 engineers" the end of "Hired 16 engineers".
+  const at = new RegExp(`(?<=^|[.!?;]\\s+)${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:([.!?;])(?=\\s|$)|$)`, "g");
   const out: SkillNote[] = [];
   for (const note of list) {
     if (!note.story || !at.test(note.story)) {

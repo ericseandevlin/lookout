@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApplicationReport } from "@/lib/db/schema";
-import { KEYWORD_PLAN_SYSTEM, namesKeyword, otherNumber, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
+import { KEYWORD_PLAN_SYSTEM, acronymNumber, namesKeyword, otherNumber, testForms, approvedBlock, approvedFor, finalTerms, KEYWORD_CAP, keywordPicks, keywordPlanPrompt, keywordRows, planFrom, postingSnippet, supportFor, trimRows, unapprovedIn, type KeywordRow } from "./evidence";
 import { upsertNote } from "./skills";
 
 const posting = `Role: Design Engineer
@@ -284,6 +284,27 @@ describe("a keyword with a second name in brackets (#1662)", () => {
   });
 });
 
+describe("a testing keyword and the tests themselves (#2528)", () => {
+  it("is backed by a line that names the tests", () => {
+    expect(namesKeyword("Ran usability tests with 40 users", "usability testing")).toBe(true);
+    expect(namesKeyword("Ran A/B tests on onboarding", "A/B testing")).toBe(true);
+    expect(namesKeyword("Wrote unit tests with Jest", "unit testing")).toBe(true);
+    expect(namesKeyword("Ran a usability test each sprint", "Usability Testing")).toBe(true);
+    expect(supportFor("usability testing", undefined, "- Ran usability tests with 40 users", [])).toEqual({ line: "Ran usability tests with 40 users", from: "resume" });
+  });
+  it("backs a tests keyword with the testing line too", () => {
+    expect(namesKeyword("Led usability testing for checkout", "usability tests")).toBe(true);
+    expect(namesKeyword("Led usability testing for checkout", "usability test")).toBe(true);
+  });
+  it("needs the same words before it", () => {
+    expect(namesKeyword("Wrote unit tests with Jest", "usability testing")).toBe(false);
+    expect(namesKeyword("Ran tests every release", "testing")).toBe(false);
+    expect(testForms("testing")).toEqual([]);
+    expect(testForms("contest")).toEqual([]);
+    expect(testForms("load testing")).toEqual(["load test", "load tests"]);
+  });
+});
+
 describe("a keyword is not backed by work that is only near it (#1662)", () => {
   it("tells the model a wider field does not back a narrower one, and to list the tools the posting names", () => {
     expect(KEYWORD_PLAN_SYSTEM).toContain("A wider or neighboring kind of work does not back a narrower one");
@@ -340,6 +361,57 @@ describe("one or many of the same thing backs a keyword (#1662)", () => {
   });
 });
 
+describe("a Title Case keyword in the other number (#2653)", () => {
+  it("is backed by the same plain words in the other number", () => {
+    expect(namesKeyword("Built the design system for 12 teams", "Design Systems")).toBe(true);
+    expect(namesKeyword("Led three design systems", "Design System")).toBe(true);
+    expect(namesKeyword("Data visualizations for execs", "Data Visualization")).toBe(true);
+    expect(namesKeyword("Shipped two mobile apps. Mobile app reviews rose 20%", "Mobile Apps")).toBe(true);
+    expect(namesKeyword("Shipped the iOS app; Product roadmaps were next", "Product Roadmap")).toBe(true);
+    expect(namesKeyword("- Design systems for 3 brands", "Design System")).toBe(true);
+    expect(namesKeyword("Ran the design-systems guild", "Design System")).toBe(true);
+    expect(namesKeyword("Owned software as a service products", "Software as a Service")).toBe(true);
+  });
+  it("is not backed by a name in capitals", () => {
+    expect(namesKeyword("Partnered with the Microsoft team on a renewal", "Microsoft Teams")).toBe(false);
+    expect(namesKeyword("Moved the team to Design Systems Inc", "Design System")).toBe(false);
+    expect(namesKeyword("Shipped the design tool", "Design Systems")).toBe(false);
+    expect(namesKeyword("Built the design system", "UX Design Systems")).toBe(false);
+  });
+});
+
+describe("a Title Case spelled-out keyword is backed by its short name in the other number (#2656)", () => {
+  it("backs 'Large Language Models' with 'LLM'", () => {
+    expect(namesKeyword("Shipped LLM features", "Large Language Models")).toBe(true);
+    expect(namesKeyword("Shipped LLM features", "large language models")).toBe(true);
+    expect(namesKeyword("Built an llm eval harness", "Large Language Models")).toBe(true);
+    expect(namesKeyword("Rolled out a CRM system for sales", "Customer Relationship Management Systems")).toBe(true);
+    expect(namesKeyword("Trained ML models on claims data", "Machine Learning Model")).toBe(true);
+  });
+  it("keeps the case rules", () => {
+    expect(namesKeyword("Rolled out a CRM System for sales", "Customer Relationship Management Systems")).toBe(false);
+    expect(namesKeyword("Mixed 500 ml models of resin", "Machine Learning Model")).toBe(false);
+    expect(namesKeyword("Shipped search features", "Large Language Models")).toBe(false);
+  });
+});
+
+describe("an acronym in the other number backs a keyword (#2535)", () => {
+  it("backs 'APIs' with 'API' and the reverse", () => {
+    expect(namesKeyword("Built an API for partner billing", "APIs")).toBe(true);
+    expect(namesKeyword("Built public APIs for partner billing", "API")).toBe(true);
+    expect(namesKeyword("Built REST APIs for partner billing", "REST API")).toBe(true);
+    expect(namesKeyword("Set team KPIs each quarter", "KPI")).toBe(true);
+    expect(namesKeyword("Owned the SDK for iOS and Android", "SDKs")).toBe(true);
+  });
+  it("leaves short codes, names and acronyms ending in S alone", () => {
+    for (const t of ["IT", "AWS", "SaaS", "iOS", "QA", "Kubernetes", "design systems"]) expect(acronymNumber(t)).toBeNull();
+    expect(namesKeyword("Grew its team to 12", "IT")).toBe(false);
+    expect(namesKeyword("Built an API", "SDKs")).toBe(false);
+    expect(acronymNumber("APIs")).toBe("API");
+    expect(acronymNumber("REST API")).toBe("REST APIs");
+  });
+});
+
 describe("a US standard (2026-12-10 walkthrough)", () => {
   it("is backed by the plain acronym", () => {
     expect(namesKeyword("NetSuite, Sage Intacct, ASC 606, GAAP, SOX controls", "US GAAP")).toBe(true);
@@ -348,5 +420,34 @@ describe("a US standard (2026-12-10 walkthrough)", () => {
   it("leaves words that are not an acronym alone", () => {
     expect(namesKeyword("Served in the Army", "US Army")).toBe(false);
     expect(namesKeyword("Wrote SOX controls", "US GAAP")).toBe(false);
+  });
+});
+
+describe("a British spelling backs the American keyword and the reverse (#2609)", () => {
+  it.each([
+    ["Built data visualisation dashboards in D3", "data visualization"],
+    ["Built data visualization dashboards in D3", "data visualisation"],
+    ["Optimised checkout funnels for mobile", "optimized"],
+    ["Led conversion optimisation across 4 markets", "conversion optimization"],
+    ["Organisational design for a 40-person studio", "organizational design"],
+    ["Researched user behaviour in onboarding", "user behavior"],
+    ["Ran programme management for 3 launches", "program management"],
+    ["Built financial modelling for the board", "financial modeling"],
+    ["Analysed churn by cohort", "analyzed"],
+    ["Moved two data centres to the cloud", "data centers"],
+    ["Redesigned order fulfilment", "fulfillment"],
+    ["Colour and typography for the design system", "color"],
+    ["Shipped a product catalogue for 10,000 SKUs", "product catalog"],
+    ["Defence contracts", "defense"],
+  ])("%j backs %j", (line, term) => {
+    expect(namesKeyword(line, term)).toBe(true);
+  });
+
+  it.each([
+    ["Worked 40 hours a week", "hors"],
+    ["Metric dashboards for sales", "meter"],
+    ["Analyses of churn by cohort", "analysis"],
+  ])("%j does not back %j", (line, term) => {
+    expect(namesKeyword(line, term)).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doneStep, dropLine, noNewBody, whyNoneAdded, addedCopy } from "./runOutcome";
+import { doneStep, dropLine, linkFailure, noNewBody, noPostingsBody, whyNoneAdded, addedCopy } from "./runOutcome";
 
 const tally = (t: Partial<{ postings: number; known: number; dealbreaker: number; belowFloor: number; added: number; unscored: number }>) => ({ postings: 0, known: 0, dealbreaker: 0, belowFloor: 0, added: 0, ...t });
 
@@ -102,10 +102,14 @@ describe("dropLine (#1662)", () => {
     expect(dropLine({ ...none, offLocation: 3 })).toBe("Of the job posts: 3 off on location, on your board marked down.");
     expect(dropLine({ ...none, offLocation: 1 })).toBe("Of the job posts: 1 off on location, on your board marked down.");
   });
+  it("never counts results skipped as on the board among the job posts read (2026-12-18 walkthrough)", () => {
+    expect(dropLine({ ...none, known: 2 })).toBe("2 already on your board.");
+    expect(dropLine({ ...none, known: 2 })).not.toContain("Of the job posts");
+  });
   it("leaves out what a tip under it already says (2026-11-27 walkthrough)", () => {
     const tips = [{ href: "/profile#q-q5" }, { href: "/profile#q-comp" }];
     expect(dropLine({ ...none, dealbreaker: 2, belowFloor: 2 }, tips)).toBe("");
-    expect(dropLine({ ...none, known: 1, dealbreaker: 2, belowFloor: 2 }, [tips[1]])).toBe("Of the job posts: 1 already on your board · 2 hit a dealbreaker.");
+    expect(dropLine({ ...none, known: 1, dealbreaker: 2, belowFloor: 2 }, [tips[1]])).toBe("1 already on your board. Of the job posts: 2 hit a dealbreaker.");
     expect(dropLine({ ...none, offLocation: 3 }, [{ href: "/profile#q-where" }])).toBe("");
   });
 });
@@ -118,5 +122,34 @@ describe("the card after an add (#1662)", () => {
     expect(addedCopy(1, false).body).toBe("It's marked with a green dot. Open it to see why it matched.");
     expect(addedCopy(5, false).body).toBe("They're marked with a green dot. Open one to see why it matched.");
     expect(addedCopy(1, true)).toEqual({ eyebrow: "Added", title: "Posting added to your board", body: "It's marked with a green dot. Open it to see why it matched." });
+  });
+});
+
+describe("noPostingsBody (#2349)", () => {
+  it("says no page read was a job post, not that nothing matched the profile", () => {
+    expect(noPostingsBody(8, { postings: 0, notPostings: 8 })).toBe("None of the 8 pages it read was a job post. It'll look again on your schedule.");
+    expect(noPostingsBody(1, { postings: 0, notPostings: 1 })).toBe("The page it read wasn't a job post. It'll look again on your schedule.");
+  });
+  it("keeps the old line when nothing was read, or for runs from before the tally", () => {
+    expect(noPostingsBody(0, { postings: 0, notPostings: 0 })).toMatch(/^Nothing new matched your profile/);
+    expect(noPostingsBody(undefined, null)).toMatch(/^Nothing new matched your profile/);
+  });
+});
+
+describe("linkFailure (walkthrough 12-17)", () => {
+  it.each([
+    ["The page answered 404", /gone/],
+    ["The page answered 410", /gone/],
+    ["The page answered 403", /doesn't let .* read/],
+    ["The page answered 429", /doesn't let .* read/],
+    ["The page answered 503", /didn't answer/],
+  ])("says %s in words", (error, want) => {
+    expect(linkFailure(error)).toMatch(want);
+    expect(linkFailure(error)).not.toMatch(/\d{3}/);
+  });
+
+  it("passes other errors through", () => {
+    expect(linkFailure("That address isn't allowed")).toBe("That address isn't allowed");
+    expect(linkFailure(null)).toBe("Something went wrong.");
   });
 });

@@ -224,6 +224,13 @@ describe("extension fill: choices", () => {
     expect(p.value("#s")).toBe("b");
   });
 
+  it("selects a years band written with < or ≥ (#2370)", async () => {
+    const p = page(`<label for="y">Years of experience</label><select id="y"><option value="">Select</option><option value="a">&lt;1 year</option><option value="b">1-3 years</option><option value="c">≥ 4 years</option></select>`);
+    const [r] = await p.fill({ steps: [{ prompt: "Years of experience", kind: "choice", content: "6 years", options: ["Select", "<1 year", "1-3 years", "≥ 4 years"] }] });
+    expect(r).toMatchObject({ ok: true, how: "selected" });
+    expect(p.value("#y")).toBe("c");
+  });
+
   it("selects the <select> option the answer means, not one that only starts with its letters (#644)", async () => {
     const p = page(`<label for="s">Do you have a disability?</label><select id="s"><option value="">Select</option><option value="x">None of the above</option><option value="n">No, I do not have a disability</option></select>`);
     const [r] = await p.fill({ steps: [{ prompt: "Do you have a disability?", kind: "choice", content: "No" }] });
@@ -475,14 +482,14 @@ describe("extension fill: choices", () => {
     expect((p.doc.querySelector("#o1") as HTMLInputElement).checked).toBe(false);
   });
 
-  it("ticks a lone labeled checkbox on any yes, by the same rule as the server (#669, #1824)", async () => {
-    const answers = ["Yes, I agree", "I acknowledge", "I certify", "No", "", "I do not agree", "Agreed", "I have read and agree", "I understand", "I have read and understand", "I authorize", "I attest", "I have read, understood and agree", "I declare", "I give my consent"];
+  it("ticks a lone labeled checkbox on any yes, by the same rule as the server (#669, #1824, #2426)", async () => {
+    const answers = ["Yes, I agree", "I acknowledge", "I certify", "No", "", "I do not agree", "Agreed", "I have read and agree", "I understand", "I have read and understand", "I authorize", "I attest", "I have read, understood and agree", "I declare", "I give my consent", "I have read, understand and agree"];
     const p = page(answers.map((_, i) => `<label><input type="checkbox" id="b${i}"> Consent ${i}</label>`).join(""));
     const log = await p.fill({ steps: answers.map((content, i) => ({ prompt: `Consent ${i}`, kind: "text", content, required: false })) });
     const ticked = answers.map((_, i) => (p.doc.querySelector(`#b${i}`) as HTMLInputElement).checked);
-    expect(ticked).toEqual([true, true, true, false, false, false, true, true, true, true, true, true, true, true, true]);
+    expect(ticked).toEqual([true, true, true, false, false, false, true, true, true, true, true, true, true, true, true, true]);
     expect(ticked).toEqual(answers.map(checksBox));
-    expect(log.map((l) => l.how)).toEqual(["checked", "checked", "checked", "left unchecked", "left unchecked", "left unchecked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked"]);
+    expect(log.map((l) => l.how)).toEqual(["checked", "checked", "checked", "left unchecked", "left unchecked", "left unchecked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked", "checked"]);
   });
 
   it("never unticks a box whose label only holds a text answer's question (#1112)", async () => {
@@ -848,6 +855,25 @@ describe("extension fill: uploads", () => {
     expect(fileName(p, "cv")).toBe("new.docx");
   });
 
+  it("types a cover letter into a one-line box with a space for each line break (#2500)", async () => {
+    const p = page(`<form><div><label for="t">Cover Letter</label><input type="text" id="t"></div></form>`);
+    const log = await p.fill({ steps: [{ prompt: "Cover Letter", kind: "file", itemKind: "cover_letter", content: "Dear team,\n\nI build design systems.\nThanks,\nAnn", file: docx("Letter.docx") }] });
+    expect(p.value("#t")).toBe("Dear team, I build design systems. Thanks, Ann");
+    expect(log[0].how).toBe("typed the letter");
+  });
+
+  it("types an answer on several lines into a one-line box with spaces, and into a text area as written (#2500)", async () => {
+    const p = page(`<label for="a">Preferred locations</label><input id="a" type="text"><label for="b">Anything else</label><textarea id="b"></textarea>`);
+    await p.fill({
+      steps: [
+        { prompt: "Preferred locations", kind: "text", content: "Boston\nRemote", required: true },
+        { prompt: "Anything else", kind: "text", content: "Boston\nRemote", required: true },
+      ],
+    });
+    expect(p.value("#a")).toBe("Boston Remote");
+    expect(p.value("#b")).toBe("Boston\nRemote");
+  });
+
   it("types a cover letter into its own text box, not a Portfolio upload (#1635)", async () => {
     const p = page(`<form><div><label for="cv">Resume</label><input type="file" id="cv"></div><div><label for="pf">Portfolio</label><input type="file" id="pf"></div><div><label for="t">Cover Letter</label><textarea id="t"></textarea></div></form>`);
     const log = await p.fill({
@@ -1097,6 +1123,12 @@ describe("extension probe and submit watch", () => {
     expect(p.value("#y")).toBe(String(new Date().getFullYear() - 2016));
   });
 
+  it("a graduation year field gets the year itself (#2427)", async () => {
+    const p = page(`<label for="g">Expected graduation year</label><input id="g" type="number">`);
+    await p.fill({ steps: [{ prompt: "Expected graduation year", kind: "text", content: "2027", required: true }] });
+    expect(p.value("#g")).toBe("2027");
+  });
+
   it('a years field answered "8 years and 6 months" gets 8.5, and "A year and a half" 1.5 (#2314)', async () => {
     for (const [content, want] of [["8 years and 6 months", "8.5"], ["A year and a half", "1.5"]]) {
       const p = page(`<label for="y">Years of experience</label><input id="y" type="number" step="any">`);
@@ -1134,11 +1166,63 @@ describe("extension probe and submit watch", () => {
     expect(log[0]).toMatchObject({ ok: true, how: "typed" });
   });
 
+  it.each([
+    ["month", "Graduation date", "May 2025", "2025-05"],
+    ["month", "Available from", "2027-01-15", "2027-01"],
+    ["datetime-local", "Earliest start", "January 15, 2027", "2027-01-15T00:00"],
+  ])("a %s field labeled %s gets %s in its own format (#2498)", async (type, label, content, want) => {
+    const p = page(`<label for="d">${label}</label><input id="d" type="${type}">`);
+    const log = await p.fill({ steps: [{ prompt: label, kind: "text", content, required: true }] });
+    expect(p.value("#d")).toBe(want);
+    expect(log[0]).toMatchObject({ ok: true, how: "typed" });
+  });
+
+  it("a month field with no date in the answer is not filled (#2498)", async () => {
+    const p = page(`<label for="d">Graduation date</label><input id="d" type="month">`);
+    const log = await p.fill({ steps: [{ prompt: "Graduation date", kind: "text", content: "Open to discuss", required: true }] });
+    expect(p.value("#d")).toBe("");
+    expect(log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
+  });
+
   it("a date field with no time in the answer is not filled (#1242, #2021)", async () => {
     const p = page(`<label for="d">Earliest start date</label><input id="d" type="date">`);
     const log = await p.fill({ steps: [{ prompt: "Earliest start date", kind: "text", content: "Open to discuss", required: true }] });
     expect(p.value("#d")).toBe("");
     expect(log[0]).toMatchObject({ ok: false, how: "date field, answer is not a date" });
+  });
+
+  it("a slider gets the answer's number, and one it can't hold is not filled (#2499)", async () => {
+    const p = page(
+      `<label for="a">Years of experience</label><input id="a" type="range" min="0" max="20"><label for="b">Years managing people</label><input id="b" type="range" min="0" max="20"><label for="c">How would you rate your SQL? (1-10)</label><input id="c" type="range" min="1" max="10" value="1">`,
+    );
+    const log = await p.fill({
+      steps: [
+        { prompt: "Years of experience", kind: "text", content: "7 years", required: true },
+        { prompt: "Years managing people", kind: "text", content: "25", required: true },
+        { prompt: "How would you rate your SQL? (1-10)", kind: "text", content: "8 out of 10", required: true },
+      ],
+    });
+    expect(p.value("#a")).toBe("7");
+    expect(log.map((l) => [l.ok, l.how])).toEqual([
+      [true, "typed"],
+      [false, "field rejected the answer"],
+      [true, "typed"],
+    ]);
+    expect(p.value("#c")).toBe("8");
+  });
+
+  it("a colour field that changes the answer is not filled (#2499)", async () => {
+    const p = page(`<label for="a">Favourite colour</label><input id="a" type="color"><label for="b">Brand colour</label><input id="b" type="color">`);
+    const log = await p.fill({
+      steps: [
+        { prompt: "Favourite colour", kind: "text", content: "Blue", required: true },
+        { prompt: "Brand colour", kind: "text", content: "#1A2B3C", required: true },
+      ],
+    });
+    expect(log.map((l) => [l.ok, l.how])).toEqual([
+      [false, "field rejected the answer"],
+      [true, "typed"],
+    ]);
   });
 
   it("a field that drops what was typed is never called typed (#1242)", async () => {

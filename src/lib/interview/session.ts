@@ -215,6 +215,8 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
     const n0 = out.next;
     console.info("[interview] refused", { type: n0.type, topic: n0.topic, why: why0 || "topic" });
     const refused = [n0.topic];
+    // Every refused try, so a new topic refused only for a known number can still be asked as a story (walkthrough 12-18).
+    const tries: InterviewTurnOut["next"][] = [n0];
     let why = why0;
     let next: InterviewTurnOut["next"] = { type: "done", topic: "", question: "", why: "", closest: "" };
     // A new person's first question gets one more try: two refusals in a row left them with "every gap" and no question.
@@ -228,12 +230,16 @@ async function interviewStep(userId: string, answered: { turn: Turn; root: Turn;
       }
       console.info("[interview] refused again", { type: retry.next.type, topic: retry.next.topic, why: w || "topic" });
       refused.push(retry.next.topic);
+      tries.push(retry.next);
       why = w;
     }
     // A new topic refused only for asking a number the resume gives is still a gap: ask it as a story, so a new
-    // account doesn't open the interview to "That's every gap" (#1662).
-    if (next.type === "done" && n0.type === "new_topic" && n0.topic.trim() && asksWhatIsKnown(n0.question, n0.closest ?? "", known)) {
-      const story = { type: "new_topic" as const, topic: n0.topic, question: storyQuestion(n0.topic), why: n0.why, closest: "" };
+    // account doesn't open the interview to "That's every gap" (#1662). Any try counts: a refused follow-up then a
+    // refused new topic ended the interview after one answer (walkthrough 12-17 and 12-18).
+    for (const t of tries) {
+      if (next.type !== "done") break;
+      if (t.type !== "new_topic" || !t.topic.trim() || !asksWhatIsKnown(t.question, t.closest ?? "", known)) continue;
+      const story = { type: "new_topic" as const, topic: t.topic, question: storyQuestion(t.topic), why: t.why, closest: "" };
       if (refusal(story) === null) next = story;
     }
     out = { facts: out.facts, backs: out.backs, next };

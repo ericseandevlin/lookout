@@ -39,6 +39,40 @@ describe("cover letter strategies (#738)", () => {
     expect(fittingStory([story("health")], "Health care benefits and health care coverage. Dental care and vision care.")).toBeNull();
   });
 
+  it("does not count perks that name a theme (#2394)", () => {
+    expect(fittingStory([story("health")], "Comprehensive health, dental, and vision coverage. Mental health support.")).toBeNull();
+    expect(fittingStory([story("health")], "100% employer-paid health care. Free mental health days.")).toBeNull();
+    expect(fittingStory([story("family")], "Generous parental leave. Family health coverage. Fertility and family-forming benefits.")).toBeNull();
+    expect(fittingStory([story("education")], "Learning stipend. Tuition reimbursement for continued education. Education assistance program.")).toBeNull();
+    expect(fittingStory([story("finance")], "Competitive pay and 401(k) match. Financial wellness program. Equity and financial planning support.")).toBeNull();
+    expect(fittingStory([story("entertainment")], "Monthly streaming stipend and gaming nights. A game night every Friday.")).toBeNull();
+  });
+
+  it("still fits a company that works in the theme beside those perks (#2394)", () => {
+    expect(fittingStory([story("health")], "We run mental health clinics for teen patients. Plus health, dental, and vision coverage.")?.id).toBe("s1");
+    expect(fittingStory([story("education")], "An online school for adult learners. Tuition reimbursement for continued education.")?.id).toBe("s1");
+    expect(fittingStory([story("finance")], "Payments and investing for everyone. Financial wellness program.")?.id).toBe("s1");
+    expect(fittingStory([story("family")], "We help parents and families find childcare. Family health coverage.")?.id).toBe("s1");
+  });
+
+  it("does not count the equal opportunity notice as an accessibility company (#2420)", () => {
+    const eeo =
+      "Senior Backend Engineer. Build payment APIs in Go and Postgres.\nAcme is an equal opportunity employer. We do not discriminate on the basis of race, religion, sex, national origin, disability, or veteran status. We are committed to an inclusive workplace.";
+    expect(fittingStory([story("accessibility")], eeo)).toBeNull();
+    expect(suggestStrategy({ title: "Backend Engineer", text: eeo }, [story("accessibility")]).strategy).toBe("match");
+    expect(
+      fittingStory(
+        [story("accessibility")],
+        "Applicants with disabilities may request a reasonable accommodation. Acme provides equal employment opportunities without regard to disability. We foster an inclusive culture.",
+      ),
+    ).toBeNull();
+  });
+
+  it("still fits an accessibility company beside its equal opportunity notice (#2420)", () => {
+    const text = "We build assistive tech for people with disabilities. Accessibility is our product. Acme is an equal opportunity employer and does not discriminate on the basis of disability.";
+    expect(fittingStory([story("accessibility")], text)?.id).toBe("s1");
+  });
+
   it("counts healthcare and hospitals as health words (#942)", () => {
     expect(fittingStory([story("health")], "We build software for hospitals. Our healthcare platform runs in 40 states.")?.id).toBe("s1");
     expect(fittingStory([story("health")], "Healthcare benefits and healthcare insurance. Healthcare, dental and vision.")).toBeNull();
@@ -48,6 +82,13 @@ describe("cover letter strategies (#738)", () => {
     expect(suggestStrategy({ title: "Senior Design Engineer", text: "Build things." }, []).strategy).toBe("proof");
     expect(suggestStrategy({ title: "Director, UX Engineering", text: "Build things." }, []).strategy).toBe("proof");
     expect(suggestStrategy({ title: "Design Engineer", text: "Build things." }, []).strategy).toBe("match");
+  });
+
+  it("reads 'Staff' as senior only on the engineering, design and research ladders (#2421)", () => {
+    for (const title of ["Staff Engineer", "Staff Software Engineer", "Staff Product Designer", "Staff Data Scientist", "Staff Product Manager"])
+      expect(suggestStrategy({ title, text: "Build things." }, []).strategy).toBe("proof");
+    for (const title of ["Staff Accountant", "Staff Nurse, Med/Surg", "Staff Writer", "Staff Pharmacist"])
+      expect(suggestStrategy({ title, text: "Do the work." }, []).strategy).toBe("match");
   });
 
   it("checks strategy names", () => {

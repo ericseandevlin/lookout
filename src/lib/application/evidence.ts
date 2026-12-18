@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { decodeEntities } from "@/lib/ai/entities";
 import type { ApplicationReport, SkillNote } from "@/lib/db/schema";
-import { hasKeyword, shortWordAt } from "./draft";
+import { aliasForms, hasKeyword, shortWordAt } from "./draft";
 import { isJunkKeyword, postingBody, postingTitle } from "./posting";
 import { parseDraft, roleParts } from "./resumeLayout";
 
@@ -143,6 +143,53 @@ export function otherNumber(term: string): string | null {
 }
 
 /**
+ * A Title Case keyword in the other number, written as plain words in the line (#2653): "Design Systems" is backed by
+ * "built the design system", "Data Visualization" by "Data visualizations for execs". The line must write the words in
+ * lowercase, except a first word that starts the line or a sentence, so "the Microsoft team" never backs "Microsoft Teams".
+ */
+export function titleOtherNumber(line: string, term: string): boolean {
+  const words = term.trim().split(/\s+/);
+  const small = /^(?:a|an|and|as|for|in|of|on|or|the|to|with)$/;
+  if (words.length < 2 || !words.every((w, i) => /^[A-Z][a-z]+$/.test(w) || (i > 0 && small.test(w)))) return false;
+  const other = otherNumber(term.toLowerCase());
+  if (!other) return false;
+  // Its other name too (#2656): "Large Language Models" is backed by "shipped LLM features", as "large language models" is.
+  for (const form of [other, ...aliasForms(other)]) {
+    const parts = form.split(" ");
+    const re = new RegExp(`(?<![A-Za-z0-9])${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s-]+")}(?![A-Za-z0-9])`, "gi");
+    for (const m of line.matchAll(re)) {
+      const got = m[0].split(/[\s-]+/);
+      const starts = /(?:^|[.!?:;•]\s*|^\s*[-*]\s*)$/.test(line.slice(0, m.index));
+      // A plain word in lowercase; a short name ("LLM", "CRM") also in capitals, and one the table writes in capitals ("AI") only so.
+      const ok = (w: string, i: number) =>
+        /[A-Z]/.test(parts[i]) ? w === parts[i] : w === w.toLowerCase() || (i === 0 && starts) || (form !== other && !other.split(" ").includes(parts[i]) && w === w.toUpperCase());
+      if (got.length === parts.length && got.every(ok)) return true;
+    }
+  }
+  return false;
+}
+
+/** "X testing" as "X test" and "X tests", and "X test" or "X tests" as "X testing" (#2528). Empty for any other keyword. */
+export function testForms(term: string): string[] {
+  const m = /^(.*\S\s+)(testing|tests?)$/i.exec(term.trim());
+  if (!m) return [];
+  return /^testing$/i.test(m[2]) ? [`${m[1]}test`, `${m[1]}tests`] : [`${m[1]}testing`];
+}
+
+/**
+ * An acronym of three capitals or more in the other number (#2535): "APIs" for "API", "KPI" for "KPIs", "REST APIs" for
+ * "REST API". Only as the last word and only with a lowercase "s", so "AWS" and "SaaS" stay exact, and never two letters,
+ * so "IT" is not "its". Null for any other keyword.
+ */
+export function acronymNumber(term: string): string | null {
+  const m = /^(.*\s)?([A-Z]{3,})(s?)$/.exec(term.trim());
+  if (!m) return null;
+  const [, head = "", acronym, s] = m;
+  if (s) return `${head}${acronym}`;
+  return /S$/.test(acronym) ? null : `${head}${acronym}s`;
+}
+
+/**
  * The person's own line that backs a term, or null. Their note for that skill first (their words for
  * exactly this), then a resume line that names the term, then the line the model cited, but only if
  * that line really is in their resume or notes today.
@@ -157,6 +204,14 @@ export function namesKeyword(line: string, term: string) {
   // One or many of the same thing: "built the construction cost estimate" backs "construction cost estimates" (#1662).
   const other = otherNumber(term);
   if (other && hasKeyword(line, other)) return true;
+  // The same in Title Case, as postings write keywords: "built the design system" backs "Design Systems" (#2653).
+  if (titleOtherNumber(line, term)) return true;
+  // The act and the thing: "ran usability tests" backs "usability testing", and "usability testing" backs "usability tests"
+  // (#2528). Only the last word, and only after at least one other word, so "Testing" alone stays exact.
+  if (testForms(term).some((t) => hasKeyword(line, t))) return true;
+  // An acronym in the other number: "built REST APIs" backs "REST API", and "an API" backs "APIs" (#2535).
+  const acronym = acronymNumber(term);
+  if (acronym && hasKeyword(line, acronym)) return true;
   // "US GAAP" is the GAAP a US resume means: "GAAP, SOX controls" backs it (2026-12-10 walkthrough). Only an acronym after it.
   const us = /^u\.?s\.?\s+([A-Z]{3,})$/i.exec(term.trim());
   if (us && us[1] === us[1].toUpperCase() && hasKeyword(line, us[1])) return true;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWERS_SYSTEM, RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
+import { ANSWERS_SYSTEM, RESUME_SYSTEM, answersPrompt, resumePrompt, todayLine, linkedinUrl, withLinkedin, checkAnswer, fillField, middleNameAsk, hasKeyword, shortWordAt, keywordReport, newNumbers, resumeNote, type DraftInputs } from "./draft";
 
 const inp: DraftInputs = {
   name: "Maya Ortiz Reyes",
@@ -21,6 +21,21 @@ describe("fillField", () => {
     expect(fillField("LinkedIn Profile", inp)?.content).toBe("https://www.linkedin.com/in/maya");
   });
 
+  it("fills Full Legal Name from the account and asks for a middle name or initial (#2472)", () => {
+    expect(fillField("Full Legal Name", inp)?.content).toBe("Maya Ortiz Reyes");
+    expect(fillField("Full Legal Name*", inp)?.content).toBe("Maya Ortiz Reyes");
+    expect(fillField("Full legal name of your current employer", inp)).toBeNull();
+    expect(fillField("Middle Initial", inp)).toBeNull();
+    for (const l of ["Middle Initial", "Middle Name (optional)", "Middle initial:"]) {
+      const a = middleNameAsk(l);
+      expect(a?.content).toBe("");
+      expect(a?.question).toMatch(/Leave it empty if you have none/);
+    }
+    expect(middleNameAsk("Middle Initial:")?.question).toContain('"Middle Initial"');
+    expect(middleNameAsk("Middle school attended")).toBeNull();
+    expect(middleNameAsk("First Name")).toBeNull();
+  });
+
   it("fills legal, given and family name labels from the account (#1489)", () => {
     expect(fillField("Legal First Name", inp)?.content).toBe("Maya");
     expect(fillField("Legal Last Name *", inp)?.content).toBe("Ortiz Reyes");
@@ -29,6 +44,25 @@ describe("fillField", () => {
     expect(fillField("Family Name", inp)?.content).toBe("Ortiz Reyes");
     expect(fillField("Surname", inp)?.content).toBe("Ortiz Reyes");
     expect(fillField("Zip Code", inp)).toBeNull();
+  });
+
+  it("fills one field for first and last name with the whole name, in the label's order (#2448)", () => {
+    for (const label of ["First Name / Last Name", "First Name, Last Name", "Given Name / Surname *"]) expect(fillField(label, inp)?.content, label).toBe("Maya Ortiz Reyes");
+    expect(fillField("Last Name, First Name", inp)?.content).toBe("Ortiz Reyes, Maya");
+    expect(fillField("Last Name / Family Name", inp)?.content).toBe("Ortiz Reyes");
+    expect(fillField("Surname/Last Name", inp)?.content).toBe("Ortiz Reyes");
+    expect(fillField("First Name / Last Name", { ...inp, name: "Maya" })?.content).toBe("Maya");
+    expect(fillField("Legal First Name and Last Name", inp)?.content).toBe("Maya Ortiz Reyes");
+  });
+
+  it("leaves a first-and-last-name field for someone else to the model (#2450)", () => {
+    for (const label of [
+      "Emergency contact first name and last name",
+      "Reference 1: First Name / Last Name",
+      "Supervisor's first name and last name",
+      "Is your last name different from the first name on your ID?",
+    ])
+      expect(fillField(label, inp), label).toBeNull();
   });
 
   it("fills a full-name label that carries a required marker (#817)", () => {
@@ -66,6 +100,110 @@ describe("withLinkedin (#736)", () => {
 });
 
 describe("keywords", () => {
+  it("backs .NET with ASP.NET and VB.NET (#2593)", () => {
+    expect(hasKeyword("Built payment APIs in ASP.NET Core and C# for 3 million users", ".NET")).toBe(true);
+    expect(hasKeyword("Built APIs in ASP.NET MVC", ".NET")).toBe(true);
+    expect(hasKeyword("Built services in VB.NET.", ".NET")).toBe(true);
+    expect(hasKeyword("Moved the app to ASP.NET Core", ".NET Core")).toBe(true);
+    // Not the bare word, and not the reverse: ".NET" alone doesn't back "ASP.NET".
+    expect(hasKeyword("Visited the site example.com and the net", ".NET")).toBe(false);
+    expect(hasKeyword("Built services in .NET", "ASP.NET")).toBe(false);
+  });
+
+  it("matches a JavaScript tool written with .js or JS (#2484)", () => {
+    expect(hasKeyword("Used React.js and Redux", "React")).toBe(true);
+    expect(hasKeyword("Built ReactJS apps", "React")).toBe(true);
+    expect(hasKeyword("Built UI in Vue.js.", "Vue")).toBe(true);
+    expect(hasKeyword("Shipped NodeJS APIs", "Node.js")).toBe(true);
+    expect(hasKeyword("Shipped Node.js APIs", "NodeJS")).toBe(true);
+    expect(hasKeyword("Shipped Node.js APIs", "node.js")).toBe(true);
+    // Not the bare name for an X.js keyword, and not a word that only starts the same.
+    expect(hasKeyword("Planned the next release", "Next.js")).toBe(false);
+    expect(hasKeyword("Ran Express delivery", "Express.js")).toBe(false);
+    expect(hasKeyword("Reactive programming", "React")).toBe(false);
+    expect(hasKeyword("Used Angular", "AngularJS")).toBe(false);
+  });
+
+  it("matches another common name for the same tool (#2539)", () => {
+    expect(hasKeyword("Built on Postgres", "PostgreSQL")).toBe(true);
+    expect(hasKeyword("Built on PostgreSQL", "Postgres")).toBe(true);
+    expect(hasKeyword("Deployed to K8s", "Kubernetes")).toBe(true);
+    expect(hasKeyword("Ran Kubernetes clusters", "K8s")).toBe(true);
+    expect(hasKeyword("Wrote Golang services", "Go")).toBe(true);
+    expect(hasKeyword("Wrote Go services", "Golang")).toBe(true);
+    expect(hasKeyword("Ran workloads on Google Cloud Platform", "GCP")).toBe(true);
+    expect(hasKeyword("Ran workloads on GCP", "Google Cloud")).toBe(true);
+    expect(hasKeyword("Moved to Amazon Web Services", "AWS")).toBe(true);
+    expect(hasKeyword("Designed RESTful APIs", "REST APIs")).toBe(true);
+    expect(hasKeyword("Designed REST APIs", "RESTful APIs")).toBe(true);
+    expect(hasKeyword("Owned the CICD pipelines", "CI/CD")).toBe(true);
+    expect(hasKeyword("Owned the CI/CD pipelines", "CICD")).toBe(true);
+    expect(hasKeyword("Modeled in MS Excel", "Microsoft Excel")).toBe(true);
+    expect(hasKeyword("Modeled in Microsoft Excel", "MS Excel")).toBe(true);
+    expect(hasKeyword("Led user experience design", "UX design")).toBe(true);
+    expect(hasKeyword("Led UX design", "user experience design")).toBe(true);
+    expect(hasKeyword("Ran a11y audits", "accessibility")).toBe(true);
+    expect(hasKeyword("Built ML models", "machine learning")).toBe(true);
+    expect(hasKeyword("Built machine learning models", "ML")).toBe(true);
+    expect(hasKeyword("Shipped AI features", "artificial intelligence")).toBe(true);
+    expect(hasKeyword("Shipped artificial intelligence features", "AI")).toBe(true);
+    expect(hasKeyword("Shipped AI-driven search", "Artificial Intelligence")).toBe(true);
+    // Not plain English, and not a part of another word.
+    expect(hasKeyword("Ready to go live", "Golang")).toBe(false);
+    expect(hasKeyword("Mixed 500 mL batches", "machine learning")).toBe(false);
+    expect(hasKeyword("Said hi to the team", "artificial intelligence")).toBe(false);
+    expect(hasKeyword("Took a rest day", "RESTful")).toBe(false);
+    expect(hasKeyword("Earned an MS in HCI", "Microsoft Excel")).toBe(false);
+    expect(hasKeyword("Built on MySQL", "Postgres")).toBe(false);
+    expect(hasKeyword("Designed the UI kit", "user experience")).toBe(false);
+  });
+
+  it("matches an acronym and its spelled-out name (#2652)", () => {
+    expect(hasKeyword("Led search engine optimization for the marketing site", "SEO")).toBe(true);
+    expect(hasKeyword("Owned SEO for 40 product pages", "Search Engine Optimization")).toBe(true);
+    expect(hasKeyword("Owned SEO for 40 product pages", "SEO strategy")).toBe(false);
+    expect(hasKeyword("Set the search engine optimization strategy", "SEO strategy")).toBe(true);
+    expect(hasKeyword("Built natural language processing pipelines", "NLP")).toBe(true);
+    expect(hasKeyword("Built NLP pipelines", "Natural Language Processing")).toBe(true);
+    expect(hasKeyword("Shipped features on large language models", "LLMs")).toBe(true);
+    expect(hasKeyword("Shipped features on LLMs", "Large Language Models")).toBe(true);
+    expect(hasKeyword("Built a large language model evaluation suite", "LLM")).toBe(true);
+    expect(hasKeyword("Integrated our customer relationship management system", "CRM")).toBe(true);
+    expect(hasKeyword("Ran quality assurance for releases", "QA")).toBe(true);
+    expect(hasKeyword("Ran QA for releases", "Quality Assurance")).toBe(true);
+    expect(hasKeyword("Practiced test-driven development", "TDD")).toBe(true);
+    expect(hasKeyword("Built software as a service products", "SaaS")).toBe(true);
+    expect(hasKeyword("Built SaaS products", "Software as a Service")).toBe(true);
+    expect(hasKeyword("MS in Human-Computer Interaction", "HCI")).toBe(true);
+    expect(hasKeyword("MS in HCI", "Human-Computer Interaction")).toBe(true);
+    // Iowa is not information architecture.
+    expect(hasKeyword("Product Designer, Des Moines, IA", "Information Architecture")).toBe(false);
+  });
+
+  it("matches a slash pair written in the other order (#2540)", () => {
+    expect(hasKeyword("Led UI/UX design for the app", "UX/UI design")).toBe(true);
+    expect(hasKeyword("Led UX/UI design for the app", "UI/UX design")).toBe(true);
+    expect(hasKeyword("Led UX / UI design", "UI/UX")).toBe(true);
+    expect(hasKeyword("Ran Scrum/Agile ceremonies", "Agile/Scrum")).toBe(true);
+    // Both parts, in either order, side by side.
+    expect(hasKeyword("Led UX design", "UI/UX design")).toBe(false);
+    expect(hasKeyword("Led UX research and UI design", "UI/UX")).toBe(false);
+  });
+
+  it("matches a name ending in an acronym or number split or closed up (#2529)", () => {
+    expect(hasKeyword("Built dashboards in PowerBI", "Power BI")).toBe(true);
+    expect(hasKeyword("Built dashboards in Power BI", "PowerBI")).toBe(true);
+    expect(hasKeyword("Kept SOC2 compliance", "SOC 2")).toBe(true);
+    expect(hasKeyword("Kept SOC 2 compliance", "SOC2")).toBe(true);
+    expect(hasKeyword("Ran Office365 migration", "Office 365")).toBe(true);
+    expect(hasKeyword("Ran ISO 27001 audits", "ISO27001")).toBe(true);
+    // Only at that point, and not a plain two-word name or a camel-case word.
+    expect(hasKeyword("Built dashboards in Power", "Power BI")).toBe(false);
+    expect(hasKeyword("Kept SOC compliance", "SOC2")).toBe(false);
+    expect(hasKeyword("Wrote Type Script", "TypeScript")).toBe(false);
+    expect(hasKeyword("Built a database", "data base")).toBe(false);
+  });
+
   it("matches whole words, ignoring case and punctuation", () => {
     expect(hasKeyword("Led design systems at scale.", "Design Systems")).toBe(true);
     // A compound hyphenated on one side and closed on the other (#2278).
@@ -136,6 +274,16 @@ describe("keywordReport with the person's picks", () => {
   });
 });
 
+describe("keywordReport counts a keyword in the other number (#2656)", () => {
+  it("counts 'LLM' for 'large language models' and 'Large Language Models'", () => {
+    const r = keywordReport("Shipped LLM features.", "Shipped LLM features. Built the design system.", { keywords: ["large language models", "Large Language Models", "Design Systems"], resume: "", changes: [], notes: [] });
+    expect(r).toEqual([
+      { term: "large language models", before: true, after: true },
+      { term: "Design Systems", before: false, after: true },
+    ]);
+  });
+});
+
 describe("keywordReport with the posting", () => {
   it("drops keywords that aren't in the posting (invented or planted)", () => {
     const r = keywordReport("Led design systems.", "Led design systems and pomegranate work.", { keywords: ["design systems", "pomegranate"], resume: "", changes: [], notes: [] }, "We need design systems leadership.");
@@ -144,6 +292,16 @@ describe("keywordReport with the posting", () => {
 });
 
 describe("newNumbers", () => {
+  it("reads 'doubled', 'tripled' and 'halved' in the master as 2x, 3x and 50% (#2594)", () => {
+    expect(newNumbers("- Doubled trial-to-paid conversion in 2023", "- Drove 2x trial-to-paid conversion in 2023")).toEqual([]);
+    expect(newNumbers("- Tripled pipeline in a year", "- Grew pipeline 3x in a year")).toEqual([]);
+    expect(newNumbers("- Halved build times", "- Cut build times 50%")).toEqual([]);
+    expect(newNumbers("- Cut build times in half", "- Cut build times by 50%")).toEqual([]);
+    // The master side only: a draft's "doubled" doesn't excuse its own "3x".
+    expect(newNumbers("- Doubled pipeline", "- Grew pipeline 3x")).toEqual(["3x"]);
+    expect(newNumbers("- Grew pipeline", "- Doubled pipeline to 3x")).toEqual(["3x"]);
+  });
+
   it("flags numbers the master resume never had, not years", () => {
     const master = "Grew revenue 40% to $2.5M across 12 teams, 2019 to 2024.";
     expect(newNumbers(master, "Grew revenue 40% to $2.5M across 12 teams.")).toEqual([]);

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import type { RunReport } from "@/lib/db/schema";
 import type { RunInfo } from "@/lib/types";
-import { addedCopy, dropLine, noNewBody } from "@/lib/agent/runOutcome";
+import { addedCopy, dropLine, linkFailure, noNewBody, noPostingsBody } from "@/lib/agent/runOutcome";
 import { USER_CAP_MESSAGE } from "@/lib/spend";
 import { Body, Dismiss, Eyebrow, Shell, Title, primaryBtn } from "./Banner";
 import { CheckIcon, XIcon } from "./icons";
@@ -135,12 +135,12 @@ export function Finished({ run, onDismiss, onRetry, retrying, retryError }: { ru
       ? addedCopy(run.added, run.trigger === "url").title
       : run.trigger === "url" ? "That posting is already on your board" : "No new finds this time";
   const body = failed
-    ? run.error || "Something went wrong."
+    ? run.trigger === "url" ? linkFailure(run.error) : run.error || "Something went wrong."
     : run.added
       ? addedCopy(run.added, run.trigger === "url").body
       : run.found || run.report?.tally?.known || run.report?.tally?.unscored
         ? noNewBody(run.found, run.report?.tally, run.trigger === "url")
-        : "Nothing new matched your profile. It'll look again on your schedule.";
+        : noPostingsBody(run.report?.read, run.report?.tally);
   return (
     <Shell>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>

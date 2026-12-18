@@ -214,7 +214,11 @@ export async function newConfirmation(page: ConfirmPage, seen: string[], wait: {
  * uses nothing from this file.
  */
 export const isPhoneCountry = (e: Element) => {
-  const all = Array.from(e.ownerDocument.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=combobox]"));
+  // A hidden helper input is no neighbor: react-select puts `<input required tabindex="-1" aria-hidden="true">` between a
+  // required phone's picker and the number (#2699).
+  const all = Array.from(e.ownerDocument.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=combobox]")).filter(
+    (c) => c === e || (c.getAttribute("aria-hidden") !== "true" && c.getAttribute("tabindex") !== "-1"),
+  );
   const i = all.indexOf(e);
   if (i < 0) return false;
   const names: string[] = [];
@@ -223,7 +227,8 @@ export const isPhoneCountry = (e: Element) => {
     const text = !c ? "" : ((c as HTMLInputElement).labels?.[0]?.textContent ?? (by ? c.ownerDocument.getElementById(by.split(" ")[0])?.textContent : null) ?? c.getAttribute("aria-label") ?? "");
     names.push(text.replace(/\s+/g, " ").trim().toLowerCase());
   }
-  if (!/^country\s*\*?$/.test(names[0])) return false;
+  // With any mark labelIs takes: "*", Lever's "✱", "(required)" or "(optional)", as the extension reads it (#2697).
+  if (!/^country\s*(?:\*|✱|\((?:required|optional)\))?$/.test(names[0])) return false;
   return [all[i - 1], all[i + 1]].some((c, k) => !!c && (c.getAttribute("type") === "tel" || /^(?:(?:mobile|cell(?:ular)?|home|primary) )?phone\b/.test(names[k + 1])));
 };
 
@@ -243,7 +248,7 @@ async function exactControl(page: Page, prompt: string, nth = 0) {
  * the picker beside the phone, and only if the question went to another control (#1505).
  */
 async function phoneCountry(page: Page, country: FillStep[], want: string): Promise<{ ok: boolean; how: string } | null> {
-  const boxes = page.getByRole("combobox", { name: /^country\*?$/i });
+  const boxes = page.getByRole("combobox", { name: /^country\s*(?:\*|✱|\((?:required|optional)\))?$/i });
   let box = boxes.first();
   if (country.length) {
     const n = await boxes.count();
@@ -292,6 +297,9 @@ async function overMax(field: ReturnType<Page["getByLabel"]>, text: string) {
   const max = await field.evaluate((e) => (e as HTMLInputElement).maxLength).catch(() => -1);
   return typeof max === "number" && max > 0 && text.length > max ? `answer is ${text.length} characters, the field takes ${max}` : null;
 }
+
+/** Text for a one-line box: each run of line breaks, with the spaces around it, is one space, as in the extension (#2500). */
+export const oneLine = (t: string) => (/[\r\n]/.test(t) ? t.replace(/[^\S\r\n]*[\r\n]+\s*/g, " ").trim() : t);
 
 /** The text box labeled with a cover letter prompt, or null: a textarea or a plain text input, never an upload. */
 async function letterBox(page: Page, prompt: string) {
@@ -363,9 +371,11 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
       const typeLetter = async () => {
         const text = letter && s.content.trim() ? await letterBox(page, s.prompt) : null;
         if (!text) return null;
-        const long = await overMax(text, s.content);
+        // A one-line box drops line breaks and runs the words together (#2500).
+        const content = (await text.evaluate((e) => e.tagName === "INPUT")) ? oneLine(s.content) : s.content;
+        const long = await overMax(text, content);
         if (long) return { ok: false, how: long };
-        await text.fill(s.content);
+        await text.fill(content);
         return { ok: true, how: "typed the letter" };
       };
       if (!own) {
@@ -499,22 +509,27 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
       return { ok: true, how: `picked ${lines.length} options` };
     }
     // A number field takes only a number: Playwright throws on "$165,000", so fill its first number (#1140).
-    if (/^input:number:/.test(tag)) {
+    // A slider takes the same number: Playwright throws on "7 years", and on a number the slider can't hold (#2499).
+    if (/^input:(number|range):/i.test(tag)) {
       const n = numberIn(s.content, s.prompt);
       if (!n) return { ok: false, how: "number field, answer has no number" };
       await field.fill(n);
       return { ok: true, how: "typed" };
     }
     // A date field takes only yyyy-mm-dd: Playwright throws "Malformed value" on "12/01/2026" (#1242).
-    if (/^input:date:/.test(tag)) {
+    // A month or date-time picker takes the same date cut or padded to its format: "2025-05", "2027-01-15T00:00" (#2498).
+    const dateType = /^input:(date|month|datetime-local):/i.exec(tag)?.[1].toLowerCase();
+    if (dateType) {
       const d = dateAnswer(s.content);
       if (!d) return { ok: false, how: "date field, answer is not a date" };
-      await field.fill(d);
+      await field.fill(dateType === "month" ? d.slice(0, 7) : dateType === "datetime-local" ? `${d}T00:00` : d);
       return { ok: true, how: "typed" };
     }
-    const long = await overMax(field, s.content);
+    // A one-line box drops line breaks and runs the words together: "Boston\nRemote" went in as "BostonRemote" (#2500).
+    const content = tag.startsWith("input:") ? oneLine(s.content) : s.content;
+    const long = await overMax(field, content);
     if (long) return { ok: false, how: long };
-    await field.fill(s.content);
+    await field.fill(content);
     return { ok: true, how: "typed" };
   } catch (e) {
     return { ok: false, how: e instanceof Error ? e.message.split("\n")[0].slice(0, 120) : "error" };
@@ -529,6 +544,10 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
  * "And" joins the ends like "to": "Between 150 and 170k" is 150000 (#1851). "1,2 Mio", "1.2 mil" and "25 lakh" are
  * 1200000, 1200000 and 2500000 (#1863). "Mid 170s" is 175000 (#2090).
  */
+// Money in the answer: a sign, an ISO code or a written currency.
+const CURRENCY = /[$€£¥₹]|\b(?:EUR|CHF|GBP|USD|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|BRL|MXN|ZAR|INR|JPY|SGD|HKD)\b|\b(?:euros?|francs?|pounds?|dollars?|kr|zł|Kč)(?![\p{L}])/iu;
+// "3.857" is thousands only beside money, or written as only thousands are: "90.000", "1.250.000", "5.000,00", "5.000,-".
+const dotThousands = (n: string, money: boolean) => money || n.includes(",") || n.split(".").length > 2 || n.split(".")[0].length > 1;
 const DOT_THOUSANDS = /(?<![\d.,])\d{1,3}(?:\.\d{3})+(?:,\d{1,2}|,-{1,2})?(?![\d.,]|\s?[kKmM]\b)/g;
 // A space, no-break space, narrow no-break space or apostrophe between groups of three is thousands too: "150 000 €" and
 // "CHF 150'000" are 150000, not 150 (#1752). The curly apostrophe a phone or Word types counts the same ("CHF 150’000"),
@@ -591,7 +610,9 @@ export const numberAnswer = (t: string) => {
   t = decades(bigUnits(halves(numberWords(t))));
   // Dots grouped in threes are thousands, as written in much of Europe: "€90.000" is 90000 and "90.000,00 €" too, not 90
   // (#1747). "3.5", "$95.50" and "$2.300K" keep their decimal point.
-  t = t.replace(DOT_THOUSANDS, (n) => n.split(",")[0].replace(/\./g, ""));
+  // A lone "3.857" with one digit before it and no money in the text is a decimal, as a GPA is written (#2554).
+  const money = CURRENCY.test(t);
+  t = t.replace(DOT_THOUSANDS, (n) => (dotThousands(n, money) ? n.split(",")[0].replace(/\./g, "") : n));
   t = t.replace(SPACE_THOUSANDS, (n) => n.split(",")[0].replace(/[ \u00a0\u202f'\u2019]/g, ""));
   // A lone comma before one or two digits is a decimal point: "7,5" is 7.5 and "$85,50" is 85.50, not 75 or 8550 (#2118).
   t = t.replace(DECIMAL_COMMA, "$1.$2");
@@ -606,6 +627,9 @@ export const numberAnswer = (t: string) => {
   return Number(n) < 1000 && top >= 1000 && Number(n) * 1000 <= top && Number(n) * 2000 >= top ? String(Number(n) * 1000) : n;
 };
 
+const CALENDAR_YEAR =
+  /\b(?:what|which) year\b|\byear (?:of (?:birth|graduation|completion)|you (?:graduated|were born|finished|completed|started))\b|\b(?:graduation|grad|birth|completion|start|starting|degree|class) year\b/i;
+
 /**
  * The number for a number field, in the unit its question asks (#2311): "How many years of experience?" answered "18 months"
  * is 1.5, not 18, and a months question answered "2 years" is 24. Only durations: a rate ("per month", "a year", "/yr") or
@@ -619,11 +643,13 @@ export function numberIn(t: string, prompt: string, now = new Date()) {
   if (!numberAnswer(t)) t = String(t || "").replace(A_YEAR, (_, u: string, half: string | undefined) => `${half ? "1.5" : "1"} ${u}`);
   const n = numberAnswer(t);
   const unitOf = (s: string) => {
-    const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?)\b/i);
+    const m = String(s || "").match(/(?<!\b(?:per|a|an|each|every)\s+|\/\s*)\b(years?|yrs?|months?|mos?|weeks?|wks?|days?)\b/i);
     return m ? m[1][0].toLowerCase() : null;
   };
-  const asked = unitOf(prompt), given = unitOf(t);
-  const perYear: Record<string, number> = { y: 1, m: 12, w: 52 };
+  // A question that asks for a calendar year ("Graduation year", "What year did you graduate?", "Year of birth") wants the
+  // year itself, not a count in years, so a lone 2027 is the answer (#2427).
+  const asked = CALENDAR_YEAR.test(prompt) ? null : unitOf(prompt), given = unitOf(t);
+  const perYear: Record<string, number> = { y: 1, m: 12, w: 52, d: 365 };
   // A calendar year is not a count (#2315): "Since 2016" for a years question is the time from then to today, 10 in 2026,
   // and a lone year with no unit leaves the field blank instead of filling 2016. "10 years (since 2016)" keeps its 10.
   // A closed range is end minus start (#2319): "From 2016 to 2020" is 4 and "Started in 2016, left in 2019" 3, not 10.
@@ -644,8 +670,11 @@ export function numberIn(t: string, prompt: string, now = new Date()) {
   const to = asked ?? given;
   if (to === given && !months) return n;
   const total = Number(n) + Number(months || 0) / 12;
+  // Days are whole and a week is 7 of them (#2390): "3 weeks" is 21 and "1 month" 30, not 21.1 and 30.4.
+  if (to === "d") return String(Math.round(total * DAYS_PER[given]));
   return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
 }
+const DAYS_PER: Record<string, number> = { y: 365, m: 365 / 12, w: 7, d: 1 };
 const UNDER_ONE = /^\W*(?:less than|under|fewer than|below)\s+(?:1|one|an?)\s+(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i;
 const A_YEAR = /(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i;
 const YEARS_MONTHS = /^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i;
@@ -690,6 +719,10 @@ export const dateAnswer = (t: string) => {
   if (m) return iso(+m[3], mon(m[2]), +m[1]);
   // Part of a month: "Early January" is the 1st, "Mid-January" the 15th, "End of January 2027" its last day. With no year,
   // the next time it comes; this month's start that has passed is today (#2031).
+  // A week of a month: "Second week of January" is the 8th, the third the 15th, the last the 25th, which every month's last
+  // week holds. Not the 1st, a week or more before the person said (#2433).
+  m = t.match(new RegExp(String.raw`\b${WEEK_PART}\s+week\s+(?:of|in)\s+${NO_YEAR_MONTH}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
+  if (m) return m[3] ? iso(+m[3], mon(m[2]), weekDay(m[1])) : soonest(iso, mon(m[2]), weekDay(m[1]));
   m = t.match(new RegExp(String.raw`\b${MONTH_PART}[\s-]+(?:the\s+)?${NO_YEAR_MONTH}(?![a-z])(?:,?\s+(\d{4})\b)?`, "i"));
   if (m) return m[3] ? iso(+m[3], mon(m[2]), partDay(m[1])) : soonest(iso, mon(m[2]), partDay(m[1]));
   // A month and year with no day, "January 2027", "Jan. 2027", "01/2027" or "2027-01", is the first of that month (#1801).
@@ -720,6 +753,12 @@ export const dateAnswer = (t: string) => {
 const MONTH_PART = String.raw`(early|beginning\s+of|start\s+of|mid|middle\s+of|late|end\s+of)`;
 /** The day a part of a month names: early is the 1st, mid the 15th, late or end the last (iso caps 31 at the month's end). */
 const partDay = (part: string) => (/^(?:early|beginning|start)/i.test(part) ? 1 : /^mid/i.test(part) ? 15 : 31);
+const WEEK_PART = String.raw`(first|1st|second|2nd|third|3rd|fourth|4th|last|final)`;
+/** The first day of a month's week: the first is the 1st, the second the 8th, the last the 25th. */
+const weekDay = (w: string) => {
+  const n = ["first", "second", "third", "fourth"].findIndex((x, i) => new RegExp(`^(?:${x}|${i + 1}(?:st|nd|rd|th))$`, "i").test(w));
+  return n >= 0 ? 1 + 7 * n : 25;
+};
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 const COUNT_WORDS = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];

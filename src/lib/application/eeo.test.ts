@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, DECLINE, matchOption, resolve } from "./eeo";
+import { classify, DECLINE, type EeoProfile, emptyEeo, matchOption, resolve } from "./eeo";
 import { answerKey } from "./saved";
 
 // Real option lists from Greenhouse boards (Attentive, CLEAR, Understood), 2026-10-17.
@@ -35,10 +35,35 @@ describe("classify", () => {
     expect(classify("Why do you want this job?")).toBeNull();
   });
 
+  it("asks the person a question about transgender or non-binary, never fills the transgender answer (#2552)", () => {
+    expect(classify("Do you identify as transgender or non-binary?")).toBeNull();
+    expect(classify("Do you identify as transgender, non-binary, or gender non-conforming?")).toBeNull();
+    expect(classify("Do you identify as transgender or nonbinary?")).toBeNull();
+    expect(classify("Do you identify as transgender or genderqueer?")).toBeNull();
+    const profile = { answers: { gender: "Non-binary", transgender: "No" }, exact: {} };
+    expect(resolve(profile, "Do you identify as transgender or non-binary?", ["Yes", "No", "Prefer not to say"])).toBeNull();
+    // Transgender alone, or with non-binary only as an example, is still the transgender question.
+    expect(classify("Do you identify as transgender?")).toBe("transgender");
+    expect(classify("Do you identify as transgender? (including non-binary people who use that term)")).toBe("transgender");
+  });
+
   it("reads a bare Sex question as gender, and Sexual orientation as orientation (#816)", () => {
     expect(classify("Sex")).toBe("gender");
     expect(classify("Sex *")).toBe("gender");
     expect(classify("Sexual Orientation")).toBe("orientation");
+  });
+
+  it("fills a Sex question whose options are the letters M and F (#2621)", () => {
+    const woman = { answers: { gender: "Woman" }, exact: {} };
+    const man = { answers: { gender: "Man" }, exact: {} };
+    expect(resolve(woman, "Sex", ["M", "F", "X"])).toBe("F");
+    expect(resolve(man, "Sex", ["M", "F", "X"])).toBe("M");
+    expect(resolve(woman, "Gender", ["M.", "F.", "Decline to answer"])).toBe("F.");
+    // Only the whole option: a longer option that starts with the letter is not it.
+    expect(matchOption("Man", ["Mixed", "Female"])).toBeNull();
+    expect(matchOption("Woman", ["Female", "F"])).toBe("Female");
+    // Non-binary on a two-letter list still has no answer.
+    expect(resolve({ answers: { gender: "Non-binary" }, exact: {} }, "Sex", ["M", "F"])).toBeNull();
   });
 
   it("reads a Sex question worded as a sentence as gender, not a sex offense question (#1275)", () => {
@@ -266,6 +291,18 @@ describe("a race answer that fits several options is asked (#954)", () => {
   });
   it("still matches Asian when the list has one Asian option", () => {
     expect(matchOption("Asian", ["Asian", "White", "Decline to self-identify"])).toBe("Asian");
+  });
+});
+
+describe("bisexual or pansexual on a list that names them apart is asked (#2412)", () => {
+  const profile = { answers: { orientation: "Bisexual or pansexual" }, exact: {} };
+  it("does not guess Bisexual when Pansexual is its own option", () => {
+    const opts = ["Heterosexual", "Gay", "Lesbian", "Bisexual", "Asexual", "Queer", "Pansexual", "I don't wish to answer"];
+    expect(resolve(profile, "Sexual orientation", opts)).toBeNull();
+  });
+  it("still picks a combined option or the one option there is", () => {
+    expect(resolve(profile, "Sexual orientation", ["Heterosexual", "Gay", "Bisexual and/or pansexual", "I don't wish to answer"])).toBe("Bisexual and/or pansexual");
+    expect(resolve(profile, "Sexual orientation", ["Heterosexual", "Gay", "Lesbian", "Bisexual", "I don't wish to answer"])).toBe("Bisexual");
   });
 });
 
@@ -556,5 +593,48 @@ describe("MENA and SWANA are the Middle Eastern or North African answer (#2294)"
   it("an Ethnicity list naming MENA is the race question, not the Hispanic one", () => {
     const profile = { answers: { race: answer, hispanic: "No" }, exact: {} };
     expect(resolve(profile, "Ethnicity", ["Hispanic or Latino", "MENA", "Prefer not to say"])).toBe("MENA");
+  });
+});
+
+describe("resolve: cisgender options need the profile's transgender No (#2376)", () => {
+  const split = ["Cisgender woman", "Cisgender man", "Transgender woman", "Transgender man", "Non-binary", "I don't wish to answer"];
+  const cis = ["Cis Woman", "Cis Man", "Trans Woman", "Trans Man", "Prefer not to say"];
+
+  it("fills the cisgender option when the profile says transgender No", () => {
+    expect(resolve({ answers: { gender: "Woman", transgender: "No" }, exact: {} }, "Gender", split)).toBe("Cisgender woman");
+    expect(resolve({ answers: { gender: "Man", transgender: "No" }, exact: {} }, "Gender identity", cis)).toBe("Cis Man");
+  });
+
+  it.each([["Yes"], [DECLINE], [undefined]])("asks instead when the transgender answer is %s", (transgender) => {
+    const answers = transgender ? { gender: "Woman", transgender } : { gender: "Woman" };
+    expect(resolve({ answers, exact: {} }, "Gender", split)).toBeNull();
+    expect(resolve({ answers: { ...answers, gender: "Man" }, exact: {} }, "Gender identity", cis)).toBeNull();
+  });
+
+  it("still fills plain options and the person's own saved wording", () => {
+    const answers = { gender: "Woman", transgender: "Yes" };
+    expect(resolve({ answers, exact: {} }, "Gender", ["Female", "Male", "Decline to self-identify"])).toBe("Female");
+    expect(resolve({ answers, exact: { [answerKey("Gender")]: "Transgender woman" } }, "Gender", split)).toBe("Transgender woman");
+    expect(resolve({ answers: { gender: "Non-binary", transgender: "Yes" }, exact: {} }, "Gender", split)).toBe("Non-binary");
+  });
+});
+
+describe("an exact answer stored before #2488 still applies", () => {
+  it("finds 'United States' wording under its old key", () => {
+    const profile = { ...emptyEeo(), exact: { "are you a protected veteran in the united states": "I am not a protected veteran" } };
+    const options = ["I am a protected veteran", "I am not a protected veteran", "I don't wish to answer"];
+    expect(resolve(profile, "Are you a protected veteran in the United States?", options)).toBe("I am not a protected veteran");
+  });
+});
+
+describe("race: a bare 'Mixed' option (#2628)", () => {
+  const p = (race: string) => ({ answers: { race }, exact: {} }) as EeoProfile;
+  it("is two or more races", () => {
+    expect(resolve(p("Two or more races"), "Ethnicity", ["White", "Black", "Asian", "Mixed", "Other"])).toBe("Mixed");
+    expect(resolve(p("Two or more races"), "Race", ["White", "Mixed background", "Asian"])).toBe("Mixed background");
+  });
+  it("is not White, Black or Asian, and a word inside an option is not it", () => {
+    expect(resolve(p("White"), "Ethnicity", ["White", "Black", "Asian", "Mixed", "Other"])).toBe("White");
+    expect(resolve(p("Two or more races"), "Race", ["White", "Mixed feelings about this", "Asian"])).toBe(null);
   });
 });

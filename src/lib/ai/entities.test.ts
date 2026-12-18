@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stripHtml } from "./entities";
+import { decodeEntities, stripHtml } from "./entities";
 
 describe("stripHtml (#1311)", () => {
   // The shape seen on a Bank of America posting's structured data.
@@ -39,5 +39,39 @@ describe("stripHtml drops text a person can't see (#1968)", () => {
 
   it("leaves text with no tags as it is", () => {
     expect(stripHtml("Pay: 5 < 6 and display:none is a CSS rule.")).toBe("Pay: 5 < 6 and display:none is a CSS rule.");
+  });
+});
+
+describe("decodeEntities (#2677)", () => {
+  it("decodes HTML 4's accented letters, so a word keeps its letters", () => {
+    expect(decodeEntities("Caf&eacute; in M&uuml;nchen, Espa&ntilde;a, S&atilde;o Paulo, Z&uuml;rich, &Eacute;cole, Stra&szlig;e")).toBe(
+      "Café in München, España, São Paulo, Zürich, École, Straße",
+    );
+    expect(decodeEntities("r&eacute;sum&eacute; &amp; fa&ccedil;ade, &OElig;uvre, &Scaron;koda, &Oslash;rsted")).toBe("résumé & façade, Œuvre, Škoda, Ørsted");
+  });
+
+  it("maps every Latin-1 name to its code point", () => {
+    expect(decodeEntities("&iexcl;&iquest;&Agrave;&times;&divide;&yuml;")).toBe("¡¿À×÷ÿ");
+    expect(decodeEntities("&laquo;hybride&raquo; 3&times;/week, 20&deg;, &frac12; day, &plusmn;5%, &sect;2, &micro;s")).toBe("«hybride» 3×/week, 20°, ½ day, ±5%, §2, µs");
+  });
+
+  it("drops invisible marks, so a word they sit in stays one word", () => {
+    expect(decodeEntities("manage&shy;ment and Ver&shy;ant&shy;wortung")).toBe("management and Verantwortung");
+    expect(decodeEntities("a&zwj;b&zwnj;c&lrm;d&rlm;e")).toBe("abcde");
+  });
+
+  it("decodes typographic spaces, quotes and marks", () => {
+    expect(decodeEntities("a&ensp;b&emsp;c&thinsp;d")).toBe("a b c d");
+    expect(decodeEntities("&bdquo;Gut&ldquo; &sbquo;x&lsquo; &lsaquo;y&rsaquo; &dagger;&Dagger; 5&permil; &minus;3 A&rarr;B")).toBe("„Gut“ ‚x‘ ‹y› †‡ 5‰ −3 A→B");
+  });
+
+  it("keeps the old names, numeric entities, case fallback and the space for an unknown name", () => {
+    expect(decodeEntities("Design &amp; build &mdash; 5 &lt; 6 &#x27;ok&#39; &#233;")).toBe("Design & build — 5 < 6 'ok' é");
+    expect(decodeEntities("&AMP; &Eacute; &EACUTE;")).toBe("& É é");
+    expect(decodeEntities("a&bogus;b &#0; &#xD800;")).toBe("a b    ");
+  });
+
+  it("reaches the page text through stripHtml", () => {
+    expect(stripHtml("<p>Senior Designer, Z&uuml;rich</p><p>Experience in manage&shy;ment</p>")).toBe("Senior Designer, Zürich\nExperience in management");
   });
 });

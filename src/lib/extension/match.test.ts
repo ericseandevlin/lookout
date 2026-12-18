@@ -127,6 +127,16 @@ describe("sameJob", () => {
     expect(sameJob(["https://www.indeed.com/viewjob?jk=abc123"], ["https://www.indeed.com/viewjob?jk=def456"])).toBe(false);
     expect(sameJob(["https://www.indeed.com/viewjob?jk=abc123&from=serp"], ["https://indeed.com/viewjob?jk=abc123"])).toBe(true);
   });
+  it("tells AppliTrack jobs in one district apart, and matches the posting to its form (#2439)", () => {
+    const post = (id: number, extra = "") => `https://www.applitrack.com/denver/onlineapp/default.aspx?Category=Teaching&AppliTrackJobId=${id}${extra}`;
+    expect(jobKey(post(1234))).toBe("applitrack:applitrack.com/denver:1234");
+    expect(sameJob([post(5678)], [post(1234)])).toBe(false);
+    expect(sameJob([post(1234, "&AppliTrackLayoutMode=detail&AppliTrackViewPosting=1")], [post(1234)])).toBe(true);
+    expect(sameJob(["https://www.applitrack.com/denver/onlineapp/_application.aspx?posJobCodes=1234&posFirstChoice=Teacher"], [post(1234)])).toBe(true);
+    // Another district's job 1234 is another job, and the district's board names none.
+    expect(sameJob([post(1234).replace("/denver/", "/boulder/")], [post(1234)])).toBe(false);
+    expect(jobKey("https://www.applitrack.com/denver/onlineapp/default.aspx?all=1")).toBe("url:applitrack.com/denver/onlineapp/default.aspx");
+  });
   it("tells UltiPro jobs apart by ?opportunityId= (#840)", () => {
     const up = (id: string) => `https://recruiting.ultipro.com/ACM1000ACME/JobBoard/abc-123/OpportunityDetail?opportunityId=${id}`;
     expect(sameJob([up("11111111-2222-3333-4444-555555555555")], [up("99999999-2222-3333-4444-555555555555")])).toBe(false);
@@ -152,6 +162,16 @@ describe("sameJob", () => {
     expect(sameJob([br("12345")], [br("12345")])).toBe(true);
     // An employer param alone names no job, so it does not change the key.
     expect(jobKey("https://career4.successfactors.com/career?company=acmeP")).toBe("url:career4.successfactors.com/career");
+  });
+  it("tells two employers' jobs apart on ADP Workforce Now and Paycom by ?cid= and ?clientkey= (#2515)", () => {
+    const adp = (cid: string, extra = "") => `https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=${cid}&ccId=19000101_000001&jobId=465912&lang=en_US${extra}`;
+    expect(sameJob([adp("bbbb-2222")], [adp("aaaa-1111")])).toBe(false);
+    expect(sameJob([adp("AAAA-1111", "&source=CC2")], [adp("aaaa-1111")])).toBe(true);
+    const paycom = (key: string) => `https://www.paycomonline.net/v4/ats/web.php/jobs/ViewJobDetails?job=12345&clientkey=${key}`;
+    expect(sameJob([paycom("BBBB")], [paycom("AAAA")])).toBe(false);
+    expect(sameJob([paycom("AAAA")], [paycom("AAAA")])).toBe(true);
+    // Off ADP, ?cid= is a tracking ID and does not split one job in two.
+    expect(sameJob(["https://careers.acme.com/apply?jobId=101&cid=newsletter"], ["https://careers.acme.com/apply?jobId=101"])).toBe(true);
   });
   it("matches a SuccessFactors career site's apply page to its posting by host and ID (#1869)", () => {
     const job = "https://jobs.acme.com/job/New-York-Senior-Designer-NY-10001/1234567801/";

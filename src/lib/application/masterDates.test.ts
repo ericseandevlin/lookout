@@ -9,6 +9,32 @@ Senior Developer at Globex 2015 - 2019
 - Ran the mobile team.`;
 
 describe("looseDates", () => {
+  // Walkthrough 12-17: a title line over "Company, City | dates" is a common layout, and the dates are next to the title.
+  const stacked = `Regional Sales Manager, Southeast
+Carolina Surgical Systems, Charlotte, NC | Mar 2021 - Present
+- Lead 8 account executives across NC, SC and GA.
+Senior Account Executive
+Carolina Surgical Systems, Charlotte, NC | Jan 2018 - Feb 2021
+- Managed 34 accounts.
+Account Executive
+Piedmont Medical Supply, Raleigh, NC | Jun 2014 - Dec 2017
+- Sold wound care products.`;
+  const stackedMd = `### Carolina Surgical Systems | Charlotte, NC | Jan 2018 – Present
+#### Regional Sales Manager, Southeast | Mar 2021 – Present
+#### Senior Account Executive | Jan 2018 – Feb 2021
+### Piedmont Medical Supply | Raleigh, NC | Jun 2014 – Dec 2017
+#### Account Executive | Jun 2014 – Dec 2017`;
+
+  it("says nothing when each title sits on the line over its company and dates (walkthrough 12-17)", () => {
+    expect(looseDates(stackedMd, stacked)).toEqual([]);
+  });
+
+  it("still warns when the dates line under a title names another employer, or the title is only in a bullet", () => {
+    expect(looseDates("### Piedmont Medical Supply | Raleigh, NC | Jan 2018 – Feb 2021\n#### Senior Account Executive | Jan 2018 – Feb 2021", stacked)).toHaveLength(1);
+    const bullet = "- Account executive work for clients\nPiedmont Medical Supply, Raleigh, NC | Jun 2014 - Dec 2017";
+    expect(looseDates("### Piedmont Medical Supply | Raleigh, NC | Jun 2014 – Dec 2017\n#### Account Executive | Jun 2014 – Dec 2017", bullet)).toHaveLength(1);
+  });
+
   it("says nothing when the dates were on the title line (Title | Company | dates)", () => {
     expect(looseDates("### Staff Engineer | Acme Corp | 03/2019 – 06/2021", source)).toEqual([]);
   });
@@ -184,12 +210,37 @@ describe("keepPresent (walkthrough 12-08)", () => {
     for (const end of ["12/2026", "December 2026", "2026"]) expect(keepPresent(master, `#### Senior Litigation Paralegal | 2021 - ${end}`, now)).toBe("#### Senior Litigation Paralegal | 2021 - present");
   });
 
+  it("puts the master's own 'Date' or 'Ongoing' back (#2430)", () => {
+    const dec = new Date("2026-12-08T12:00:00Z");
+    expect(keepPresent("### Acme | Mumbai | Jan 2021 - Date", "### Acme | Mumbai | Jan 2021 – Dec 2026", dec)).toBe("### Acme | Mumbai | Jan 2021 – Date");
+    expect(keepPresent("### Acme | Mumbai | Jan 2021 – Date", "### Acme | Mumbai | Jan 2021 - 2026", dec)).toBe("### Acme | Mumbai | Jan 2021 - Date");
+    expect(keepPresent("### Acme | Mumbai | 2021 - Ongoing", "### Acme | Mumbai | 2021 - Dec 2026", dec)).toBe("### Acme | Mumbai | 2021 - Ongoing");
+  });
+
+  it("puts present back after an ISO start and end, not inside the end (#2431)", () => {
+    const dec = new Date("2026-12-08T12:00:00Z");
+    expect(keepPresent("### Acme | NYC | 2021-03 - present", "### Acme | NYC | 2021-03 – 2026-12", dec)).toBe("### Acme | NYC | 2021-03 – present");
+    expect(keepPresent("### Acme | NYC | 2021-03 - present", "### Acme | NYC | 2021-03 - 2026-12", dec)).toBe("### Acme | NYC | 2021-03 - present");
+    expect(keepPresent("### Acme | NYC | 2021 - present", "### Acme | NYC | 2021-2026", dec)).toBe("### Acme | NYC | 2021-present");
+  });
+
   it("puts present back when the draft writes the dates with a word between them (#2263)", () => {
     expect(keepPresent(master, "#### Senior Litigation Paralegal | 2021 to Dec 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 to present");
     expect(keepPresent(master, "#### Senior Litigation Paralegal | 2021 through December 2026", now)).toBe("#### Senior Litigation Paralegal | 2021 through present");
     expect(keepPresent(master, "### Hartwell Pruitt & Lowe LLP | Columbus, OH | 2018 until 12/2026", now)).toBe("### Hartwell Pruitt & Lowe LLP | Columbus, OH | 2018 until present");
     const otherMonth = "#### Senior Litigation Paralegal | 2021 to Mar 2026";
     expect(keepPresent(master, otherMonth, now)).toBe(otherMonth);
+  });
+
+  it("keeps one 'to' when the master's end brings its own, and a month-year hyphen inside the date (#2462)", () => {
+    const dec = new Date("2026-12-10T12:00:00Z");
+    expect(keepPresent("### Acme | NYC | Sep 2019 to Present", "### Acme | NYC | Sep 2019 to December 2026", dec)).toBe("### Acme | NYC | Sep 2019 to Present");
+    expect(keepPresent("### Acme | NYC | Jan 2021 to date", "### Acme | NYC | Jan 2021 to Dec 2026", dec)).toBe("### Acme | NYC | Jan 2021 to date");
+    expect(keepPresent("### Acme | NYC | Jan 2021 till date", "### Acme | NYC | Jan 2021 through Dec 2026", dec)).toBe("### Acme | NYC | Jan 2021 till date");
+    expect(keepPresent("### Acme | NYC | Jan 2021 to Present", "### Acme | NYC | Jan 2021 – Dec 2026", dec)).toBe("### Acme | NYC | Jan 2021 – Present");
+    expect(keepPresent("### Acme | NYC | Sep-2019 – Present", "### Acme | NYC | Sep-2019 – Dec-2026", dec)).toBe("### Acme | NYC | Sep-2019 – Present");
+    expect(keepPresent("### Acme | NYC | Sep-2019 - Present", "### Acme | NYC | Sep-2019 - Dec-2026", dec)).toBe("### Acme | NYC | Sep-2019 - Present");
+    expect(keepPresent("### Acme | NYC | Sep 2019 - Present", "### Acme | NYC | Sep 2019-Dec 2026", dec)).toBe("### Acme | NYC | Sep 2019-Present");
   });
 
   it("leaves a role that ended this year alone when another role started the same year (#2274)", () => {

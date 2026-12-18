@@ -50,18 +50,29 @@ export const onlyThisOne = (question: string, answer: string) =>
 // sentence ends, so a question that is nothing but "Select all that apply" keeps its words.
 const PICK_TAIL = /(?<=[.?!:])\s*(?:please\s+)?(?:select|check|choose|pick|mark|tick)\s+(?:all|any|one or more|as many as)(?:\s+(?:that|which)\s+(?:apply|applies))?\s*[.!]?\s*$/i;
 
-const keyOf = (q: string) =>
+// "U.S." and "U.K." key as "us" and "uk", like "US" and "UK": one form writes each (#2468).
+const DOTS = /(?<=\b[a-z])\.(?=[a-z]\b)/g;
+// The same question in other spellings, on cleaned text (#2488): "authorised" is "authorized", and "the United States of
+// America", "the United States" and "the USA" are "the US", as "the United Kingdom" is "the UK".
+const sameWords = (t: string) =>
+  t
+    .replace(/\bauthoris(e|ed|es|ing|ation)\b/g, "authoriz$1")
+    .replace(/\b(?:united states(?: of america)?|usa)\b/g, "us")
+    .replace(/\bunited kingdom\b/g, "uk");
+const cleanKey = (q: string) =>
   q
     .toLowerCase()
     .replace(/\(.*?\)/g, " ")
+    .replace(DOTS, "")
     .replace(/[^a-z0-9 ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+const keyOf = (q: string) => sameWords(cleanKey(q));
 
 export const answerKey = (q: string) => keyOf(q.replace(PICK_TAIL, " "));
 
-/** This question's key, then the key it was saved under before #2085 when that differs. */
-export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q)])];
+/** This question's key, then the keys it was saved under before #2085 and before #2488 when those differ. */
+export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q), cleanKey(q.replace(PICK_TAIL, " ")), cleanKey(q)])];
 
 /**
  * What the parentheses add to a question: "(United States)" or "(US roles)", but not a field marker like "(required)".
@@ -69,7 +80,7 @@ export const answerKeys = (q: string) => [...new Set([answerKey(q), keyOf(q)])];
  */
 const qualifier = (q: string) =>
   [...q.toLowerCase().matchAll(/\((.*?)\)/g)]
-    .map((m) => m[1].replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim())
+    .map((m) => sameWords(m[1].replace(DOTS, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim()))
     .filter((t) => t && !/^(required|optional|y n|yes no|select one|choose one|please select|if applicable)$/.test(t) && !HINT.test(t) && !PICK_HINT.test(t))
     .join("|");
 
@@ -123,8 +134,10 @@ const RELOCATE_SITE =
   /\brelocat\w*\b[^?.]{0,40}?\b(?:to|near|for)\s+(?:(?:one|any)\s+of\s+)?(?:our|the company['’]?s|its)\s+(?:[\w-]+\s+){0,3}?(?:headquarters|hq|offices?|campus(?:es)?|sites?|locations?|hubs?|studios?)\b|\brelocat\w*\b[^?.]{0,60}?\bfor\s+(?:this|the)\s+(?:job|opportunity|role|position)\b/i;
 // "The location(s) of this role", "the country(ies) for this position", "the posting country" and "the country where the
 // vacancy is based" (#1818). The "(s)" broke "location of this role", and "vacancy" wasn't read like "role".
+// "The location(s) listed", "the country(ies) listed", "the locations listed on this posting" and "the posted location"
+// (#2410); only the singular "location listed" was never kept. "The countries listed below" is the form's own list.
 const PLURAL_PLACES =
-  /\b(?:country|countries|location|locations)(?:\s*\((?:s|ies)\))?\s+(?:of|for)\s+(?:this|the)\s+(?:role|job|position|opportunity|posting|vacancy)\b|\bposting (?:country|location)\b|\bvacancy\b[^?.]{0,20}?\b(?:is|will be)\s+(?:based|located)\b|\b(?:country|location)\s+of\s+(?:this|the)\s+vacancy\b/i;
+  /\b(?:country|countries|location|locations)(?:\s*\((?:s|ies)\))?\s+(?:of|for)\s+(?:this|the)\s+(?:role|job|position|opportunity|posting|vacancy)\b|\b(?:country|countries|location|locations)(?:\s*\((?:s|ies)\))?\s+(?:listed|named|shown|stated|posted)\b(?!\s+below)|\bposted\s+(?:location|country)\b|\bposting (?:country|location)\b|\bvacancy\b[^?.]{0,20}?\b(?:is|will be)\s+(?:based|located)\b|\b(?:country|location)\s+of\s+(?:this|the)\s+vacancy\b/i;
 // "The country where you are applying", "the opportunity's location", "the advertised role" and "the advertised location"
 // (#1893). "For which" and "in which" were read before; "where" was not, and "opportunity" and "vacancy" had no possessive.
 // "How did you hear about this advertised position?" names no place and still travels.

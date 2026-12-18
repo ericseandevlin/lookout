@@ -16,6 +16,8 @@ import { DELAWARE_BIDS_URL, DelawareBidsResponse, delawareBidsQuery, toDelawareB
 import { loadContext, makeReport, profileBlock, type Context } from "./discover";
 import { ensureSearchProfile } from "./searchProfile";
 import { BRAND } from "@/lib/brand";
+import { dayKey } from "@/lib/spend";
+import { env } from "@/lib/env";
 
 /**
  * RFP discovery (#272): SAM.gov, plus city and state portals the geo answer points at (NYC City Record
@@ -25,7 +27,8 @@ import { BRAND } from "@/lib/brand";
 
 const BATCH = 6;
 const MAX_SCORED = 30;
-const today = () => new Date().toISOString().slice(0, 10);
+// The app's local date, not UTC's (#2444), as discover uses (#1388).
+const today = () => dayKey(new Date(), env.timezone);
 
 
 async function fetchSam(params: URLSearchParams) {
@@ -91,10 +94,14 @@ async function scoreRfps(ctx: Context, items: RfpItem[], usage: Usage) {
       });
       // One entry per notice: small models sometimes repeat an index, which saved it twice and counted it as known (#1284, like #612).
       const seen = new Set<number>();
+      // Notices go out as [0] to [n-1]. A reply with an entry at [n] and none at [0] counted from 1, and read as written
+      // it dropped the first notice and put each score on the notice after its own (#2506, as #1477 did for jobs).
+      const shift = !res.finds.some((f) => f.index === 0) && res.finds.some((f) => f.index === batch.length) ? 1 : 0;
       for (const s of res.finds) {
-        if (seen.has(s.index) || !batch[s.index]) continue;
+        const item = batch[s.index - shift];
+        if (seen.has(s.index) || !item) continue;
         seen.add(s.index);
-        out.push({ item: batch[s.index], s });
+        out.push({ item, s });
       }
     } catch (e) {
       console.error("[rfp] scoring batch failed", e);
@@ -193,6 +200,9 @@ export async function discoverRfp(searchId: string, userId: string, trigger: "sc
     const scored = await scoreRfps(ctx, items, usage);
     await progress(run.id, 95, "Saving new finds");
     const tally = await saveRfps(ctx, scored);
+    // A notice from a failed batch or one the reply skipped got no score; the report says so, as for jobs (#2506, like #1456).
+    // scoreRfps keeps one entry per notice, so the difference is the count.
+    tally.unscored = items.length - scored.length;
     await progress(run.id, 100, tally.added ? `Added ${tally.added} new ${tally.added === 1 ? "solicitation" : "solicitations"}` : "No new solicitations this time");
     const searched = [...queries.map((q) => `SAM.gov ${q.get("ncode") ? `NAICS ${q.get("ncode")}` : "all NAICS"}`), ...portals.map((p) => `${p.name} open solicitations`)];
     const report = makeReport(ctx, { queries: searched, results: raw.length + portalRaw.flat().length, picked: items.length, read: items.length, tally });

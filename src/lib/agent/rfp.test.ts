@@ -155,6 +155,20 @@ describe("discoverRfp (#272)", () => {
     }
   });
 
+  it("tells the model the app's local date, not UTC's (#2444)", async () => {
+    vi.stubEnv("APP_TZ", "America/New_York");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2031-03-05T02:00:00Z")); // 9pm on Mar 4 in New York
+      sam = () => Response.json({ opportunitiesData: [notice("n1")] });
+      await discoverRfp(searchId, userId, "manual");
+      expect(completeJSON.mock.calls[0][0].system).toContain("Today is 2031-03-04.");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("doesn't score a notice already on the board again", async () => {
     await discoverRfp(searchId, userId, "scheduled");
     completeJSON.mockClear();
@@ -272,6 +286,29 @@ describe("discoverRfp (#272)", () => {
     expect(out).toMatchObject({ found: 2, added: 2 });
     expect((await board()).map((r) => r.user_opportunities.score).sort()).toEqual([4, 4]);
     expect((await runs())[0].report?.tally.known ?? 0).toBe(0);
+  });
+
+  it("reads a reply counted from 1 as the notices it means (#2506)", async () => {
+    completeJSON.mockImplementationOnce(async () => ({ finds: [fit(1, { score: 5 }), fit(2, { score: 2 })] }));
+    const out = await discoverRfp(searchId, userId, "manual");
+    expect(out).toMatchObject({ found: 2, added: 2 });
+    const rows = (await board()).map((r) => [r.opportunities.fingerprint, r.user_opportunities.score]);
+    expect(rows.sort()).toEqual([
+      ["sam:n1", 5],
+      ["sam:n2", 2],
+    ]);
+  });
+
+  it("keeps a reply counted from 0 that skips the first notice as written (#2506)", async () => {
+    completeJSON.mockImplementationOnce(async () => ({ finds: [fit(1, { score: 3 })] }));
+    await discoverRfp(searchId, userId, "manual");
+    expect((await board()).map((r) => [r.opportunities.fingerprint, r.user_opportunities.score])).toEqual([["sam:n2", 3]]);
+    expect((await runs())[0].report?.tally.unscored).toBe(1);
+  });
+
+  it("reports nothing unscored when every notice gets a score (#2506)", async () => {
+    await discoverRfp(searchId, userId, "manual");
+    expect((await runs())[0].report?.tally.unscored).toBe(0);
   });
 
   it("leaves out a notice valued under the floor (#740)", async () => {

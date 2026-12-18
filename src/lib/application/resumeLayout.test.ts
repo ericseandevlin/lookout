@@ -54,6 +54,25 @@ describe("parseDraft", () => {
     expect(splitRole("Designer, Acme | 2019 – Nowhere Labs")).toEqual({ text: "Designer, Acme | 2019 – Nowhere Labs" });
   });
 
+  it("splits ISO year-month dates off role lines (#2480)", () => {
+    for (const right of ["2020-01 – 2021-03", "2020-01 - Present", "2019-12 to 2020-06", "Jan 2020 – 2021-03"])
+      expect(splitRole(`Engineer, Acme | ${right}`)).toEqual({ text: "Engineer, Acme", right });
+    expect(splitRole("Engineer, Acme, 2020-01 – Present")).toEqual({ text: "Engineer, Acme", right: "2020-01 – Present" });
+    expect(splitRole("M.S., Stanford University, 2018-05")).toEqual({ text: "M.S., Stanford University", right: "2018-05" });
+    // Two years with a hyphen stay a year range.
+    expect(splitRole("Engineer, Acme | 2019-2021")).toEqual({ text: "Engineer, Acme", right: "2019-2021" });
+  });
+
+  it("splits MM/YY dates and a two-digit end year off role lines (#2541)", () => {
+    for (const right of ["01/20 – 03/22", "1/20 - 3/22", "01/20 – Present", "2019 – 21", "2020-21", "Jan 2019 – 21"])
+      expect(splitRole(`Designer, Acme | ${right}`)).toEqual({ text: "Designer, Acme", right });
+    expect(splitRole("Designer, Acme, 01/20 – 03/22")).toEqual({ text: "Designer, Acme", right: "01/20 – 03/22" });
+    expect(splitRole("Designer, Acme 2019 – 21")).toEqual({ text: "Designer, Acme", right: "2019 – 21" });
+    // Not a fraction or a full date, and not a count after a year.
+    expect(splitRole("Designer, Acme | 24/7 support")).toEqual({ text: "Designer, Acme | 24/7 support" });
+    expect(splitRole("Designer, Acme | 13/20 – 03/22")).toEqual({ text: "Designer, Acme | 13/20 – 03/22" });
+  });
+
   it("keeps a month or season with a lone year (#2048)", () => {
     expect(splitRole("B.A., New York University, May 2020")).toEqual({ text: "B.A., New York University", right: "May 2020" });
     expect(splitRole("Design Intern, Acme, Summer 2019")).toEqual({ text: "Design Intern, Acme", right: "Summer 2019" });
@@ -82,6 +101,23 @@ describe("contactParts", () => {
       { text: "ericdevlin.co", href: "https://ericdevlin.co" },
       { text: "linkedin.com/in/ericseandev", href: "https://linkedin.com/in/ericseandev" },
     ]);
+  });
+
+  it("links a labeled piece and splits a comma list around links (#2481)", () => {
+    expect(contactParts("Email: jane@x.com | Phone: 555-123-4567 | LinkedIn: linkedin.com/in/jane")).toEqual([
+      { text: "Email: jane@x.com", href: "mailto:jane@x.com" },
+      { text: "Phone: 555-123-4567", href: "tel:5551234567" },
+      { text: "LinkedIn: linkedin.com/in/jane", href: "https://linkedin.com/in/jane" },
+    ]);
+    expect(contactParts("New York, NY, jane@x.com, (555) 123-4567, linkedin.com/in/jane")).toEqual([
+      { text: "New York, NY" },
+      { text: "jane@x.com", href: "mailto:jane@x.com" },
+      { text: "(555) 123-4567", href: "tel:5551234567" },
+      { text: "linkedin.com/in/jane", href: "https://linkedin.com/in/jane" },
+    ]);
+    // A label on text that is no link stays plain, and a city with no link beside it stays whole.
+    expect(contactParts("Location: Brooklyn, NY")).toEqual([{ text: "Location: Brooklyn, NY" }]);
+    expect(contactParts("Website: coming soon")).toEqual([{ text: "Website: coming soon" }]);
   });
 });
 
@@ -299,5 +335,21 @@ describe("shapeResume: 'Today', 'Ongoing' and 'to date' are open ends like 'Pres
     const md = `# Jane\n\n## Experience\n\n### Designer, Acme | NYC | 2015 – 2018\n- a\n\n### Senior Designer, Beta | NYC | 2018 to date\n- b\n`;
     const out = shapeResume(md).md;
     expect(out.indexOf("Beta")).toBeLessThan(out.indexOf("Acme"));
+  });
+});
+
+describe("open ends without a dash (#2380)", () => {
+  it("keeps a current job written 'till date' or 'until now' in Experience", () => {
+    for (const end of ["Mar 2019 till date", "Mar 2019 until now", "Mar 2019 til date"]) {
+      const md = ["# Priya Shah", "## Experience", `### Senior Designer, Acme | ${end}`, "- Led the design system", "### Designer, Beta | Jun 2016 – Apr 2019", "- Shipped checkout"].join("\n");
+      const out = shapeResume(md).md;
+      expect(out, end).not.toContain("Selected Projects");
+      expect(out.indexOf("Acme"), end).toBeLessThan(out.indexOf("Beta"));
+    }
+  });
+
+  it("still moves real side work inside a 'till date' job", () => {
+    const md = ["# Priya Shah", "## Experience", "### Senior Designer, Acme | Mar 2019 till date", "- Led the design system", "### Mentor, ADPList | Jan 2021 – Jun 2021", "- Mentored designers"].join("\n");
+    expect(shapeResume(md).md).toContain("## Selected Projects");
   });
 });

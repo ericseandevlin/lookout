@@ -14,13 +14,14 @@ const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 const sentences = (t: string) => t.split(/(?<=[.?!])\s+|\n+/);
 // "Includes a bonus" counts only in a sentence about the pay itself and not negated: "this range does not include bonus"
 // is a base range, and "our total rewards include a bonus program" is a benefits list (#650).
-const INCLUDES_BONUS = /\b(includ|reflect)\w*\b[^.?!]{0,40}?\b(bonus|commission|incentive)/i;
+// "Inclusive of bonus" says it too (#2546).
+const INCLUDES_BONUS = /\b(includ|inclusive|reflect)\w*\b[^.?!]{0,40}?\b(bonus|commission|incentive)/i;
 const ABOUT_PAY = /\b(range|salary|pay|compensation|amount|figure)\b/i;
 // "In addition to", "on top of" and "separate" put the bonus outside the range only when they are about the bonus:
 // "includes base and bonus, in addition to equity" is still total cash (#937). "Base salary only, not bonus" and "bonus and
 // equity are separate" leave it out too (#1487).
 const NEGATED =
-  /(\bnot|n't)\s+(includ|reflect)|\bexclud|\b(in addition to|on top of|separate(ly)? from)\b[^.?!]{0,60}?\b(bonus|commission|incentive)|\b(only|solely)\b[^.?!]{0,20}?\b(not|excluding|without)\b[^.?!]{0,30}?\b(bonus|commission|incentive)|\b(bonus|commission|incentive)\w*(?:,?\s+(?:and|or|&)\s+\w+|,\s*\w+)*\s+(is|are)\s+(\w+\s+)?separate/i;
+  /(\bnot|n't)\s+(includ|inclusive|reflect)|\bexclud|\bexclusive of\b[^.?!]{0,30}?\b(bonus|commission|incentive)|\b(in addition to|on top of|separate(ly)? from)\b[^.?!]{0,60}?\b(bonus|commission|incentive)|\b(only|solely)\b[^.?!]{0,20}?\b(not|excluding|without)\b[^.?!]{0,30}?\b(bonus|commission|incentive)|\b(bonus|commission|incentive)\w*(?:,?\s+(?:and|or|&)\s+\w+|,\s*\w+)*\s+(is|are)\s+(\w+\s+)?separate/i;
 // Other ways a posting says its range is total cash (#690): "base pay plus bonus", "on-target earnings",
 // "Total compensation range: $200,000 - $250,000". A bonus added after an amount sits on top of it, so the range is base:
 // "Base salary range: $150K - $180K + bonus" or "$150k-$180k base + bonus + equity" (#1425).
@@ -74,7 +75,9 @@ const SAYS_BASE = (s: string) => NEGATED.test(s) && ABOUT_PAY.test(s) && /\b(bon
 
 // A bonus added right after an amount sits on top of it, word "base" or not: "Salary range: $150,000 - $180,000 + bonus" (#1528).
 // A currency code, a period word or a comma can sit between: "$150,000 - $180,000 per year, plus bonus" (#1602).
-const AMOUNT_PLUS_BONUS = /\d[km]?(\s*(usd|cad|gbp|eur))?(\s*(per (year|annum)|annually|a year|\/\s?y(ea)?r\b))?\s{0,2},?\s{0,2}(\+|\bplus\b)\s*(an?\s+)?((annual|target|performance|quarterly|sales)\s+)?(bonus|commission|incentive)/i;
+// A percent ("+ 15% bonus"), up to two describing words ("plus an annual performance bonus") and an hourly
+// period ("$90/hr + bonus") may also sit around the plus (#2362).
+const AMOUNT_PLUS_BONUS = /\d[km]?(\s*(usd|cad|gbp|eur))?(\s*(per (year|annum|hour)|annually|hourly|an? (year|hour)|\/\s?(y(ea)?r|h(ou)?r)\b))?\s{0,2},?\s{0,2}(\+|\bplus\b)\s*(an?\s+)?(\d{1,3}(\.\d+)?\s?%\s+)?((annual|target|performance|quarterly|sales|yearly|discretionary)\s+){0,2}(bonus|commission|incentive)/i;
 
 /** What the posted range covers: total cash (bonus included), base, or the posting doesn't say. "$150k-$180k base" names it base (#1425). */
 // An explicit "base salary range" beats a total heading with no amount in another sentence: "Total compensation: our
@@ -124,10 +127,10 @@ const WHAT_PAY_SOUGHT = /\bwhat (\w+ ){0,2}(pay|rate)\b[^.?!]{0,30}?\b(looking f
 // Rate wording ("Desired hourly rate", "Expected rate per hour", "Desired day rate") is an ask too (#953, #1194), and so
 // is a period word before "pay" ("Desired hourly pay") (#1376), and so are "pay range", "base pay" and "target pay" (#1437).
 // OTE and on-target earnings are pay words too, and weekly, monthly and annual rates count like hourly ones (#1722).
-// So are "remuneration" (UK, Ireland, Australia) and "CTC", cost to company (India) (#1753).
+// So are "remuneration" (UK, Ireland, Australia) and "CTC", cost to company (India) (#1753). "Day-rate" with a hyphen too (#2571).
 const SALARY_ASK = {
   test: (s: string) =>
-    /salary|compensation|\bcomp\b(?!\s*time\b)|wages?\b|pay (expectation|requirement)|expected (base|annual|pay)|desired (base|pay)|\b(desired|expected) (hourly|daily|weekly|monthly|annual|yearly) (base|pay)\b|expect to (earn|make)\b|\b(hourly|pay|bill|day|daily|weekly|monthly|annual|yearly) rate\b|\bote\b|\bon[\s-]?target earnings\b|\bremunerat\w*|\bctc\b|\brate (expectation|requirement)|\b(desired|expected) rate\b|\bpay range\b|\b(base|annual|target|ideal|preferred) pay\b|\b(target|ideal|preferred) base\b/i.test(s) ||
+    /salary|compensation|\bcomp\b(?!\s*time\b)|wages?\b|pay (expectation|requirement)|expected (base|annual|pay)|desired (base|pay)|\b(desired|expected) (hourly|daily|weekly|monthly|annual|yearly) (base|pay)\b|expect to (earn|make)\b|\b(hourly|pay|bill|day|daily|weekly|monthly|annual|yearly)[\s-]rate\b|\bote\b|\bon[\s-]?target earnings\b|\bremunerat\w*|\bctc\b|\brate (expectation|requirement)|\b(desired|expected) rate\b|\bpay range\b|\b(base|annual|target|ideal|preferred) pay\b|\b(target|ideal|preferred) base\b/i.test(s) ||
     TO_BE_PAID.test(s) ||
     WHAT_PAY_SOUGHT.test(s) ||
     (HOPE_TO_EARN.test(s) && !MAKES_SOMETHING.test(s)),
@@ -169,16 +172,55 @@ const asksForNumber = (s: string) =>
   // A short label ("Desired salary"), not a list in brackets after the question ("(team, compensation, growth)", #1069).
   (!ABOUT_WORK.test(s) && (NAMES_A_NUMBER.test(s) || WHAT_PAY.test(s) || OWN_NUMBER.test(s) || (!/^\s*\(/.test(s) && s.trim().split(/\s+/).length <= 4)));
 
+// A pay ask in the form's own language (#2684): each of these names the pay wanted, never past pay, so it is an ask alone.
+// German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Danish, Norwegian and Polish.
+const FOREIGN_ASK = new RegExp(
+  "(?<!\\p{L})(?:" +
+    [
+      "gehalts(?:vorstellung(?:en)?|w[üu]nsch(?:e)?|erwartung(?:en)?|forderung(?:en)?)|wunschgehalt",
+      "pr[ée]tentions? salariales?|attentes? salariales?|salaire (?:souhait[ée]|attendu|d[ée]sir[ée])|r[ée]mun[ée]ration (?:souhait[ée]e|attendue|d[ée]sir[ée]e)",
+      "pretensi[oó]n(?:es)? salarial(?:es)?|expectativas? salarial(?:es)?|aspiraci[oó]n(?:es)? salarial(?:es)?|salario (?:deseado|esperado|pretendido)",
+      "pretens[ãa]o salarial|pretens[õo]es salariais|expectativas? salariais|sal[áa]rio (?:pretendido|desejado)",
+      "aspettative? (?:economiche|salariali|retributive)|ral (?:desiderata|attesa)|retribuzione (?:desiderata|attesa)",
+      "salaris(?:indicatie|verwachting(?:en)?|wens(?:en)?)|gewenst (?:bruto )?salaris",
+      "l[öo]nean?spr[åa]k|l[öo]nekrav|l[øo]nn?s?forventning(?:er)?|l[øo]nn?s?krav",
+      "oczekiwania (?:finansowe|p[łl]acowe|wynagrodzenia)",
+    ].join("|") +
+    ")(?!\\p{L})",
+  "iu",
+);
+
 /**
  * A salary ask, not a question about the person's own past or current pay. Judged sentence by sentence,
  * so a legal note after the ask ("We do not ask about salary history.") doesn't hide it (#640). A yes/no check on
- * their posted range isn't an ask (#687), and neither is a sentence that only mentions pay (#712).
+ * their posted range isn't an ask (#687), and neither is a sentence that only mentions pay (#712). "Gehaltsvorstellung",
+ * "Prétentions salariales" and the like are asks in the form's own language (#2684).
  */
-export const isSalaryQuestion = (prompt: string) => sentences(prompt).some((s) => SALARY_ASK.test(s) && asksForNumber(s) && !asksPastPay(s) && !rangeCheck(s));
+export const isSalaryQuestion = (prompt: string) =>
+  sentences(prompt).some((s) => FOREIGN_ASK.test(s) || (SALARY_ASK.test(s) && asksForNumber(s) && !asksPastPay(s) && !rangeCheck(s)));
 
 // A second question in the same label: "Why do you want to work here, and what are your salary expectations?" (#2112).
-const OTHER_ASK = /\b(why|how (?!much)|tell us|describe|explain|walk us)\b/i;
-const clauses = (t: string) => sentences(t).flatMap((s) => s.split(/,?\s+(?:and|also)\s+(?=(?:what|why|how|where|when|which|who|tell|describe|share|explain|please)\b)/i));
+// The same in the FOREIGN_ASK languages (#2689): "Warum möchten Sie bei uns arbeiten und was ist Ihre Gehaltsvorstellung?".
+// "Why" and "describe" words count anywhere. "How" words count only at the start of a clause, since "wie", "come",
+// "como" and "comment" also mean "as" or "like", and "wie hoch", "hoe veel" or "hur mycket" ask for the number.
+const OTHER_ASK = new RegExp(
+  "\\b(?:why|how (?!much)|tell us|describe|explain|walk us)\\b" +
+    "|(?<!\\p{L})(?:warum|weshalb|wieso|beschreiben|beschreibe|erz[äa]hlen sie|erkl[äa]ren sie|pourquoi|d[ée]crivez|expliquez|parlez-nous" +
+    "|por ?qu[ée]|porqu[eê]|describa|descr[íi]banos|expl[íi]quenos|descreva|perch[ée]|descriva|descrivi|waarom|beschrijf" +
+    "|varf[öo]r|hvorfor|beskriv|dlaczego|opisz|prosz[ęe] opisa[ćc])(?!\\p{L})" +
+    "|^[\\s¿¡\"'(]*(?:wie (?!hoch|viel)|comment|c[óo]mo|come|hoe (?!hoog|veel)|hur (?!mycket|h[öo]g)|hvordan|jak(?!\\p{L}))",
+  "iu",
+);
+// A clause after "and" in English or a FOREIGN_ASK language that starts with a question word.
+const NEXT_QUESTION =
+  "what|why|how|where|when|which|who|tell|describe|share|explain|please" +
+  "|was|wie|warum|welche[rsn]?|wo|que|quel(?:le)?s?|pourquoi|comment|qu[ée]|cu[áa]l(?:es)?|cu[áa]nto|c[óo]mo|por ?qu[ée]" +
+  "|qual|quais|quanto|porqu[eê]|quale|quali|perch[ée]|come|wat|welke?|waarom|hoe|vad|vilk(?:en|et|a)|varf[öo]r|hur" +
+  "|hva|hvad|hvilke?[nt]?|hvorfor|hvordan|jakie|jaka|jaki|dlaczego|jak|ile" +
+  // "and state ..." imperatives, like "share" and "tell" above.
+  "|nennen|teilen|geben|indiquez|pr[ée]cisez|indique|ind[íi]quenos|indica|indichi|vermeld|geef|ange|angiv|oppgi|podaj";
+const CLAUSE_BREAK = new RegExp(`,?\\s+(?:and|also|und|sowie|et|y|e|ed|en|och|og|i|oraz)\\s+(?=[¿¡]?(?:(?:${NEXT_QUESTION})(?!\\p{L})|qu'))`, "iu");
+const clauses = (t: string) => sentences(t).flatMap((s) => s.split(CLAUSE_BREAK));
 
 /** A salary ask and nothing else, so its answer is the number alone (#2112). */
 export const asksOnlyPay = (prompt: string) => isSalaryQuestion(prompt) && !clauses(prompt).some((c) => OTHER_ASK.test(c) && !isSalaryQuestion(c));
@@ -204,8 +246,8 @@ const PAY_TALK = /\b(pay|paid|rate|salary|compensation|wages?|earn\w*|figure|amo
  * hourly ask, or "We will get back to you in a week" after a salary ask, doesn't set the period (#1136).
  */
 export function askPer(prompt: string): Per | null {
-  const all = sentences(prompt);
-  const asks = all.filter((s) => SALARY_ASK.test(s));
+  const all = sentences(foreignPeriods(prompt));
+  const asks = all.filter((s) => SALARY_ASK.test(s) || FOREIGN_ASK.test(s));
   if (!asks.length) return orYear(periodIn(prompt));
   const own = periodIn(asks.join(" "));
   if (own) return orYear(own);
@@ -223,7 +265,45 @@ const answerHint = (s: string) =>
 
 const orYear = (p: ReturnType<typeof periodIn>) => (p === "year" ? null : p);
 
-type Per = "hour" | "day" | "week" | "month";
+// Month and year words in the languages FOREIGN_ASK reads (#2688), turned into "per month" and "per year" before the
+// prompt is split, so "brutto/mies." and "pr. måned" don't break into two sentences. "13. Monatsgehalt" is a bonus,
+// not the period, and "mensilità" is left out for the same reason.
+const L = (s: string) => new RegExp("(?<!\\p{L})(?:" + s + ")(?!\\p{L})", "giu");
+const FOREIGN_YEAR = L(
+  [
+    "(?:pro|im|je|per)\\s+jahr|j[äa]hrlich\\w*|jahres(?:gehalt|lohn|brutto|einkommen|verg[üu]tung)",
+    "par\\s+an(?:n[ée]e)?|annuel(?:le)?s?|annuellement",
+    "(?:por|al)\\s+a[ñn]o|anual(?:es|is)?|anualmente",
+    "(?:por|ao)\\s+ano",
+    "(?:per|all'|l')\\s?anno|annu[oaie]|annuale|annuali",
+    "per\\s+jaar|jaarlijks|jaar(?:salaris|loon)",
+    "(?:per|pr\\.?)\\s+[åa]r|(?:om|i)\\s+[åa]ret|[åa]rlig(?:en|t|e)?|[åa]rsl[öøo]nn?",
+    "na\\s+rok|rocznie|roczn[eya]",
+  ].join("|"),
+);
+const FOREIGN_MONTH = L(
+  [
+    "(?:pro|im|je|per)\\s+monat|monatlich\\w*|(?<!\\d\\.?\\s?)monats(?:gehalt|lohn|brutto|einkommen)",
+    "par\\s+mois|mensuel(?:le)?s?|mensuellement",
+    "(?:por|al)\\s+mes|mensual(?:es)?|mensualmente",
+    "(?:por|ao)\\s+m[êe]s|mensal(?:is)?|mensalmente",
+    "(?:per|al)\\s+mese|mensile|mensili|mensilmente",
+    "per\\s+maand|maandelijks|maand(?:salaris|loon)",
+    "(?:per|pr\\.?|i|om)\\s+m[åa]n[ae]d(?:en)?|m[åa]nadsl[öo]n|m[åa]nedlig|m[åa]nedsl[øo]nn?",
+    "na\\s+miesi[ąa]c|miesi[ęe]cznie|miesi[ęe]czn[eya]",
+  ].join("|"),
+);
+// Slash forms after a gross or net word or an amount: "brutto/Jahr", "brut/mois", "€/mes", "zł/mies.".
+const SLASH_YEAR = /(?<!(?<!\p{L})a)\/\s?(?:jahr|an|année|año|ano|anno|jaar|år|rok)(?!\p{L})/giu;
+const SLASH_MONTH = /\/\s?(?:monat|mois|mes|mês|mese|maand|månad|måned|mån|mnd|mies\.?|miesiąc)(?!\p{L})\.?/giu;
+const foreignPeriods = (t: string) =>
+  t
+    .replace(FOREIGN_YEAR, " per year ")
+    .replace(SLASH_YEAR, " per year ")
+    .replace(FOREIGN_MONTH, " per month ")
+    .replace(SLASH_MONTH, " per month ");
+
+type Per = "hour" | "day" | "week" | "fortnight" | "month";
 
 function periodIn(prompt: string): "year" | Per | null {
   // Short forms from the UK, Europe and India (#1909): "p.m." and "pcm" are per month, "p.h." per hour, "p/d" and "p.d."
@@ -240,6 +320,10 @@ function periodIn(prompt: string): "year" | Per | null {
   // Working hours ("40 hours per week", "37.5 hrs/week") and a contract's length ("expected to last a year") are not
   // the pay period (#1002), nor is "2,080 hours per year" (#1156).
   prompt = prompt.replace(/\b(hours?|hrs?|days?)\s*(per|a|each|\/)\s*(week|wk|month|day|year|yr)\b/gi, " ");
+  // A pay schedule is not the ask's period: "Desired salary? We pay fortnightly.", "paid every fortnight" (#2582).
+  prompt = prompt.replace(/\b(?:paid|pay|pays|payroll(?:\s+(?:is|runs))?)\s+(?:(?:every|each|once a)\s+fortnight|fortnightly|on a fortnightly basis)\b/gi, " ");
+  // Paid twice a month is semi-monthly, left yearly like below: "Desired salary? We pay twice a month." (#2564).
+  prompt = prompt.replace(/\btwice[\s-]+(?:(?:a|per|each|every)\s+month|monthly)\b/gi, " ");
   // "May extend to a year" and "could run a year" are a contract's length too (#1248).
   prompt = prompt.replace(/\b(last(s|ing)?|for|within|after|over|least|to|run(s|ning)?|extend(s|ed|ing)?|renew(s|ed|able)?)\s+(about\s+|up to\s+|roughly\s+)?(a|one)\s+(year|month|week)\b/gi, " ");
   // "Annual" on another thing is not the pay period: "monthly salary (excluding annual bonus)", "annual 13th month",
@@ -251,11 +335,16 @@ function periodIn(prompt: string): "year" | Per | null {
   // "p/h" and "$/h" are an hourly rate too (#1376).
   if (/\bhourly\b|\b(per|an|each) (hour|hr)\b|\/\s?h(ou)?r\b|\/\s?h\b/i.test(prompt)) return "hour";
   // A day rate (#1194). "Day-to-day" is not a period; "8 hours a day" and "5 days a week" were taken out above.
-  if (/\bdaily\b|\b(per|a|each) day\b(?!-)|\/\s?day\b|\bday rate\b/i.test(prompt)) return "day";
+  // "Day-rate" written with a hyphen too (#2571).
+  if (/\bdaily\b|\b(per|a|each) day\b(?!-)|\/\s?day\b|\bday[\s-]rate\b/i.test(prompt)) return "day";
+  // A fortnight is two weeks, 26 a year, as Australia and New Zealand pay (#2582). Not "a fortnight's notice" or "starts in
+  // a fortnight": "a fortnight" counts only right after an amount ("$3,000 a fortnight"). Bi-weekly stays yearly, below.
+  if (/\bfortnightly\b|\b(?:per|each|every) fortnight\b|\/\s?fortnight\b|(?<=\d\s?k?\s)a fortnight\b/i.test(prompt)) return "fortnight";
   if (/\bweekly\b|\b(per|a|each) w(ee)?k\b|\/\s?w(ee)?k\b/i.test(prompt) && !/\bbi-?weekly\b/i.test(prompt)) return "week";
   // Semi-monthly is paid twice a month: left yearly, like bi-weekly (#1002).
   // Short forms as with "per hr": "per mo", "per wk" (#1395).
-  if (/\bmonthly\b|\b(per|a|each) (month|mo|mth)\b|\/\s?mo(nth)?\b/i.test(prompt) && !/\bsemi-?monthly\b/i.test(prompt)) return "month";
+  // "Per calendar month" is what "pcm" stands for (#2571).
+  if (/\bmonthly\b|\b(per|a|each) (calendar )?(month|mo|mth)\b|\/\s?mo(nth)?\b/i.test(prompt) && !/\bsemi-?monthly\b/i.test(prompt)) return "month";
   return null;
 }
 
@@ -266,11 +355,18 @@ function periodIn(prompt: string): "year" | Per | null {
 export const asksThousands = (prompt: string) => THOUSANDS.test(prompt);
 
 // "(in 1000s)", "(thousands USD)", "(USD, thousands)", "(£'000)" and "in thousand USD" too (#1488). A bare "000" in
-// brackets, "($000)", "(£000)", "(USD 000)" or "(000)", too (#1712).
+// brackets, "($000)", "(£000)", "(USD 000)" or "(000)", too (#1712). "In $000s", "in £000s", "in EUR k" and German forms
+// "TEUR" and "T€" (#2399).
 const CUR = String.raw`(?:usd|us\$|\$|£|€|eur|gbp|cad)`;
+// A k glued to the currency, as European forms write it: "in kEUR", "(kCHF)", "k€ brut annuel", "(k$)" (#2404). Not after a
+// letter, digit or symbol, so "50k$" and "kcal" stay as they are.
+const K_CODES = "usd|eur|gbp|chf|cad|aud|nzd|sgd|sek|nok|dkk|pln|czk|huf";
+const K_CUR = String.raw`(?<![\w$€£])k\s?(?:${K_CODES})\b|(?<![\w$€£])k[€$£]`;
 const UNIT = String.raw`(?:000s|000's|'000s?|1,?000s|000|k|thousands?)`;
+// A year after the unit, inside the brackets: "($K, annual)", "($K/yr)", "(K/year)" (#2603).
+const PER_YEAR = String.raw`(?:\s*(?:,|\/|\bper\b)\s*(?:annual(?:ly)?|yearly|year|yr|annum|a year))?`;
 const THOUSANDS = new RegExp(
-  String.raw`\bin (?:\$\s?|usd\s)?(?:thousands?|k(?![-–]?\d)|1,?000s)\b|(?<![\d\w])\(\s*(?:in\s+)?(?:${CUR}\s*,?\s*)?${UNIT}(?:\s*,?\s*${CUR})?\s*\)|\bin 000s\b`,
+  String.raw`\bin (?:${CUR}\s?)?(?:thousands?|k(?![-–]?\d)|1,?000s|000s|'000s?)(?![\w'])|\bteur\b|\bt€|(?<![\d\w])\(\s*(?:in\s+)?(?:${CUR}\s*,?\s*)?${UNIT}(?:\s*,?\s*${CUR})?${PER_YEAR}\s*\)|\bin 000s\b|${K_CUR}`,
   "i",
 );
 
@@ -323,7 +419,8 @@ const ASK_CURRENCY: [RegExp, string][] = [
   [/₱|\bphilippine pesos?\b/i, "PHP"],
   [/\bR\$|\breais\b|(?:\bin|\()\s*(?:brazilian )?real\b/i, "BRL"],
   [/\byuan\b|\brenminbi\b/i, "CNY"],
-  [/\bringgit\b/i, "MYR"],
+  // Malaysia writes ringgit "RM": in capitals, right after "in" or inside brackets, so the word "rm" stays out (#2570).
+  [/\bringgit\b|(?<=\b[Ii]n\s+|\(\s*)RM\b/, "MYR"],
   [/\bbaht\b/i, "THB"],
   [/(?:\bin|\()\s*(?:south african )?rand\b/i, "ZAR"],
   [/\bdirhams?\b/i, "AED"],
@@ -351,12 +448,26 @@ const ASK_CURRENCY: [RegExp, string][] = [
 const DOLLAR_CODES = "cad|aud|nzd|sgd|hkd|twd|mxn|cop|clp|ars|brl|jmd|ttd";
 const DOLLAR_CODE = new RegExp(String.raw`\$\s?(?=(?:${DOLLAR_CODES})\b)|(?<=\b(?:${DOLLAR_CODES})\s?)\$`, "gi");
 
+// A "$" written after the country's name, "Canadian $", "Singapore $", and Taiwan's "NT$", is that country's dollar (#2570).
+const COUNTRY_DOLLAR: [RegExp, string][] = [
+  [/\bcanadian\s?\$/gi, "CAD"],
+  [/\baustralian\s?\$/gi, "AUD"],
+  [/\bnew zealand\s?\$/gi, "NZD"],
+  [/\bsingapore(?:an)?\s?\$/gi, "SGD"],
+  [/\bhong kong\s?\$/gi, "HKD"],
+  [/\b(?:new )?taiwan(?:ese)?\s?\$/gi, "TWD"],
+  [/\bNT\$/g, "TWD"],
+  [/\bmexican\s?\$/gi, "MXN"],
+];
+
 /**
  * The currency a salary question names, as a code, or null when it names none. One that also names US dollars ("USD or
  * EUR") is USD, since the floor and target are in dollars and can go in as asked.
  */
 export function askCurrency(prompt: string): string | null {
-  prompt = prompt.replace(DOLLAR_CODE, " ");
+  // "kEUR", "kCHF" and "k$" are euros, Swiss francs and dollars in thousands (#2404).
+  for (const [re, code] of COUNTRY_DOLLAR) prompt = prompt.replace(re, ` ${code} `);
+  prompt = prompt.replace(DOLLAR_CODE, " ").replace(new RegExp(String.raw`(?<![\w$€£])k(?=(?:${K_CODES})\b|[€$£])`, "gi"), " ");
   const found = ASK_CURRENCY.filter(([re]) => re.test(prompt)).map(([re, code]) => code || prompt.match(re)![0].toUpperCase());
   if (!found.length) return null;
   return found.includes("USD") ? "USD" : found[0];
@@ -367,6 +478,7 @@ const PER: Record<Per, { n: number; how: string }> = {
   hour: { n: 2080, how: "2,080 working hours" },
   day: { n: 260, how: "260 working days" },
   week: { n: 52, how: "52 weeks" },
+  fortnight: { n: 26, how: "26 fortnights" },
   month: { n: 12, how: "12 months" },
 };
 
@@ -377,30 +489,38 @@ const PER: Record<Per, { n: number; how: string }> = {
 export function suggestSalary(i: Parameters<typeof yearlyAsk>[0] & { per?: Per | null; thousands?: boolean }): { amount: string | null; note: string; question?: string } | null {
   const r = yearlyAsk(i);
   if (!r || !r.amount) return r;
-  // A yearly ask "in thousands" gets 165, not $165,000 (#1188).
-  if (!i.per && i.thousands) {
-    const k = String(Math.round(Number(r.amount.replace(/\D/g, "")) / 1000));
-    return { ...r, amount: k, ...(r.question ? { question: r.question.replace(r.amount, `${k} (thousands)`) } : {}), note: `${r.note}\n• This question asks in thousands, so ${r.amount} is entered as ${k}.` };
-  }
-  if (!i.per) return r;
+  if (!i.per && !i.thousands) return r;
   const yearly = Number(r.amount.replace(/\D/g, ""));
-  const p = PER[i.per];
-  // Rounding the rate can step back outside what the yearly ask kept to: $150,000 / 2,080 is $72.12, and $72 an hour is
-  // $149,760 a year, under a $150,000 floor (#2077). Round down at their max, then up at the floor, so the floor wins a tie.
-  let rate = Math.round(yearly / p.n);
-  let why = "";
   const floor = parseMoney(i.floor);
   const top = i.max ?? null;
-  if (top && yearly <= top && rate * p.n > top) {
-    rate = Math.floor(top / p.n);
-    why = `, rounded down to stay within their max (${usd(top)})`;
+  // A yearly ask "in thousands" gets 165, not $165,000 (#1188), kept to the floor and max like a rate (#2356).
+  if (!i.per) {
+    const { n: k, why } = fitDivided(yearly, 1000, floor, top);
+    return { ...r, amount: String(k), ...(r.question ? { question: r.question.replace(r.amount, `${k} (thousands)`) } : {}), note: `${r.note}\n• This question asks in thousands, so ${r.amount} is entered as ${k}${why}.` };
   }
-  if (floor && yearly >= floor && rate * p.n < floor) {
-    rate = Math.ceil(floor / p.n);
-    why = `, rounded up to stay at or above your floor (${usd(floor)})`;
-  }
+  const p = PER[i.per];
+  const { n: rate, why } = fitDivided(yearly, p.n, floor, top);
   const amount = usd(rate);
   return { ...r, amount, ...(r.question ? { question: r.question.replace(r.amount, `${amount} per ${i.per}`) } : {}), note: `${r.note}\n• This question asks per ${i.per}, so the ask is ${r.amount} a year divided by ${p.how}: ${amount} per ${i.per}${why}.` };
+}
+
+/**
+ * A yearly ask divided by `by` and rounded. Rounding can step back outside what the yearly ask kept to: $150,000 / 2,080
+ * is $72.12, and $72 an hour is $149,760 a year, under a $150,000 floor (#2077); $172,500 in thousands rounds to 173, over
+ * a $172,500 max (#2356). Round down at their max, then up at the floor, so the floor wins a tie.
+ */
+function fitDivided(yearly: number, by: number, floor: number | null, top: number | null): { n: number; why: string } {
+  let n = Math.round(yearly / by);
+  let why = "";
+  if (top && yearly <= top && n * by > top) {
+    n = Math.floor(top / by);
+    why = `, rounded down to stay within their max (${usd(top)})`;
+  }
+  if (floor && yearly >= floor && n * by < floor) {
+    n = Math.ceil(floor / by);
+    why = `, rounded up to stay at or above your floor (${usd(floor)})`;
+  }
+  return { n, why };
 }
 
 function yearlyAsk(i: { floor?: unknown; target?: unknown; min?: number | null; max?: number | null; basis?: "total" | "base" | null; asksBase?: boolean; asksMinimum?: boolean; currency?: string | null; asksIn?: string | null }): { amount: string | null; note: string; question?: string } | null {

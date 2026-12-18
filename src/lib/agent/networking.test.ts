@@ -5,6 +5,8 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/lib/db/schema";
+import { dayKey } from "@/lib/spend";
+import { env } from "@/lib/env";
 import type { Context } from "./discover";
 
 // An in-process Postgres with the real migrations, standing in for the app database.
@@ -36,7 +38,8 @@ vi.mock("./searchProfile", () => ({ ensureSearchProfile: async () => ({ profile:
 const { clearEvents, eventSearchRunning, eventsEverSearched, findEvents, findEventsIfDue, getEventPrefs, getInterestSuggestions, listEvents, saveEventPrefs, searchEventsNow } = await import("./networking");
 const { emptyUsage } = await import("@/lib/ai/llm");
 
-const ymd = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10);
+// Dates in the app's timezone, as listEvents reads them (#2444).
+const ymd = (days: number) => dayKey(new Date(Date.now() + days * 24 * 3600_000), env.timezone);
 const draft = (title: string, over: Partial<Draft> = {}): Draft => ({
   title,
   host: "Design Guild",
@@ -181,6 +184,20 @@ describe("listEvents", () => {
     await event("Multi-day, over", { startsOn: ymd(-5), endsOn: ymd(-1) });
     expect(titles(await listEvents(userId))).toEqual(["Multi-day, still on", "Today", "Tomorrow"]);
     expect(await db.select().from(schema.networkingEvents)).toHaveLength(3);
+  });
+
+  it("keeps tonight's events after 7pm in New York, when UTC is already tomorrow (#2444)", async () => {
+    vi.stubEnv("APP_TZ", "America/New_York");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-16T01:30:00Z")); // 8:30pm on Dec 15 in New York
+      await event("Tonight", { startsOn: "2026-12-15" });
+      await event("Last night", { startsOn: "2026-12-14" });
+      expect(titles(await listEvents(userId))).toEqual(["Tonight"]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("hides dismissed events but keeps archived ones for the board to filter, soonest first", async () => {

@@ -132,6 +132,14 @@ describe("rangeBasis", () => {
     expect(rangeBasis("Salary: $100,000 - $140,000")).toBeNull();
   });
 
+  it("reads 'inclusive of bonus' as total and 'exclusive of bonus' as base (#2546)", () => {
+    expect(rangeBasis("The salary range for this role is $150,000 - $180,000, inclusive of bonus.")).toBe("total");
+    expect(rangeBasis("Pay range: $150,000 - $180,000 (inclusive of commission).")).toBe("total");
+    expect(rangeBasis("The salary range for this role is $150,000 - $180,000, exclusive of bonus.")).toBe("base");
+    expect(rangeBasis("The salary range is $150,000 - $180,000 and is not inclusive of bonus.")).toBe("base");
+    expect(rangeBasis("Salary: $150,000 - $180,000. Our offices are exclusive of pets.")).toBeNull();
+  });
+
   it("reads 'Bonus is included in this range' as total cash (#1566)", () => {
     expect(rangeBasis("Salary range: $150,000 - $180,000. Bonus is included in this range.")).toBe("total");
     expect(rangeBasis("The pay range is $150,000 - $180,000. Commission is included in the range.")).toBe("total");
@@ -212,6 +220,16 @@ describe("rangeBasis", () => {
     "$150,000 - $180,000 USD + annual bonus",
     "$150k-$180k/yr + commission",
   ])("reads %s as base: the bonus is added after the amount, word base or not (#1528)", (posting) => {
+    expect(rangeBasis(posting)).toBe("base");
+  });
+
+  it.each([
+    "Salary range: $150,000 - $180,000 + 15% bonus",
+    "Salary range: $150,000 - $180,000 plus 20% target bonus",
+    "Salary: $150,000 - $180,000 plus an annual performance bonus",
+    "Pay range: $70/hr - $90/hr + bonus",
+    "Pay: $70 - $90 per hour plus commission",
+  ])("reads %s as base: a percent, two describing words or an hourly period before the bonus (#2362)", (posting) => {
     expect(rangeBasis(posting)).toBe("base");
   });
 
@@ -569,6 +587,10 @@ describe("hourly and monthly salary questions (#949)", () => {
     expect(r?.note).toContain("$190,000 a year divided by 2,080 working hours: $91 per hour");
     expect(suggestSalary({ floor: "150k", min: 160000, max: 200000, per: "month" })?.amount).toBe("$15,833");
     expect(suggestSalary({ target: "156k", per: "week" })?.amount).toBe("$3,000");
+    // #2582
+    const f = suggestSalary({ floor: "150k", min: 160000, max: 200000, per: "fortnight" });
+    expect(f?.amount).toBe("$7,308");
+    expect(f?.note).toContain("$190,000 a year divided by 26 fortnights: $7,308 per fortnight");
   });
 
   it("never rounds a rate under the floor or over their max (#2077)", () => {
@@ -642,6 +664,21 @@ describe("words about hours or contract length are not the pay period (#1002)", 
     ["Hourly rate for a contract lasting about a year", "hour"],
     ["What is your expected semi-monthly salary?", null],
     ["Expected semimonthly pay", null],
+    // #2564
+    ["Desired salary? We pay twice a month.", null],
+    ["Desired salary? Paid twice-monthly.", null],
+    // #2582
+    ["Expected pay per fortnight", "fortnight"],
+    ["What is your expected fortnightly salary?", "fortnight"],
+    ["Salary expectations (AUD, before tax, per fortnight)", "fortnight"],
+    ["Desired pay ($/fortnight)", "fortnight"],
+    ["Desired salary? We pay fortnightly.", null],
+    ["Salary expectations, paid every fortnight", null],
+    ["What are your salary expectations? You can start in a fortnight.", null],
+    ["Expected annual salary? We need a fortnight's notice of your start.", null],
+    ["Desired salary? Payroll runs twice monthly.", null],
+    ["Desired annual salary? Paid twice per month.", null],
+    ["Desired monthly salary? We pay twice a month.", "month"],
     ["Weekly pay for a role of 40 hours per week", "week"],
     ["Desired monthly salary for a contract that runs for a year", "month"],
     // #1156
@@ -771,12 +808,59 @@ describe("asks in thousands (#1188)", () => {
     ["Salary (000 USD)", true],
     ["Desired salary (e.g. 150000)", false],
     ["Salary expectations (100000-150000)", false],
+    // A currency between "in" and the unit, and German forms' "TEUR" (#2399).
+    ["Expected compensation in $000s", true],
+    ["Expected salary in £000s", true],
+    ["Expected salary in £'000", true],
+    ["Expected salary in EUR k", true],
+    ["Desired salary in USD thousands", true],
+    ["Gross annual salary expectation (TEUR)", true],
+    ["Salary expectation in T€", true],
+    ["Expected salary in EUR", false],
+    ["Expected salary in USD, e.g. 150000", false],
+    ["Salary expectations in EUR kindly in full", false],
+    // A k glued to the currency (#2404).
+    ["Salary expectation in kEUR", true],
+    ["Expected salary in kUSD", true],
+    ["Expected salary (kCHF)", true],
+    ["Expected salary (k USD, gross)", true],
+    ["Prétentions salariales (k€ brut annuel)", true],
+    ["Desired salary (k$)", true],
+    ["Expected salary in k£", true],
+    ["Expected 50k$ salary", false],
+    ["Salary expectations, please include kcal", false],
+    // A year after the unit, inside the brackets (#2603).
+    ["Desired salary ($K, annual)", true],
+    ["Desired salary ($K/yr)", true],
+    ["Salary expectations (K/year)", true],
+    ["Expected base (USD 000s per year)", true],
+    ["Desired salary (annual)", false],
+    ["Desired salary (USD/yr)", false],
   ])("%j -> %s", (prompt, want) => expect(asksThousands(prompt)).toBe(want));
+
+  it.each([
+    ["Salary expectation in kEUR", "EUR"],
+    ["Expected salary (kCHF)", "CHF"],
+    ["Expected salary in kGBP", "GBP"],
+    ["Expected salary in kUSD", "USD"],
+    ["Desired salary (k$)", "USD"],
+  ])("%j asks in %s (#2404)", (prompt, want) => expect(askCurrency(prompt)).toBe(want));
 
   it("gives a yearly ask in thousands", () => {
     const r = suggestSalary({ floor: "150k", min: 160000, max: 180000, thousands: true });
     expect(r?.amount).toBe("175");
     expect(r?.note).toContain("asks in thousands, so $175,000 is entered as 175");
+  });
+
+  it("rounds down at their max and up at the floor (#2356)", () => {
+    // $172,500 is 172.5 thousand: 173 would be over their max.
+    const top = suggestSalary({ target: "172,500", min: 127500, max: 172500, thousands: true });
+    expect(top?.amount).toBe("172");
+    expect(top?.note).toContain("rounded down to stay within their max ($172,500)");
+    // $152,400 is 152.4 thousand: 152 would be under the floor.
+    const low = suggestSalary({ floor: "152,400", min: 120000, max: 160000, thousands: true });
+    expect(low?.amount).toBe("153");
+    expect(low?.note).toContain("rounded up to stay at or above your floor ($152,400)");
   });
 
   it("uses thousands for the floor or target when there is no range", () => {
@@ -1062,6 +1146,47 @@ describe("asksOnlyPay (#2112)", () => {
   });
 });
 
+describe("asksOnlyPay in the form's own language (#2689)", () => {
+  it.each([
+    "Warum möchten Sie bei uns arbeiten und was ist Ihre Gehaltsvorstellung?",
+    "Warum möchten Sie bei uns arbeiten? Was ist Ihre Gehaltsvorstellung?",
+    "Beschreiben Sie Ihre Erfahrung und nennen Sie Ihre Gehaltsvorstellung.",
+    "Was ist Ihre Gehaltsvorstellung und wie sehen Sie Ihre Rolle im Team?",
+    "Pourquoi souhaitez-vous nous rejoindre et quelles sont vos prétentions salariales ?",
+    "Quelles sont vos prétentions salariales et comment voyez-vous votre rôle ?",
+    "Décrivez votre parcours et indiquez vos prétentions salariales.",
+    "¿Por qué quieres trabajar aquí y cuál es tu pretensión salarial?",
+    "¿Cuál es tu expectativa salarial y cómo te ves en el equipo?",
+    "Describa su experiencia e indique su pretensión salarial.",
+    "Por que você quer trabalhar aqui e qual é a sua pretensão salarial?",
+    "Perché vuoi lavorare con noi e quali sono le tue aspettative economiche?",
+    "Waarom wil je bij ons werken en wat is je salarisindicatie?",
+    "Wat is je salarisindicatie en hoe zie je je rol?",
+    "Varför vill du jobba hos oss och vad är ditt löneanspråk?",
+    "Hvorfor vil du arbejde hos os, og hvad er dine lønforventninger?",
+    "Hvorfor vil du jobbe hos oss og hva er dine lønnsforventninger?",
+    "Dlaczego chcesz u nas pracować i jakie są Twoje oczekiwania finansowe?",
+  ])("%s asks something else too", (q) => {
+    expect(isSalaryQuestion(q)).toBe(true);
+    expect(asksOnlyPay(q)).toBe(false);
+  });
+  it.each([
+    "Was ist Ihre Gehaltsvorstellung?",
+    "Wie hoch ist Ihre Gehaltsvorstellung?",
+    "Gehaltsvorstellung (brutto, wie im Vertrag)",
+    "Quelles sont vos prétentions salariales ?",
+    "¿Cuál es tu pretensión salarial?",
+    "Indique su pretensión salarial como monto bruto anual.",
+    "Quali sono le tue aspettative economiche? Indica la RAL come importo lordo.",
+    "Wat is je salarisindicatie?",
+    "Hoe hoog is je salarisverwachting?",
+    "Vad är ditt löneanspråk?",
+    "Jakie są Twoje oczekiwania finansowe?",
+  ])("%s asks only for pay", (q) => {
+    expect(asksOnlyPay(q)).toBe(true);
+  });
+});
+
 describe("askCurrency: lakhs, LPA, crores and Rs. are rupees (#2159)", () => {
   it.each(["Expected CTC (in LPA)", "Expected CTC in lakhs per annum", "Expected salary (Rs.)", "Current CTC in lacs", "Expected CTC (Rs. in lakhs)", "Expected package in crores"])(
     "%s asks in INR and leaves the dollar target out",
@@ -1136,5 +1261,133 @@ describe("askCurrency: won, rupiah, riyals, shillings and other currencies named
     const r = suggestSalary({ floor: "150000", target: "180000", asksIn: askCurrency("Expected salary in Korean won") });
     expect(r?.amount).toBeNull();
     expect(r?.question).toMatch(/KRW/);
+  });
+});
+
+describe("askCurrency: a dollar sign after the country's name, NT$ and RM (#2570)", () => {
+  it.each([
+    ["Expected salary in Canadian $?", "CAD"],
+    ["Expected salary in Australian $?", "AUD"],
+    ["Expected salary (Singapore $)", "SGD"],
+    ["Expected salary in New Zealand $", "NZD"],
+    ["Expected salary in Hong Kong $", "HKD"],
+    ["Expected salary in Mexican $", "MXN"],
+    ["Expected salary in NT$?", "TWD"],
+    ["Expected monthly salary (NT$)", "TWD"],
+    ["Expected salary in RM?", "MYR"],
+    ["Expected salary (RM)", "MYR"],
+    ["Expected salary in Canadian $ or USD", "USD"],
+  ])("%s asks in %s", (q, code) => {
+    expect(askCurrency(q)).toBe(code);
+  });
+  it("leaves the US dollar target out of a Canadian $ question", () => {
+    expect(suggestSalary({ target: "$165,000", asksIn: askCurrency("Expected salary in Canadian $?") })?.amount).toBeNull();
+  });
+  it("a bare $ and the word rm stay as before", () => {
+    expect(askCurrency("Expected salary ($)")).toBe("USD");
+    expect(askCurrency("Please rm any symbols from your expected salary")).toBeNull();
+    expect(askCurrency("Expected salary for a role in Canada")).toBeNull();
+  });
+});
+
+describe("askPer: 'per calendar month' and 'day-rate' (#2571)", () => {
+  it.each([
+    ["Expected compensation per calendar month?", "month"],
+    ["Salary expectations (per calendar month, gross)", "month"],
+    ["What is your expected day-rate?", "day"],
+    ["Expected day-rate (GBP)", "day"],
+    ["Desired pay-rate per hour", "hour"],
+  ])("%s asks per %s", (q, per) => {
+    expect(isSalaryQuestion(q)).toBe(true);
+    expect(askPer(q)).toBe(per);
+  });
+  it("a monthly or day-rate ask gets the yearly target divided down", () => {
+    expect(suggestSalary({ target: "$120,000", per: askPer("Expected salary per calendar month?") })?.amount).toBe("$10,000");
+    expect(suggestSalary({ target: "$130,000", per: askPer("What is your expected day-rate?") })?.amount).toBe("$500");
+  });
+  it("day-to-day and a yearly ask stay as before", () => {
+    expect(askPer("Expected salary? You will own the day-to-day of the team.")).toBeNull();
+    expect(askPer("Expected annual salary, paid per calendar month")).toBeNull();
+  });
+});
+
+describe("isSalaryQuestion: an ask in the form's own language (#2684)", () => {
+  it("reads German, French, Spanish, Portuguese, Italian, Dutch, Nordic and Polish asks", () => {
+    for (const q of [
+      "Gehaltsvorstellung",
+      "Gehaltsvorstellungen (brutto/Jahr)",
+      "Was ist Ihre Gehaltsvorstellung?",
+      "Gehaltswunsch",
+      "Wunschgehalt (EUR)",
+      "Prétentions salariales",
+      "Quelles sont vos prétentions salariales ?",
+      "Salaire souhaité",
+      "Rémunération souhaitée (brut annuel)",
+      "Pretensión salarial",
+      "Expectativas salariales",
+      "Pretensão salarial",
+      "Aspettative economiche (RAL)",
+      "RAL desiderata",
+      "Salarisindicatie",
+      "Wat is je salarisverwachting?",
+      "Gewenst bruto salaris",
+      "Löneanspråk",
+      "Lønforventning",
+      "Lønnsforventning (NOK)",
+      "Oczekiwania finansowe",
+    ])
+      expect(isSalaryQuestion(q), q).toBe(true);
+  });
+  it("leaves current pay and other questions alone", () => {
+    for (const q of ["Aktuelles Gehalt", "Salaire actuel", "Salario actual", "Huidig salaris", "Nuvarande lön", "Wohnort", "Kündigungsfrist", "Gehalt"])
+      expect(isSalaryQuestion(q), q).toBe(false);
+  });
+});
+
+describe("askPer: month and year words in the form's own language (#2688)", () => {
+  it("reads a monthly ask in German, French, Spanish, Portuguese, Italian, Dutch, Nordic and Polish", () => {
+    for (const q of [
+      "Gehaltsvorstellung pro Monat",
+      "Gehaltsvorstellung (brutto, monatlich)",
+      "Prétentions salariales (brut par mois)",
+      "Salaire souhaité mensuel",
+      "Pretensión salarial (bruto mensual)",
+      "Expectativas salariales al mes",
+      "Pretensão salarial (por mês)",
+      "Aspettative economiche (lordo mensile)",
+      "Salarisindicatie per maand",
+      "Salarisverwachting (bruto maandsalaris)",
+      "Löneanspråk per månad",
+      "Lønforventning pr. måned",
+      "Lønnsforventning (månedlig)",
+      "Oczekiwania finansowe (brutto/mies.)",
+      "Oczekiwania finansowe miesięcznie",
+    ])
+      expect(askPer(q), q).toBe("month");
+  });
+  it("keeps a yearly ask yearly", () => {
+    for (const q of [
+      "Gehaltsvorstellungen (brutto/Jahr)",
+      "Gehaltsvorstellung (Jahresgehalt, inkl. 13. Monatsgehalt)",
+      "Gehaltsvorstellung (inkl. 13. Monatsgehalt)",
+      "Rémunération souhaitée (brut annuel)",
+      "Pretensión salarial anual",
+      "Pretensão salarial (por ano)",
+      "RAL desiderata (lordo annuo)",
+      "Salarisindicatie per jaar",
+      "Löneanspråk (årslön)",
+      "Oczekiwania finansowe (brutto/rok)",
+      "Wat is je salarisverwachting?",
+    ])
+      expect(askPer(q), q).toBeNull();
+  });
+  it("turns a monthly ask into the monthly number", () => {
+    expect(suggestSalary({ target: "$180,000", per: askPer("Gehaltsvorstellung pro Monat") })?.amount).toBe("$15,000");
+    expect(suggestSalary({ target: "$180,000", per: askPer("Oczekiwania finansowe (brutto/mies.)") })?.amount).toBe("$15,000");
+  });
+  it("leaves English asks as before", () => {
+    expect(askPer("Desired salary per month")).toBe("month");
+    expect(askPer("Desired salary (a/an annual figure)")).toBeNull();
+    expect(askPer("Expected salary? Paid per annum.")).toBeNull();
   });
 });

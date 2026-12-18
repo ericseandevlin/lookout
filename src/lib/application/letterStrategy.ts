@@ -27,7 +27,11 @@ export const STRATEGY: Record<LetterStrategy, { label: string; blurb: string; ru
   },
 };
 
-const SENIOR = /\b(senior|sr\.?|staff|principal|lead|head|director|vp|vice president|manager|chief)\b/i;
+const SENIOR = /\b(senior|sr\.?|principal|lead|head|director|vp|vice president|manager|chief)\b/i;
+// "Staff" is a senior rung on the engineering, design and research ladders, but "Staff Accountant", "Staff Nurse" and
+// "Staff Writer" are often entry level (#2421).
+const STAFF_LADDER = /\bstaff\b.*\b(?:engineer\w*|design\w*|scientists?|architects?|developers?|researchers?|product|swe|sre|ml|data)\b/i;
+const senior = (title: string) => SENIOR.test(title) || STAFF_LADDER.test(title);
 
 // Posting words that show a company works in a story's theme.
 const THEME_WORDS: Partial<Record<StoryTheme, RegExp>> = {
@@ -42,8 +46,23 @@ const THEME_WORDS: Partial<Record<StoryTheme, RegExp>> = {
 
 // Benefits and tech phrases that use theme words but say nothing about what the company does (#856).
 const NOT_THEME = [
-  /\b(?:health|healthcare|medical|dental|vision|life|disability|wellness|well-being|wellbeing)(?:\s*(?:,|and|&|\/)\s*(?:health|healthcare|medical|dental|vision|life|disability))*(?:\s+care)?\s+(?:insurance|plans?|benefits?|coverage|savings|accounts?|stipends?|programs?|reimbursements?|days?|allowances?|perks?)\b/gi,
-  /\b(?:medical|dental|vision)\s*(?:,|and|&|\/)\s*(?:dental|vision|medical)\b/gi,
+  // The equal opportunity notice names "disability" and an "inclusive workplace" in nearly every US posting (#2420). A
+  // sentence that reads as that notice or as an accommodation offer drops whole, so it says nothing about the company's work.
+  /[^.!?\n]*\b(?:equal (?:employment )?opportunit\w*|discriminat\w*|affirmative action|without regard to|on the basis of|regardless of (?:race|age|sex|gender|religion|colou?r|national)|protected (?:veterans?|class|status|characteristics?)|veteran status|reasonable accommodations?|request (?:an? )?accommodations?)\b[^.!?\n]*[.!?]?/gi,
+  /\binclusive\s+(?:workplace|work environment|environment|culture|team|employer|hiring)\b/gi,
+  // Perks that name a theme (#2394): "family health coverage" and "family-forming benefits" (before the health plans below
+  // take "health coverage" and leave "family"), "tuition reimbursement for continued education", "education assistance",
+  // "financial wellness program", "employer-paid health care", "streaming stipend", "game nights".
+  /\bfamily\s+(?:(?:health|medical|dental)\s+)?(?:coverage|plans?|benefits?|insurance)\b/gi,
+  /\bfamily[- ]forming\b/gi,
+  /\btuition\s+(?:reimbursement|assistance|support)(?:\s+for\s+(?:continued|continuing|further)\s+education)?\b/gi,
+  /\beducation(?:al)?\s+(?:assistance|reimbursements?|stipends?|budgets?|allowances?|benefits?)(?:\s+programs?)?\b/gi,
+  /\bfinancial\s+(?:wellness|well-being|wellbeing)\b|\bfinancial\s+(?:planning|coaching)\s+(?:support|benefits?|stipends?|programs?|resources)\b/gi,
+  /\b(?:employer|company|fully)[- ](?:paid|covered|sponsored)\s+(?:health|medical)\s*care\b/gi,
+  /\b(?:streaming|gaming|game|music)\s+(?:stipends?|subscriptions?|allowances?|nights?)\b/gi,
+  // A list with a comma before its last item counts too: "health, dental, and vision coverage" (#2394).
+  /\b(?:health|healthcare|medical|dental|vision|life|disability|wellness|well-being|wellbeing)(?:\s*(?:,\s*(?:and|&)|,|and|&|\/)\s*(?:health|healthcare|medical|dental|vision|life|disability))*(?:\s+care)?\s+(?:insurance|plans?|benefits?|coverage|savings|accounts?|stipends?|programs?|reimbursements?|days?|allowances?|perks?)\b/gi,
+  /\b(?:medical|dental|vision)\s*(?:,\s*(?:and|&)|,|and|&|\/)\s*(?:dental|vision|medical)\b/gi,
   // "Dental care" is a benefit; "health care" and "medical care" are what a company does unless a plan word follows (#1985).
   /\b(?:dental|vision|eye)\s+care\b/gi,
   /\b(?:health|wellness)\s+(?:and|&)\s+(?:wellness|wellbeing|well-being|fitness)\b/gi,
@@ -91,7 +110,7 @@ export function fittingStory(stories: PersonalStory[], postingText: string) {
 /** Lookout's pick for a role, and one line on why. */
 export function suggestStrategy(posting: { title: string; text: string }, stories: PersonalStory[]): { strategy: LetterStrategy; why: string } {
   if (fittingStory(stories, posting.text)) return { strategy: "why", why: "One of your stories fits what this company does." };
-  if (SENIOR.test(posting.title)) return { strategy: "proof", why: "Senior roles are hired on results, so it opens with your strongest one." };
+  if (senior(posting.title)) return { strategy: "proof", why: "Senior roles are hired on results, so it opens with your strongest one." };
   return { strategy: "match", why: "The posting lists clear asks, so it answers them one by one." };
 }
 

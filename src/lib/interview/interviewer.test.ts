@@ -143,9 +143,14 @@ describe("the recruiter's stance (#1485)", () => {
     // An unnamed client and a public permit are not confidential: both facts of a plant-permit story were locked (2026-12-11).
     expect(INTERVIEW_SYSTEM).toContain("A client described without its name");
     expect(INTERVIEW_SYSTEM).toContain("public permits, regulators and agencies");
+    // An unnamed customer's savings and the committee it was shown to were locked as confidential (walkthrough 12-17, #2349).
+    expect(INTERVIEW_SYSTEM).toContain("A deal or a customer's savings with no customer named is a result too");
     // Asked who sees the answers, it said "the summary you write for them" and "interview prep" (2026-12-10, 12-11).
     expect(INTERVIEW_SYSTEM).toContain("No employer sees anything unless they send an application");
     expect(INTERVIEW_SYSTEM).toContain("writes no interview prep");
+    // It opened "Only from Lookout: each answer is saved..." when the rule said "answer only from this" (2026-12-16, #2349).
+    expect(INTERVIEW_SYSTEM).not.toContain("answer only from this");
+    expect(INTERVIEW_SYSTEM).toContain("answer their question first");
     expect(INTERVIEW_SYSTEM).toContain('Never make the whole question "Have you done X?"');
     expect(isYesNoQuestion("Have you led production for large events?")).toBe(true);
     expect(isYesNoQuestion("Did you manage the budget?")).toBe(true);

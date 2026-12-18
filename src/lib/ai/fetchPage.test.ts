@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardListsHost, breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, ghJidBoards, ghJidOf, greenhouseJobPost, greenhouseToHtml, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
+import { boardListsHost, breezyLabels, decodeBody, fetchPage, gemApi, gemToHtml, ghJidBoards, ghJidOf, greenhouseJobPost, greenhousePosted, greenhouseToHtml, isPublicIp, jobBody, jsonLdJobText, oracleApi, oracleToHtml, pageToText, textAboveJobBody, workableApi, workableToHtml, workdayApi, workdayToHtml } from "./fetchPage";
 import { findPay } from "./pay";
 import { stripBoilerplate } from "@/lib/application/posting";
 import { boardFromHtml } from "@/lib/application/scan";
@@ -374,6 +374,22 @@ describe("company links with ?gh_jid= (#2237)", () => {
     expect(t).not.toContain("&lt;p");
   });
 
+  it("gives the day the job was first published, so the find has a posted date (walkthrough 12-18)", () => {
+    const job = { title: "Accounting Lead", location: { name: "Remote US" }, content: "&lt;p&gt;Own the close.&lt;/p&gt;", questions: [] };
+    expect(pageToText(greenhouseToHtml(JSON.stringify({ ...job, first_published: "2026-11-24T13:26:03-05:00", updated_at: "2026-12-18T12:47:08-05:00" }))!)).toContain("Date posted: 2026-11-24");
+    expect(greenhouseToHtml(JSON.stringify(job))).not.toContain("Date posted");
+    expect(greenhouseToHtml(JSON.stringify({ ...job, first_published: "soon" }))).not.toContain("Date posted");
+  });
+
+  it("reads the posted day from a job-boards page's Remix data (walkthrough 12-18)", () => {
+    const page = `<html><head><title>Accounting Lead</title></head><body><div class="job__description"><p>Own the close.</p></div><script>window.__remixContext = {"state":{"loaderData":{"x":{"jobPost":{"title":"Accounting Lead","published_at":"2026-11-24T13:26:03-05:00"}}}}};</script></body></html>`;
+    expect(greenhousePosted(page)).toBe("2026-11-24");
+    expect(pageToText(page)).toContain("TITLE: Accounting Lead\n\nDate posted: 2026-11-24");
+    // Only on a Greenhouse page: another site's "published_at" is not read.
+    expect(greenhousePosted(`<script>var x = {"published_at":"2026-11-24T00:00:00Z"}</script>`)).toBeNull();
+    expect(pageToText("<title>Plain</title><p>No date</p>")).not.toContain("Date posted");
+  });
+
   it("returns null for JSON that isn't a Greenhouse job", () => {
     expect(greenhouseToHtml("{}")).toBeNull();
     expect(greenhouseToHtml('{"title":"No content","questions":[]}')).toBeNull();
@@ -550,5 +566,15 @@ describe("boardListsHost (#2242)", () => {
   });
   it("reads a list cut at the size limit", () => {
     expect(boardListsHost('{"jobs":[{"absolute_url":"https://stripe.com/jobs/search?gh_jid=1"},{"absolute_url":"htt', "stripe.com")).toBe(true);
+  });
+});
+
+describe("textAboveJobBody (#2460)", () => {
+  const body = `<div class="show-more-less-html__markup"><p>${"Lead design for our payments platform. ".repeat(8)}</p></div>`;
+  it("gives the text above the job box", () => {
+    expect(textAboveJobBody(`<section><h1>Designer</h1><figcaption>No longer accepting applications</figcaption></section>${body}`)).toMatch(/^Designer\n\s*No longer accepting applications$/);
+  });
+  it("is null with no job box", () => {
+    expect(textAboveJobBody("<div><p>No longer accepting applications</p></div>")).toBeNull();
   });
 });

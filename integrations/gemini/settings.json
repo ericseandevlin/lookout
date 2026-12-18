@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "lookout": {
+      "httpUrl": "https://lookout.ericdevlin.co/api/mcp",
+      "headers": {
+        "Authorization": "Bearer $LOOKOUT_TOKEN"
+      }
+    }
+  }
+}

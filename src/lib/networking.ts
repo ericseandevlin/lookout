@@ -53,7 +53,11 @@ export const EventsDraft = z.object({
         why: z.string().describe("One sentence: why it fits this person's field and interests"),
         url: z.string().describe("The page the event is on, copied from the <page url>"),
         fit: z.number().describe("1 to 5: how well it fits their field and interests (5 = a must-go)"),
-        miles: z.number().nullable().describe("Rough miles from where they live; null if online or you can't tell"),
+        // The model gave null for every event, Raleigh and Durham included, so a 25-mile limit kept them (walkthrough 12-17).
+        miles: z
+          .number()
+          .nullable()
+          .describe("Rough driving miles from where they live to the event's city, for every in-person event with a city or address (a guess is fine); null only if online or the page names no place"),
       }),
     )
     .describe("Only real, upcoming, dated events that fit. An empty list is fine"),

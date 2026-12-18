@@ -218,6 +218,20 @@ describe("saved answers that depend on where the job is (#1227)", () => {
     expect(isCommon("Are you authorized to work in the United States for this position?", "Yes")).toBe(true);
     expect(isCommon("Will you require sponsorship to work in the United States?", "No")).toBe(true);
   });
+  it("never keeps one asked for the location(s) listed or the posted location (#2410)", () => {
+    for (const q of [
+      "Are you legally authorized to work in the location(s) listed in this job posting?",
+      "Will you now or in the future require sponsorship to work in the location(s) listed?",
+      "Are you authorized to work in the country(ies) listed?",
+      "Are you authorized to work in the locations listed on this posting?",
+      "Are you authorized to work in the posted location?",
+    ]) {
+      expect(isCommon(q, "Yes"), q).toBe(false);
+      expect(match(upsert([], q, "Yes"), q, ["Yes", "No"]), q).toBeNull();
+    }
+    const below = "Which of the countries listed below are you authorized to work in?";
+    expect(isCommon(below, "Canada")).toBe(true);
+  });
   it("never keeps one asked for the country where you are applying, the opportunity's location or the advertised role (#1893)", () => {
     for (const q of [
       "Are you legally authorized to work in the country where you are applying?",
@@ -506,5 +520,61 @@ describe("a select-all hint is the same question (#2085)", () => {
   it("keeps a question that is only the hint, and places stay apart", () => {
     expect(answerKey("Select all that apply")).toBe("select all that apply");
     expect(match(upsert([], "Are you authorized to work? (United States)", "Yes"), "Are you authorized to work? (select all that apply)")).toBeNull();
+  });
+});
+
+describe("U.S. and US are one question (#2468)", () => {
+  it("reuses an answer saved for 'the U.S.' when the form asks 'the US'", () => {
+    const list = upsert([], "Are you legally authorized to work in the U.S.?", "Yes");
+    expect(match(list, "Are you legally authorized to work in the US?", ["Yes", "No"])).toBe("Yes");
+  });
+
+  it("and the other way round, for sponsorship", () => {
+    const list = upsert([], "Will you now or in the future require sponsorship to work in the US?", "No");
+    expect(match(list, "Will you now or in the future require sponsorship to work in the U.S.?", ["Yes", "No"])).toBe("No");
+  });
+
+  it("keys U.S. and U.K. like US and UK, in the question and in its qualifier", () => {
+    expect(answerKey("Can you work in the U.K.?")).toBe(answerKey("Can you work in the UK?"));
+    expect(answerKey("Are you U.S.-based?")).toBe(answerKey("Are you US based?"));
+    const list = upsert([], "Do you need sponsorship? (U.S. roles)", "No");
+    expect(match(list, "Do you need sponsorship? (US roles)", ["Yes", "No"])).toBe("No");
+  });
+
+  it("keeps an answer to one country's question off another's", () => {
+    const list = upsert([], "Are you legally authorized to work in the U.S.?", "Yes");
+    expect(match(list, "Are you legally authorized to work in the UK?", ["Yes", "No"])).toBeNull();
+  });
+});
+
+describe("other spellings of the same question are one question (#2488)", () => {
+  const list = upsert([], "Are you legally authorized to work in the United States?", "Yes");
+  it("reuses an answer across authorised and authorized, and every name for the United States", () => {
+    for (const q of [
+      "Are you legally authorised to work in the United States?",
+      "Are you legally authorized to work in the United States of America?",
+      "Are you legally authorized to work in the USA?",
+      "Are you legally authorized to work in the U.S.A.?",
+      "Are you legally authorized to work in the US?",
+    ])
+      expect(match(list, q, ["Yes", "No"]), q).toBe("Yes");
+  });
+
+  it("keys the qualifier the same way, and keeps other places apart", () => {
+    const one = upsert([], "Work authorization (United States of America)", "US citizen");
+    expect(match(one, "Work authorisation (USA)")).toBe("US citizen");
+    expect(match(one, "Work authorization (United Kingdom)")).toBeNull();
+    expect(answerKey("Can you work in the United Kingdom?")).toBe(answerKey("Can you work in the U.K.?"));
+    expect(match(list, "Are you legally authorized to work in the United Kingdom?", ["Yes", "No"])).toBeNull();
+  });
+
+  it("still finds an EEO answer stored under the key from before (#2488)", () => {
+    expect(answerKeys("Are you a United States veteran?")).toEqual(["are you a us veteran", "are you a united states veteran"]);
+  });
+
+  it("a new save replaces the old one under another spelling", () => {
+    const next = upsert(list, "Are you legally authorised to work in the USA?", "No");
+    expect(next).toHaveLength(1);
+    expect(match(next, "Are you legally authorized to work in the United States?", ["Yes", "No"])).toBe("No");
   });
 });

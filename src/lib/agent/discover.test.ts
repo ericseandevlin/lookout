@@ -12,7 +12,7 @@ const db = drizzle(pg, { schema });
 vi.mock("@/lib/db", () => ({ db, schema }));
 
 const { loadContext, save, realDate } = await import("./discover");
-const { fingerprint, legacyFingerprint, placedTitleFingerprint, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } = await import("./rules");
+const { fingerprint, legacyFingerprint, looseModeFingerprint, pairFingerprint, reqFingerprint, placedTitleFingerprint, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } = await import("./rules");
 type Ctx = Awaited<ReturnType<typeof loadContext>>;
 type Find = Parameters<typeof save>[1][number];
 
@@ -703,6 +703,59 @@ describe("save", () => {
     const old = placedTitleFingerprint("Acme", "Director of Design - New York", "New York, NY");
     await db.insert(schema.opportunities).values({ company: "Acme", title: "Director of Design - New York", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
     await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "Director of Design - New York", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'UI/UX Designer' and 'UX/UI Designer' as one job (#2703)", async () => {
+    await save(ctx(), [find({ url: "https://job-boards.greenhouse.io/acme/jobs/123", title: "UX/UI Designer", location: "New York, NY" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345678", title: "UI/UX Designer", location: "New York, NY" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #2703, not a second row", async () => {
+    // With an employment type, so the key from before #2618 is not the same one.
+    const old = pairFingerprint("Acme", "UI/UX Designer - Contract", "New York, NY");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "UI/UX Designer - Contract", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "UI/UX Designer - Contract", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("merges 'Product Designer - JR12345' and 'Product Designer' as one job (#2705)", async () => {
+    await save(ctx(), [find({ url: "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/New-York/Product-Designer_JR12345", title: "Product Designer - JR12345", location: "New York, NY" })], "agent");
+    const t = await save(ctx(), [find({ url: "https://www.linkedin.com/jobs/view/4012345679", title: "Product Designer", location: "New York, NY" })], "agent");
+    expect(t.added).toBe(0);
+    expect(await db.select().from(schema.opportunities)).toHaveLength(1);
+  });
+
+  it("matches a posting stored under the key from before #2705, not a second row", async () => {
+    const old = reqFingerprint("Acme", "Product Designer [REQ-1234]", "New York, NY");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "Product Designer [REQ-1234]", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "Product Designer [REQ-1234]", location: "New York, NY" })], "agent");
+    const opps = await db.select().from(schema.opportunities);
+    expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
+  });
+
+  it("keeps a job whose old key is another job's key today as its own find (#2505)", async () => {
+    for (const [company, first, second] of [
+      ["Acme", "Designer", "Designer, Growth - Remote"],
+      ["Bolt", "Data Scientist", "Data Scientist - Remote Sensing"],
+      ["Cove", "Cloud Engineer", "Cloud Engineer - Hybrid Cloud"],
+    ]) {
+      await save(ctx(), [find({ url: `https://jobs.example.com/${company}/a`, company, title: first, location: "Remote, US" })], "agent");
+      const r = await save(ctx(), [find({ url: `https://careers.example.org/${company}/b`, company, title: second, location: "Remote, US" })], "agent");
+      expect(r, second).toMatchObject({ added: 1, known: 0 });
+      const opps = await db.select().from(schema.opportunities).where(eq(schema.opportunities.company, company));
+      expect(opps.map((o) => o.title).sort()).toEqual([first, second].sort());
+    }
+  });
+
+  it("still matches a posting stored under the key from before #2056, not a second row (#2505)", async () => {
+    const old = looseModeFingerprint("Acme", "Designer, Growth - Remote", "Remote, US");
+    await db.insert(schema.opportunities).values({ company: "Acme", title: "Designer, Growth - Remote", location: "Remote, US", sourceUrl: "https://jobs.example.com/a", fingerprint: old });
+    await save(ctx(), [find({ url: "https://jobs.example.com/b", company: "Acme", title: "Designer, Growth - Remote", location: "Remote, US" })], "agent");
     const opps = await db.select().from(schema.opportunities);
     expect(opps.map((o) => [o.fingerprint, o.sourceUrl])).toEqual([[old, "https://jobs.example.com/a"]]);
   });

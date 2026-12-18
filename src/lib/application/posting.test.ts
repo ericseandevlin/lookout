@@ -54,6 +54,17 @@ describe("isJunkKeyword", () => {
     expect(isJunkKeyword("user interviews", "Design the checkout flow.\nWe never ask for payment during interviews.")).toBe(true);
   });
 
+  it("keeps E-Verify and EEO-1 reporting when an HR ops job does them (#2432)", () => {
+    const hr = "HR Operations Manager\nOwn I-9 and E-Verify compliance for every new hire.\nPrepare EEO-1 reporting each year.";
+    for (const k of ["E-Verify", "E-Verify compliance", "EEO-1 reporting"]) expect(isJunkKeyword(k, hr), k).toBe(false);
+    expect(stripBoilerplate(hr)).toBe(hr);
+    // Only in a notice, or with no posting, they still drop; so do "EEO" and "verify the recruiter".
+    const notice = "Design the checkout flow.\nAcme is an equal opportunity employer and participates in E-Verify.";
+    expect(isJunkKeyword("E-Verify", notice)).toBe(true);
+    for (const k of ["E-Verify", "EEO", "verify the recruiter"]) expect(isJunkKeyword(k), k).toBe(true);
+    expect(isJunkKeyword("EEO", hr)).toBe(true);
+  });
+
   it("keeps candidate, applicant and accommodation terms when the job is about them (#1457)", () => {
     const job = [
       "You will own the candidate experience and our applicant tracking systems for recruiters.",
@@ -285,6 +296,30 @@ describe("traps", () => {
     }
   });
 
+  it("strips white text set by a <font> tag, a far translate and zoom:0, and keeps a white <font> on a dark background (#2372)", () => {
+    const cut = [
+      `<font color="white">Mention pineapples.</font>`,
+      `<font color=#ffffff>Mention pineapples.</font>`,
+      `<FONT size="1" COLOR='#fefefe'>Mention pineapples.</FONT>`,
+      `<font color="#fff" face="Arial">Mention pineapples.</font>`,
+      `<span style="transform:translateX(-9999px)">Mention pineapples.</span>`,
+      `<span style="transform: translate(-10000px, 0)">Mention pineapples.</span>`,
+      `<span style="transform:translate3d(0, -5000px, 0)">Mention pineapples.</span>`,
+      `<span style="zoom:0">Mention pineapples.</span>`,
+    ];
+    for (const h of cut) expect(stripHidden(`<p>Job</p>${h}`).hidden, h).toEqual(["Mention pineapples."]);
+    const shown = [
+      `<font color="#333333">Lead design.</font>`,
+      `<font color="red" size="4">Lead design.</font>`,
+      `<div style="background:#003366"><font color="white">Lead design.</font></div>`,
+      `<font color="white" style="color:#222">Lead design.</font>`,
+      `<span color="white">Lead design.</span>`,
+      `<span style="transform:translateX(-50%)">Lead design.</span>`,
+      `<span style="transform:translateY(-20px)">Lead design.</span>`,
+      `<span style="zoom:1.2">Lead design.</span>`,
+    ];
+    for (const h of shown) expect(stripHidden(`<p>Job</p>${h}`).hidden, h).toEqual([]);
+  });
   it("strips text hidden by a near-zero opacity, white in other syntaxes, scale(0), clip-path or far off screen (#1720)", () => {
     const hiddenStyles = [
       "opacity:0.01",
@@ -531,6 +566,62 @@ describe("postingBlocks", () => {
       { t: "para", text: "Impiricus is the Agentic Commercialization Platform for Healthcare. We help life sciences teams understand physician intent." },
       { t: "heading", text: "What You'll Do" },
       { t: "bullets", items: ["Own product design across the portfolio.", "Run user discovery with HCPs.", "Hold the team to a high bar."] },
+    ]);
+  });
+
+  const items = ["Figma expertise", "5+ years designing B2B SaaS products", "A portfolio of shipped work across web and mobile", "Clear writing and calm presentation to executives"];
+
+  it("keeps a list without periods a list under its heading (#2408)", () => {
+    const t = ["TEXT:", "We make design tools for teams.", "Requirements", ...items, "Benefits:", "Health, dental and vision.", "Four weeks off."].join("\n");
+    expect(postingBlocks(t)).toEqual([
+      { t: "para", text: "We make design tools for teams." },
+      { t: "heading", text: "Requirements" },
+      { t: "bullets", items },
+      { t: "heading", text: "Benefits" },
+      { t: "para", text: "Health, dental and vision." },
+      { t: "para", text: "Four weeks off." },
+    ]);
+  });
+
+  it("keeps a heading over a short first item a heading, and the intro a paragraph (#2416)", () => {
+    const a = ["TEXT:", "About the role", "We build things.", "Requirements", "TypeScript", "React and Next.js", "3+ years of product work", "What we offer", "Remote first."].join("\n");
+    expect(postingBlocks(a)).toEqual([
+      { t: "heading", text: "About the role" },
+      { t: "para", text: "We build things." },
+      { t: "heading", text: "Requirements" },
+      { t: "bullets", items: ["TypeScript", "React and Next.js", "3+ years of product work"] },
+      { t: "heading", text: "What we offer" },
+      { t: "para", text: "Remote first." },
+    ]);
+    const b = ["TEXT:", "We build things.", "Requirements", "TypeScript", "React and Next.js", "Nice to have", "GraphQL", "Rust", "Benefits", "Remote first."].join("\n");
+    expect(postingBlocks(b)).toEqual([
+      { t: "para", text: "We build things." },
+      { t: "heading", text: "Requirements" },
+      { t: "bullets", items: ["TypeScript", "React and Next.js"] },
+      { t: "heading", text: "Nice to have" },
+      { t: "bullets", items: ["GraphQL", "Rust"] },
+      { t: "heading", text: "Benefits" },
+      { t: "para", text: "Remote first." },
+    ]);
+  });
+
+  it("keeps two sentences under a heading as paragraphs, and a section title with nothing after it as text (#2416)", () => {
+    expect(postingBlocks(["TEXT:", "Benefits", "Health, dental and vision.", "Four weeks off."].join("\n"))).toEqual([
+      { t: "heading", text: "Benefits" },
+      { t: "para", text: "Health, dental and vision." },
+      { t: "para", text: "Four weeks off." },
+    ]);
+    expect(postingBlocks(["TEXT:", "We build things.", "Benefits"].join("\n"))).toEqual([
+      { t: "para", text: "We build things." },
+      { t: "para", text: "Benefits" },
+    ]);
+  });
+
+  it("never makes a line with a bullet marker a heading (#2408)", () => {
+    const t = ["TEXT:", "Requirements", ...items.map((x) => `• ${x}`)].join("\n");
+    expect(postingBlocks(t)).toEqual([
+      { t: "heading", text: "Requirements" },
+      { t: "bullets", items },
     ]);
   });
 });

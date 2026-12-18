@@ -449,6 +449,41 @@ describe("a job post or advert that expired, closed or was archived (#1279)", ()
   });
 });
 
+describe("an advert that was withdrawn or removed (#2474)", () => {
+  it.each([
+    "This advert has been withdrawn.",
+    "This advert has been removed by the employer.",
+    "This advertisement has been withdrawn.",
+    "Sorry, this advert was removed.",
+    "This job advert has now been withdrawn.",
+  ])("reads %s as closed", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("gone");
+  });
+  it.each([
+    "After our TV advert was removed from air, you'll plan the relaunch. Apply now.",
+    "You'll check this advert has been removed from every channel once the campaign ends. Apply now.",
+    "Once this advert has been withdrawn, we will contact shortlisted candidates. Apply now.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Marketing Manager\nTEXT: ${text}`).state).toBe("open");
+  });
+});
+
+describe("Seek's no longer advertised and USAJOBS' announcement has closed (#2550)", () => {
+  it.each([
+    "This job is no longer advertised.\nJobs remain on SEEK for 30 days, unless removed by the advertiser.",
+    "This job announcement has closed\nSearch for similar jobs",
+    "This vacancy announcement is closed.",
+  ])("reads %s as closed", (text) => {
+    expect(classifyPage(200, `TITLE: Visual Information Specialist\nTEXT: ${text}`).state).toBe("gone");
+  });
+  it.each([
+    "This announcement closes on 12/31/2026. Apply now.",
+    "The pay for this role is no longer advertised as a band; ask us. Apply now.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Visual Information Specialist\nTEXT: ${text}`).state).toBe("open");
+  });
+});
+
 describe("stock closed-job pages (#1427)", () => {
   it.each([
     "This job no longer exists.",
@@ -497,6 +532,25 @@ describe("a deadline that has passed (#1714)", () => {
   });
   it("leaves a temporarily unavailable page unknown, not closed", () => {
     expect(classifyPage(200, "Acme Careers\nThis position is temporarily unavailable.").state).toBe("unknown");
+  });
+});
+
+describe("applications closed on a date (#2476)", () => {
+  it.each([
+    "Applications closed on 5 December 2026.",
+    "Applications closed on Friday, 5th December 2026.",
+    "Applications closed on Dec 5, 2026.",
+    "Applications closed as of 2026-12-05.",
+    "Application closed on 05/12/2026",
+  ])("reads %s as closed", (text) => {
+    expect(classifyPage(200, `Careers\n${text}`).state).toBe("gone");
+  });
+  it.each([
+    "Applications close on 31 December 2026. Apply now.",
+    "Applications closed on a rolling basis are reviewed weekly. Apply now.",
+    "If applications closed on 5 December, we will repost the role. Apply now.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
 });
 
@@ -847,6 +901,12 @@ describe("classifyPage: not available anymore, hiring paused, recruiting ended (
     "Recruitment for this vacancy has now closed.",
     "The search for this role has concluded.",
     "This role is on hold.",
+    // #2566
+    "Hiring for this position has been put on hold.",
+    "Recruiting for this role has been placed on hold.",
+    "Hiring has been put on hold for this role.",
+    "This role has been put on hold.",
+    "The position has now been placed on hold",
   ])("reads %j as closed", (text) => {
     expect(classifyPage(200, `Acme Careers\n${text}\nSee all jobs`).state).toBe("gone");
   });
@@ -859,6 +919,8 @@ describe("classifyPage: not available anymore, hiring paused, recruiting ended (
     "Recruitment for this position closed to contractors last month; employees only.",
     "You will put a role on hold in Greenhouse when a budget slips.",
     "If hiring for this role is paused, we will email you.",
+    "This role has been put on hold until the budget is approved.",
+    "If hiring for this role is put on hold, we will email you.",
   ])("keeps %j open", (text) => {
     expect(classifyPage(200, `TITLE: Product Designer\nTEXT: ${text}`).state).toBe("open");
   });
@@ -1057,6 +1119,29 @@ describe("classifyPage: no longer accepted, closing date passed, advertisement e
   });
 });
 
+describe("classifyPage: only one way to apply closed (#2597)", () => {
+  const page = (line: string) => `Senior Product Designer\nAcme\n${line}\nSee our other open roles`;
+
+  it.each([
+    "Paper applications are no longer accepted. Please apply online.",
+    "Emailed applications are no longer accepted. Click Apply below.",
+    "Faxed or mailed applications are no longer accepted.",
+    "Hard copy applications are no longer accepted.",
+    "Walk-in applications are no longer accepted.",
+    "Applications are no longer accepted in person.",
+    "Paper applications are no longer available. Apply online.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, page(t)).state).toBe("open");
+  });
+
+  it.each(["All applications are no longer accepted.", "Applications are no longer available.", "Online applications are no longer accepted."])(
+    "still reads %j as gone",
+    (t) => {
+      expect(classifyPage(200, page(t)).state).toBe("gone");
+    },
+  );
+});
+
 describe("'Role not found' and the other job nouns read as gone (#2281)", () => {
   it.each(["Role not found", "Vacancy not found", "Opening not found", "Listing not found", "Requisition not found", "Role Not Found | Acme Careers", "Oops! Vacancy not found.\nSee all jobs"])("closes %s", (t) => {
     expect(classifyPage(200, `Acme Careers. ${t}.\nPrivacy. Terms.`).state).toBe("gone");
@@ -1067,5 +1152,276 @@ describe("'Role not found' and the other job nouns read as gone (#2281)", () => 
     "Support Lead. Help hiring managers when a listing not found in search needs reindexing.",
   ])("keeps %s open", (text) => {
     expect(classifyPage(200, text).state).toBe("open");
+  });
+});
+
+describe("'The job you requested was not found' reads as gone (#2558)", () => {
+  it.each([
+    "The job you requested was not found.",
+    "Sorry, the job you are looking for was not found.",
+    "Oops! The position you're looking for was not found\nSee all jobs",
+    "The job posting you have requested was not found.",
+    "Acme Careers\nThe requisition you were looking for is not found",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Senior Designer. Fix the screen where the job you are looking for was not found.",
+    "Support Lead. When the job you requested was not found in search, reindex it.",
+    "Platform Engineer. Make sure the page you requested was not found in the cache before you fetch it again.",
+  ])("keeps %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
+describe("'This job is archived' and 'This job is paused' read as gone (#2559)", () => {
+  it.each([
+    "This job is archived.",
+    "Acme Careers\nThis job is paused\nSee other jobs",
+    "This role has been paused.",
+    "Sorry, this position is currently paused.",
+    "This job posting is archived",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Senior Designer. This role is paused until Q2 while we close the funding round.",
+    "Ops Lead. Make sure the job is archived in Greenhouse once it is filled.",
+    "Recruiter. When this job is paused, tell the candidates.",
+  ])("keeps %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
+describe("classifyPage: not-available banner, requisition you are looking for, moved or no longer exists (#2373)", () => {
+  it.each([
+    "Job Not Available\nSearch other jobs",
+    "Senior Designer\nPosition not available\n",
+    "The requisition you are looking for has been closed or is no longer available.",
+    "The opening you are looking for is no longer available.",
+    "Oops, the page you're looking for has moved or no longer exists.",
+    "The page you are looking for may have been moved or does not exist.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Senior Designer\nJob not available to contractors; full-time only.",
+    "Relocation: not available\nThis role is hybrid in NYC.",
+    "You will own the requisition you are looking for in Workday and keep it open.",
+    "Fix the screen where the page you're looking for has moved or no longer exists.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
+describe("classifyPage: a not-found question is a prompt, not a verdict (#2378)", () => {
+  const live = (line: string) => `${line}\nSenior Product Designer\nAcme is hiring a Senior Product Designer to lead checkout. Apply now.`;
+
+  it.each(["Job not found? Use our search.", "Position not found? Contact our recruiters.", "Role not found ? Browse all teams"])("leaves %j open", (t) => {
+    expect(classifyPage(200, live(t)).state).toBe("open");
+  });
+
+  it.each(["Job not found", "Job not found.", "Sorry! Role not found!", "Requisition not found\nSearch jobs", "This position was not found."])("still reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+});
+
+describe("classifyPage: job unavailable, may have been removed or filled, no longer listed on the site (#2398)", () => {
+  it.each([
+    "Job unavailable",
+    "Job unavailable\nThis job may have been removed or filled.",
+    "This job may have been removed or filled.",
+    "Sorry, this position may have been filled or removed.",
+    "The role might have been closed.",
+    "This position is no longer listed on our careers site.",
+    "This job is no longer listed on the job board.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "This job may have been posted on other sites as well. Apply now.",
+    "Senior Designer\nJob unavailable to contractors; full-time only.",
+    "This role is no longer listed as remote on our careers site, it is hybrid. Apply now.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
+describe("classifyPage: has already been filled, advert no longer available (#2461)", () => {
+  it.each([
+    "Sorry, the position you are looking for has already been filled.\nSimilar jobs",
+    "The job you were looking for has now been removed.",
+    "This advert is no longer available.\nSimilar jobs",
+    "Sorry, this advertisement is no longer available.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "This advert is no longer available to contractors.",
+    "Visa sponsorship for this advert is no longer available.",
+    "You will own the requisition you are looking for and close it once it has already been reviewed.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
+describe("classifyPage: the employer has closed this job (#2475)", () => {
+  it.each([
+    "The employer has closed this job.",
+    "The recruiter has closed this job.\nSimilar jobs",
+    "The hiring company has closed this job posting.",
+    "Sorry, the employer has removed this listing.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Make sure the recruiter has closed the requisition in Workday.",
+    "You will check the hiring manager has filled this role's interview panel before the onsite.",
+    "If the employer has closed this job, we will email you.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
+describe("classifyPage: a status label says the job is closed (#2493)", () => {
+  const page = (label: string) => `${label}\nSenior Product Designer\nDenver, CO\nWe are hiring a designer to lead our patient app.`;
+  it.each([
+    "Job Status: Closed",
+    "Status: Filled",
+    "Posting Status: Expired",
+    "Requisition status: Closed",
+    "Position Status: Cancelled",
+    "Job Status\nClosed",
+    "Position cancelled",
+    "This position has been withdrawn.",
+  ])("reads %j as gone", (label) => {
+    expect(classifyPage(200, page(label)).state).toBe("gone");
+  });
+
+  it.each([
+    "Job Status: Open",
+    "Status: Accepting applications",
+    "Application status: Closed",
+    "Visa status: expired",
+    "Job Status: Closed Date 12/31/2026",
+    "Ask about your application status: closed-loop feedback within 48 hours.",
+  ])("leaves %j open", (label) => {
+    expect(classifyPage(200, page(label)).state).toBe("open");
+  });
+});
+
+describe("classifyPage: a deactivated headline, the requested job, closed submissions (#2581)", () => {
+  it.each([
+    "Job posting has been deactivated",
+    "TITLE: Designer\nJob posting has been deactivated.",
+    "Sorry! Position has been deactivated by the employer.",
+    "The requested job could not be found.",
+    "The requested page cannot be found",
+    "Submissions for this role are closed",
+    "Submissions are now closed.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "Submissions for this role are closed to agencies.",
+    "You will clean up deactivated accounts. The job has been deactivated in the old system and moved here.",
+    "Your job posting has been deactivated in error? Our support team can help.",
+    "Make sure the requested job can be found by search engines.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
+  });
+});
+
+describe("closed notices in German, French, Spanish, Italian, Dutch and Portuguese (#2587)", () => {
+  it.each([
+    "Diese Stelle ist leider nicht mehr verfügbar.",
+    "Diese Stellenanzeige ist nicht mehr aktiv.",
+    "Die Stelle wurde bereits besetzt.",
+    "Das Stellenangebot ist abgelaufen.",
+    "Cette offre n'est plus disponible.",
+    "Cette offre d'emploi a expiré.",
+    "Le poste a été pourvu.",
+    "Esta vacante ya no está disponible.",
+    "Esta oferta ha caducado",
+    "El puesto ha sido cubierto.",
+    "Questa offerta non è più disponibile",
+    "L'annuncio è scaduto.",
+    "Deze vacature is niet meer beschikbaar",
+    "Deze vacature is verlopen",
+    "Esta vaga não está mais disponível",
+    "Esta vaga já foi preenchida.",
+    "Vaga encerrada",
+    "Stelle besetzt\nÄhnliche Jobs",
+  ])("reads %s as closed", (text) => {
+    expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("gone");
+  });
+  it.each([
+    "Die Stelle ist ab sofort zu besetzen. Jetzt bewerben.",
+    "Visa-Sponsoring ist nicht mehr verfügbar. Jetzt bewerben.",
+    "Diese Stelle ist unbefristet und in Vollzeit.",
+    "Cette offre est ouverte jusqu'au 31 janvier.",
+    "La vacante está disponible para trabajo remoto.",
+    "Esta vaga está aberta a pessoas de todo o Brasil.",
+    "Vaga aberta\nCandidate-se",
+    "Deze vacature is geschikt voor starters.",
+    "Questa posizione è aperta a candidati junior.",
+  ])("keeps %s open", (text) => {
+    expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  // A limit on who may apply or how is not a closed job (#2598).
+  it.each([
+    "Este puesto no está disponible para trabajo remoto.",
+    "Este puesto no está disponible para candidatos fuera de España.",
+    "Esta vacante no está disponible en modalidad remota; es presencial en Madrid.",
+    "Esta vaga não está disponível para candidatos de fora do Brasil.",
+    "Questa posizione non è più disponibile in modalità remota.",
+    "Ce poste n'est plus disponible en télétravail.",
+    "Ce poste n'est plus ouvert au télétravail complet.",
+    "Deze vacature is niet meer beschikbaar voor freelancers.",
+    "Diese Stelle ist nicht mehr verfügbar für Bewerber aus dem Ausland.",
+  ])("keeps %s open (#2598)", (text) => {
+    expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("open");
+  });
+  it.each(["Le poste a été pourvu en interne.", "Esta vacante ya no está disponible. Ver otras ofertas.", "Diese Stelle ist nicht mehr verfügbar\nÄhnliche Jobs"])(
+    "still reads %s as closed (#2598)",
+    (text) => {
+      expect(classifyPage(200, `TITLE: Senior Designer\nTEXT: ${text}`).state).toBe("gone");
+    },
+  );
+});
+
+describe("classifyPage: a job offer has expired, not available any more, not open for applications (#2608)", () => {
+  it.each([
+    "This job offer has expired.",
+    "This offer is no longer available.",
+    "Sorry, this job offer is no longer online.",
+    "The job offer has been filled.",
+    "Unfortunately, this job is not available any more.",
+    "This position is not available any more",
+    "This job is not open for applications.",
+    "This role is currently not open for new applications.",
+  ])("reads %j as gone", (t) => {
+    expect(classifyPage(200, t).state).toBe("gone");
+  });
+
+  it.each([
+    "What we offer: a hybrid role. This job offers remote work.",
+    "If you decline within 5 days, the offer is no longer valid.",
+    "The offer is no longer available after the start date passes, so plan ahead.",
+    "Our offer is no longer available to agencies.",
+    "This job is not open for applications until March 1.",
+    "This role is not open to applicants who need sponsorship.",
+    "Sponsorship for this role is not available any more.",
+    "Sponsorship for this role is not available.",
+    "Relocation for this job is not open for applications.",
+  ])("leaves %j open", (t) => {
+    expect(classifyPage(200, t).state).toBe("open");
   });
 });

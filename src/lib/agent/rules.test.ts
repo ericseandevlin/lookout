@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, fingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, jobSiteQuery, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, reqFingerprint, typeFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -12,6 +12,18 @@ describe("applyRules", () => {
     const r = applyRules({ ...base, compMin: 90000, compMax: 95000 }, 120000)!;
     expect(r.score).toBe(3);
     expect(r.reasonsGap[0]).toMatch(/below your floor/);
+  });
+  it("adds the floor reason when a gap names a floor that isn't pay (#2368)", () => {
+    for (const g of ["Role is on the factory floor", "Shop floor experience required", "Floor plan design, not product"]) {
+      const r = applyRules({ ...base, compMin: 90000, compMax: 95000, reasonsGap: [g] }, 120000)!;
+      expect(r.score).toBe(3);
+      expect(r.reasonsGap[0]).toMatch(/below your floor/);
+    }
+  });
+  it("keeps the model's own floor reason when it is about pay (#2368)", () => {
+    for (const g of ["Pay is below your floor", "Range tops out under the $120K floor", "Salary under floor", "Top of range below your floor"]) {
+      expect(applyRules({ ...base, compMin: 90000, compMax: 95000, reasonsGap: [g] }, 120000)!.reasonsGap).toEqual([g]);
+    }
   });
   it("treats a lone starting pay under the floor as the top of the range (#877)", () => {
     const r = applyRules({ ...base, compMin: 150000, compMax: null }, 180000)!;
@@ -273,6 +285,172 @@ describe("dedupe keys", () => {
     for (const old of [metroAreaFingerprint, looseModeFingerprint, placedTitleFingerprint, withTheFingerprint, rankOnlyFingerprint, unspelledCityFingerprint, usFormFingerprint, unspelledFingerprint, suffixedFingerprint, legacyFingerprint])
       expect(old("Acme", "Designer", "Hybrid - Paris")).not.toBe(fingerprint("Acme", "Designer", "Hybrid - Paris"));
   });
+  it("keys several places by the first, and a mode after the city like the city (#2384)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const [many, one] of [
+      ["New York; San Francisco", "New York, NY"],
+      ["New York | San Francisco", "New York, NY; San Francisco, CA"],
+      ["New York / Remote", "New York, NY"],
+      ["NYC / SF", "New York, NY"],
+      ["San Francisco - Hybrid", "San Francisco, CA"],
+      ["NYC - Hybrid", "New York, NY (Hybrid)"],
+      ["Austin – On-site", "Austin, TX"],
+      ["Remote - New York, NY", "New York, NY (Remote)"],
+      ["Hybrid - Boston; Remote", "Boston, MA"],
+    ])
+      expect(k(many), many).toBe(k(one));
+    // One place stays as it was; Remote keeps its country; a place named after a mode word stays.
+    expect(k("Remote - US")).toBe(k("Remote, US"));
+    expect(k("Remote - US")).not.toBe(k("US"));
+    expect(k("San Francisco")).not.toBe(k("Oakland"));
+    expect(k("Hybrid")).not.toBe(k(""));
+    // The key from before #2384 keeps every place, and is the same as the new one for one place.
+    expect(modeBeforeFingerprint("Acme", "Designer", "New York; San Francisco")).not.toBe(fingerprint("Acme", "Designer", "New York; San Francisco"));
+    expect(modeBeforeFingerprint("Acme", "Designer", "Hybrid - New York, NY")).toBe(fingerprint("Acme", "Designer", "Hybrid - New York, NY"));
+    for (const old of [leadingModeFingerprint, metroAreaFingerprint, legacyFingerprint])
+      expect(old("Acme", "Designer", "Paris | Lyon")).not.toBe(fingerprint("Acme", "Designer", "Paris | Lyon"));
+  });
+  it("keys a country-first place by its city (#2396)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const [coded, plain] of [
+      ["US-NY-New York", "New York, NY"],
+      ["USA-CA-San Francisco", "San Francisco, CA"],
+      ["US - TX - Austin", "Austin, TX"],
+      ["CA-ON-Toronto", "Toronto, ON"],
+      ["USA - New York", "New York, NY"],
+      ["United States - Chicago", "Chicago, IL"],
+      ["US-NY-New York City", "New York, NY"],
+      ["US-NY-New York; US-CA-San Francisco", "New York, NY"],
+    ])
+      expect(k(coded), coded).toBe(k(plain));
+    // Not a state of that country, a work mode, or another city: as before.
+    expect(k("US-ON-Toronto")).not.toBe(k("Toronto, ON"));
+    expect(k("USA - Remote")).toBe(onePlaceFingerprint("Acme", "Senior Product Designer", "USA - Remote"));
+    expect(k("US-NY-Albany")).not.toBe(k("New York, NY"));
+    // The key from before #2396 keeps the place as written, and is the same as the new one for any other place.
+    expect(onePlaceFingerprint("Acme", "Designer", "US-NY-New York")).not.toBe(fingerprint("Acme", "Designer", "US-NY-New York"));
+    expect(onePlaceFingerprint("Acme", "Designer", "New York; San Francisco")).toBe(fingerprint("Acme", "Designer", "New York; San Francisco"));
+  });
+  it("keys a country-first place written with full names by its city (#2415)", () => {
+    const k = (l: string) => fingerprint("Acme", "Senior Product Designer", l);
+    for (const [named, plain] of [
+      ["United States-Texas-Dallas", "Dallas, TX"],
+      ["USA-Texas-Dallas", "Dallas, TX"],
+      ["United States - New York - New York", "New York, NY"],
+      ["United States of America-California-San Francisco", "San Francisco, CA"],
+      ["Canada-Ontario-Toronto", "Toronto, ON"],
+      ["Canada - Toronto", "Toronto, ON"],
+      ["Canada-British Columbia-Vancouver", "Vancouver, BC"],
+      ["US-Texas-Austin", "Austin, TX"],
+    ])
+      expect(k(named), named).toBe(k(plain));
+    // The code forms from #2396 key as before.
+    for (const coded of ["US-NY-New York", "CA-ON-Toronto", "USA - New York", "US-NY-New York; US-CA-San Francisco"])
+      expect(k(coded), coded).toBe(codedPlaceFingerprint("Acme", "Senior Product Designer", coded));
+    // Not a state of that country, a work mode, or another city: as before.
+    expect(k("United States-Ontario-Toronto")).not.toBe(k("Toronto, ON"));
+    expect(k("Canada-Texas-Dallas")).not.toBe(k("Dallas, TX"));
+    expect(k("Canada - Remote")).toBe(codedPlaceFingerprint("Acme", "Senior Product Designer", "Canada - Remote"));
+    expect(k("United States-Texas-Houston")).not.toBe(k("Dallas, TX"));
+    // The key from before #2415 keeps a full-name place as written, and is the same as the new one for any other place.
+    expect(codedPlaceFingerprint("Acme", "Designer", "United States-Texas-Dallas")).not.toBe(fingerprint("Acme", "Designer", "United States-Texas-Dallas"));
+    expect(codedPlaceFingerprint("Acme", "Designer", "Dallas, TX")).toBe(fingerprint("Acme", "Designer", "Dallas, TX"));
+  });
+  it("drops the posting's own state or country from the end of the title (#2414)", () => {
+    const k = (t: string, l: string) => fingerprint("Acme", t, l);
+    for (const [t, l] of [
+      ["Senior Product Designer - US", "Remote, US"],
+      ["Senior Product Designer, Canada", "Remote, Canada"],
+      ["Senior Product Designer - NY", "New York, NY"],
+      ["Senior Product Designer - USA", "Remote - US"],
+      ["Senior Product Designer (U.S.) - United States", "Austin, TX"],
+      ["Senior Product Designer | California", "San Francisco, CA"],
+      ["Senior Product Designer - ON", "Toronto, ON"],
+      ["Senior Product Designer - UK", "London, United Kingdom"],
+      ["Senior Product Designer - Germany", "Berlin, Germany"],
+      ["Senior Product Designer - NY", "US-NY-New York"],
+      ["Senior Product Designer - Texas", "United States-Texas-Dallas"],
+    ])
+      expect(k(t, l), `${t} / ${l}`).toBe(k("Senior Product Designer", l));
+    // Another place than the posting's own stays, and so does a team.
+    expect(k("Senior Product Designer - Canada", "Remote, US")).not.toBe(k("Senior Product Designer", "Remote, US"));
+    expect(k("Senior Product Designer - CA", "Toronto, ON")).not.toBe(k("Senior Product Designer", "Toronto, ON"));
+    expect(k("Senior Product Designer - NY", "Remote, US")).not.toBe(k("Senior Product Designer", "Remote, US"));
+    expect(k("Senior Product Designer - TX", "New York, NY")).not.toBe(k("Senior Product Designer", "New York, NY"));
+    expect(k("Senior Product Designer - France", "Berlin, Germany")).not.toBe(k("Senior Product Designer", "Berlin, Germany"));
+    expect(k("Senior Product Designer - Growth", "Remote, US")).not.toBe(k("Senior Product Designer", "Remote, US"));
+    // "- US" and "- Canada" in their own countries share the key, and placesDiffer keeps them two finds (#1285).
+    expect(placesDiffer("Remote, US", "Remote, Canada")).toBe(true);
+    // The key from before #2414 keeps the place in the title, and is the same as the new one for a title without it.
+    expect(ownRegionTitleFingerprint("Acme", "Designer - US", "Remote, US")).not.toBe(fingerprint("Acme", "Designer - US", "Remote, US"));
+    expect(ownRegionTitleFingerprint("Acme", "Designer", "US-NY-New York")).toBe(fingerprint("Acme", "Designer", "US-NY-New York"));
+    expect(ownRegionTitleFingerprint("Acme", "Designer - New York", "New York, NY")).toBe(fingerprint("Acme", "Designer - New York", "New York, NY"));
+    for (const old of [codedPlaceFingerprint, onePlaceFingerprint, modeBeforeFingerprint, placedTitleFingerprint, legacyFingerprint])
+      expect(old("Acme", "Designer - US", "Remote, US")).not.toBe(fingerprint("Acme", "Designer - US", "Remote, US"));
+  });
+  it("reads a state code after the city without a comma (#2527)", () => {
+    const fp = (l: string) => fingerprint("Acme", "Product Designer", l);
+    expect(fp("Austin TX")).toBe(fp("Austin, TX"));
+    expect(fp("Austin TX (Hybrid)")).toBe(fp("Austin, TX"));
+    expect(fp("New York NY 10001")).toBe(fp("New York, NY"));
+    expect(fp("Kansas City MO")).toBe(fp("Kansas City, MO"));
+    expect(fp("Toronto ON, Canada")).toBe(fp("Toronto, Ontario, Canada"));
+    expect(fp("Sydney NSW, Australia")).toBe(fp("Sydney, Australia"));
+    expect(fp("Washington DC")).toBe(fp("Washington, DC"));
+    // Codes only: a city whose last word is a state's name, or a word that is no code, stays whole.
+    expect(fp("Kansas City")).not.toBe(fp("Kansas"));
+    expect(fp("Dublin 2, Ireland")).not.toBe(fp("Dublin, Ireland"));
+    expect(fp("TX")).not.toBe(fp(""));
+    // The state counts as the place, so one city in two states is two places.
+    expect(region("Portland OR")).toMatchObject({ state: "us-or", country: "us" });
+    expect(placesDiffer("Portland OR", "Portland, ME")).toBe(true);
+    expect(placesDiffer("Portland OR", "Portland, Oregon")).toBe(false);
+    expect(placeId("Portland OR")).toBe("us-or");
+    expect(region("Chennai TN, India")).toMatchObject({ state: null, country: "india" });
+    expect(region("Sydney NSW")).toMatchObject({ country: "australia" });
+    // The key from before #2527 keeps the code in the city, and is the same as the new one for any other place.
+    expect(commaStateFingerprint("Acme", "Product Designer", "Austin TX")).not.toBe(fp("Austin TX"));
+    for (const l of ["Austin, TX", "Remote, US", "US-NY-New York", "Hybrid - New York, NY"]) expect(commaStateFingerprint("Acme", "Product Designer", l)).toBe(fp(l));
+    expect(commaStateFingerprint("Acme", "Designer - TX", "Austin TX")).toBe(ownRegionTitleFingerprint("Acme", "Designer - TX", "Austin TX"));
+  });
+  it("keys 'Fully Remote' and 'Remote - Worldwide' as 'Remote' (#2533)", () => {
+    const fp = (l: string) => fingerprint("Acme", "Product Designer", l);
+    for (const l of ["Fully Remote", "100% Remote", "Completely remote", "Remote - Worldwide", "Remote Worldwide", "Remote - Global", "Remote – Anywhere", "Worldwide", "Anywhere", "Global Remote"]) expect(fp(l)).toBe(fp("Remote"));
+    expect(fp("Fully Remote, US")).toBe(fp("Remote, US"));
+    expect(fp("Fully Remote - US")).toBe(fp("Remote - US"));
+    expect(fp("100% Remote (Canada)")).toBe(fp("Remote (Canada)"));
+    // A country still counts, and a place stays as it is.
+    expect(placesDiffer("Fully Remote - US", "Remote - Canada")).toBe(true);
+    expect(fp("Fully Remote")).not.toBe(fp("Remote Sensing Lab"));
+    expect(fp("Global City")).not.toBe(fp("Remote"));
+    expect(fp("New York, NY")).not.toBe(fp("Remote"));
+    // The key from before #2533 keeps the words, and is the same as the new one for any other place.
+    expect(spacedStateFingerprint("Acme", "Product Designer", "Fully Remote")).not.toBe(fp("Fully Remote"));
+    for (const l of ["Austin TX", "Remote, US", "Remote", "US-NY-New York", "Hybrid - New York, NY"]) expect(spacedStateFingerprint("Acme", "Product Designer", l)).toBe(fp(l));
+  });
+  it("keys a city's two names as one: Bangalore and Bengaluru, München and Munich (#2534)", () => {
+    const fp = (l: string) => fingerprint("Acme", "Product Designer", l);
+    for (const [a, b] of [
+      ["Bangalore", "Bengaluru"],
+      ["Bangalore, India", "Bengaluru, Karnataka, India"],
+      ["Gurgaon, Haryana", "Gurugram, Haryana"],
+      ["Bombay", "Mumbai"],
+      ["Calcutta", "Kolkata"],
+      ["Madras", "Chennai"],
+      ["Munich, Germany", "München, Germany"],
+      ["Muenchen", "Munich"],
+      ["Köln", "Cologne"],
+      ["Hybrid - Bengaluru", "Bangalore (Hybrid)"],
+    ]) expect(fp(a), a).toBe(fp(b));
+    expect(fingerprint("Acme", "Product Designer - Bangalore", "Bengaluru, India")).toBe(fp("Bengaluru, India"));
+    // Only the whole city: other places stay apart.
+    expect(fp("Bangalore")).not.toBe(fp("Mumbai"));
+    expect(fp("Munich")).not.toBe(fp("Cologne"));
+    expect(fp("North Bangalore")).not.toBe(fp("Bengaluru"));
+    // The key from before #2534 keeps the name as written, and is the same as the new one for any other place.
+    expect(remoteFingerprint("Acme", "Product Designer", "Bangalore")).not.toBe(remoteFingerprint("Acme", "Product Designer", "Bengaluru"));
+    for (const l of ["Austin TX", "Remote, US", "Fully Remote", "US-NY-New York", "Hybrid - New York, NY", "Bengaluru, India"]) expect(remoteFingerprint("Acme", "Product Designer", l)).toBe(fp(l));
+  });
   it("keeps marks in non-Latin text, so डिज़ाइनर and डिजाइन stay apart (#1269)", () => {
     expect(fingerprint("मेरा", "डिज़ाइनर", "दिल्ली")).toBe(legacyFingerprint("मेरा", "डिज़ाइनर", "दिल्ली"));
     expect(fingerprint("メルカリ", "ガイド", "東京")).not.toBe(fingerprint("メルカリ", "カイト", "東京"));
@@ -345,6 +523,19 @@ describe("placesDiffer (#1285)", () => {
     // "OR" is a state, and "or Remote" names no second place.
     expect(placesDiffer("Portland, OR", "Portland, OR or Remote")).toBe(false);
     expect(placesDiffer("Portland, OR", "Portland, ME")).toBe(true);
+  });
+
+  it("drops a Canadian or UK postcode like a ZIP code (#2358)", () => {
+    expect(region("Toronto, ON M5V 3L9")).toEqual(region("Toronto, ON"));
+    expect(region("Toronto, ON M5V3L9")).toEqual(region("Toronto, ON"));
+    expect(placesDiffer("Toronto, ON M5V 3L9", "Toronto, Ontario, Canada")).toBe(false);
+    expect(placesDiffer("Vancouver, BC V6B 1A1", "Vancouver, British Columbia")).toBe(false);
+    expect(placesDiffer("Vancouver, BC V6B 1A1", "Toronto, ON M5V 3L9")).toBe(true);
+    expect(placesDiffer("London, EC1A 1BB", "London, UK")).toBe(false);
+    expect(placesDiffer("London, EC1A 1BB, United Kingdom", "London, ON")).toBe(true);
+    expect(placesDiffer("Manchester, M1 1AE", "Manchester, United Kingdom")).toBe(false);
+    // A postcode alone names no region, so it isn't read as a country of its own.
+    expect(region("Manchester, M1 1AE")).toEqual({ state: null, country: null, code: null });
   });
 
   it("reads a state or region outside the US and Canada as its country (#1702)", () => {
@@ -704,6 +895,24 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(true);
   });
 
+  it("keeps a ZipRecruiter posting, and its search and title pages stay lists (#2676)", () => {
+    for (const u of [
+      "https://www.ziprecruiter.com/jobs/acme-corp-1a2b3c4d/senior-product-designer-5e6f7a8b",
+      "https://www.ziprecruiter.com/jobs/acme-corp-1a2b3c4d/senior-product-designer-5e6f7a8b?lvk=abc&tsid=1",
+      "https://ziprecruiter.com/jobs/acme-1A2B3C4D/ux-director/",
+      "https://www.ziprecruiter.co.uk/jobs/acme-ltd-0f9e8d7c/product-designer-11223344",
+    ])
+      expect(listPage(u), u).toBe(false);
+    for (const u of [
+      "https://www.ziprecruiter.com/Jobs/UX-Director",
+      "https://www.ziprecruiter.com/Jobs/UX-Director/-in-New-York,NY",
+      "https://www.ziprecruiter.com/jobs-search?search=ux+director&location=New+York",
+      "https://www.ziprecruiter.com/jobs/",
+      "https://www.ziprecruiter.com/jobs/acme-corp/senior-product-designer",
+    ])
+      expect(listPage(u), u).toBe(true);
+  });
+
   it("drops Built In, Dice, YC, RemoteOK and We Work Remotely list pages, not their postings (#1614)", () => {
     for (const u of [
       "https://www.builtinnyc.com/jobs/design-ux",
@@ -723,6 +932,136 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       "https://www.ycombinator.com/companies/acme/jobs/AbC123-product-designer",
       "https://remoteok.com/remote-jobs/123456-remote-product-designer-acme",
       "https://weworkremotely.com/remote-jobs/acme-product-designer",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops USAJOBS, governmentjobs.com, K12JobSpot and AppliTrack list pages, not their postings (#2438)", () => {
+    for (const u of [
+      "https://www.usajobs.gov/search/results/?k=nurse&l=Denver",
+      "https://www.usajobs.gov/Search/Results?k=nurse",
+      "https://www.governmentjobs.com/careers/denver",
+      "https://www.governmentjobs.com/careers/denver/?department[0]=Planning",
+      "https://www.k12jobspot.com/Search/Opportunities?keyword=teacher&location=Denver",
+      "https://www.applitrack.com/denver/onlineapp/default.aspx?Category=Teaching",
+      "https://www.applitrack.com/denver/onlineapp/default.aspx?all=1",
+      "https://www.applitrack.com/denver/onlineapp/",
+      "https://denver.applitrack.com/onlineapp/default.aspx",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.usajobs.gov/job/812345600",
+      "https://www.usajobs.gov/GetJob/ViewDetails/812345600",
+      "https://www.governmentjobs.com/careers/denver/jobs/4512345/senior-planner",
+      "https://www.k12jobspot.com/Job/1234567",
+      "https://www.applitrack.com/denver/onlineapp/default.aspx?AppliTrackJobId=1234&AppliTrackLayoutMode=detail",
+      "https://www.applitrack.com/denver/onlineapp/default.aspx?Category=Teaching&AppliTrackJobId=1234",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops Reed, Totaljobs, Seek, StepStone, The Muse and Jooble search pages, not their postings (#2492)", () => {
+    for (const u of [
+      "https://www.reed.co.uk/jobs/product-designer-jobs",
+      "https://www.reed.co.uk/jobs/product-designer-jobs-in-london",
+      "https://www.reed.co.uk/jobs?keywords=designer",
+      "https://www.totaljobs.com/jobs/product-designer",
+      "https://www.totaljobs.com/jobs/product-designer/in-london?radius=10",
+      "https://www.cwjobs.co.uk/jobs/devops",
+      "https://www.seek.com.au/product-designer-jobs",
+      "https://www.seek.com.au/product-designer-jobs/in-All-Sydney-NSW",
+      "https://www.seek.co.nz/jobs?keywords=designer",
+      "https://www.stepstone.de/jobs/designer",
+      "https://www.stepstone.de/jobs/designer/in-berlin",
+      "https://www.themuse.com/search/keyword/designer",
+      "https://www.themuse.com/search?keyword=designer",
+      "https://jooble.org/SearchResult?ukw=designer",
+      "https://uk.jooble.org/jobs-product-designer/London",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.reed.co.uk/jobs/product-designer/51234567",
+      "https://www.totaljobs.com/job/product-designer/acme-job12345678",
+      "https://www.seek.com.au/job/71234567",
+      "https://www.stepstone.de/stellenangebote--Designer-Berlin-Acme-GmbH--1234567-inline.html",
+      "https://www.themuse.com/jobs/acme/senior-product-designer",
+      "https://jooble.org/desc/-1234567890123456789",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops board pages named '<title>-jobs', Remotive's and Adzuna's category pages, not their postings (#2572)", () => {
+    for (const u of [
+      "https://www.naukri.com/product-designer-jobs",
+      "https://www.naukri.com/product-designer-jobs-in-bangalore",
+      "https://startup.jobs/product-designer-jobs",
+      "https://www.careerjet.com/product-designer-jobs.html",
+      "https://jobspresso.co/remote-design-jobs/",
+      "https://www.jobsora.com/jobs-product-designer",
+      "https://remotive.com/remote-jobs/design",
+      "https://www.adzuna.co.uk/jobs/product-designer",
+      "https://www.adzuna.com/jobs?q=designer",
+      "https://acme.com/careers/engineering-jobs",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.naukri.com/job-listings-product-designer-acme-bangalore-5-to-8-years-011224001234",
+      "https://startup.jobs/senior-product-designer-acme-123456",
+      "https://remotive.com/remote-jobs/design/senior-product-designer-1234567",
+      "https://www.adzuna.co.uk/jobs/details/4567890123",
+      "https://www.adzuna.co.uk/details/4567890123",
+      "https://acme.com/careers/senior-designer",
+      "https://boards.greenhouse.io/acme/jobs/4001234005",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops jobs.ch, InfoJobs, Catho, Computrabajo, Jobindex, Platsbanken and Himalayas search pages, not their postings (#2588)", () => {
+    for (const u of [
+      "https://www.jobs.ch/en/vacancies/?term=designer",
+      "https://www.jobs.ch/de/stellenangebote/?term=designer",
+      "https://www.infojobs.net/ofertas-trabajo/designer",
+      "https://www.infojobs.net/ofertas-trabajo?keyword=designer",
+      "https://www.catho.com.br/vagas/designer/",
+      "https://www.catho.com.br/vagas/designer/sao-paulo-sp/",
+      "https://www.computrabajo.com/trabajo-de-designer",
+      "https://mx.computrabajo.com/empleos-en-jalisco",
+      "https://www.jobindex.dk/jobsoegning?q=designer",
+      "https://arbetsformedlingen.se/platsbanken/annonser?q=designer",
+      "https://himalayas.app/jobs/design",
+      "https://himalayas.app/jobs/countries/canada",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.jobs.ch/en/vacancies/detail/1b2c3d4e-0000-4000-8000-123456789abc/",
+      "https://www.infojobs.net/madrid/disenador-ux/of-i1234567890abcdef",
+      "https://www.catho.com.br/vagas/designer-ux/12345678/",
+      "https://mx.computrabajo.com/ofertas-de-trabajo/oferta-de-trabajo-de-disenador-ux-en-guadalajara-ABC123DEF456",
+      "https://arbetsformedlingen.se/platsbanken/annonser/29012345",
+      "https://himalayas.app/companies/acme/jobs/senior-product-designer",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops remote.co, FlexJobs, Remote Rocketship and Authentic Jobs list pages, not their postings (#2665)", () => {
+    for (const u of [
+      "https://remote.co/remote-jobs/designer/",
+      "https://remote.co/remote-jobs/",
+      "https://www.flexjobs.com/remote-jobs/design",
+      "https://www.flexjobs.com/remote-jobs/graphic-design/new-york",
+      "https://www.flexjobs.com/search?search=designer",
+      "https://www.remoterocketship.com/jobs/product-designer",
+      "https://www.remoterocketship.com/jobs?page=2",
+      "https://authenticjobs.com/?search_keywords=designer",
+      "https://authenticjobs.com/",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://remote.co/job/senior-product-designer-acme/",
+      "https://www.flexjobs.com/publicjobs/senior-designer-1234567",
+      "https://www.flexjobs.com/HostedJob.aspx?id=1234567",
+      "https://www.remoterocketship.com/company/acme/jobs/senior-product-designer-united-states-remote",
+      "https://authenticjobs.com/job/12345/senior-product-designer/",
     ])
       expect(listPage(u), u).toBe(false);
   });
@@ -809,6 +1148,30 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       expect(listPage(u), u).toBe(false);
   });
 
+  it("drops a career site's category, area and place pages, not a posting with an ID (#2349)", () => {
+    for (const u of [
+      "https://careers.wexnermedical.osu.edu/career-areas/nursing",
+      "https://www.nationwidechildrens.org/careers/whats-your-passion/nursing-careers",
+      "https://jobs.lifepointhealth.net/jobs/location/OH/Columbus/",
+      "https://www.ayahealthcare.com/healthcare-jobs/nursing/registered-nurse/state/ohio/city/columbus/",
+      "https://acme.com/careers/departments/engineering",
+      "https://acme.com/careers/category/nursing",
+      // A page number is not a job ID.
+      "https://jobs.trinity-health.org/c/nursing-jobs?from=1350&s=1",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://tlcnursing.com/healthcare/jobs/travel-registered-nurse-rn-icu-columbus-job-1004618/",
+      "https://www.medicaljobsinternational.com/jobs/6833578/travel-critical-care-float-rn-2462-per-week",
+      "https://jobs.trinity-health.org/job/TRHEUS00699174MOUNTCARMELENUS/Practice-Setting-Coordinator-Nurse-Educator-Critical-Care",
+      "https://jobs.clevelandclinic.org/job/24077315/coordinator-surgery-special-unit-columbus-oh/",
+      "https://acme.com/careers/locations/columbus/charge-nurse-icu-48213",
+      "https://careers.acme.com/nursing",
+      "https://acme.com/careers/nursing-jobs?jobId=4401",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
   it("drops an Oracle Recruiting Cloud or Avature board, not a posting there (#1881)", () => {
     const oc = "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX";
     for (const u of [oc, `${oc}/`, `${oc}/requisitions`, `${oc}/requisitions?keyword=designer&mode=location`, "https://ea.avature.net/en_US/careers/SearchJobs", "https://ea.avature.net/careers/SearchJobs/?keyword=designer"])
@@ -837,6 +1200,25 @@ describe("listPage: search and board pages are not jobs (#1537)", () => {
       "https://careers.acme.com/search/?q=designer&req=4012345",
       "https://careers.acme.com/job/New-York-Product-Designer-NY-10001/1234567/",
       "https://acme.com/careers/search-designer",
+    ])
+      expect(listPage(u), u).toBe(false);
+  });
+
+  it("drops a /jobs/results search page, not a posting under it (#2664)", () => {
+    for (const u of [
+      "https://www.google.com/about/careers/applications/jobs/results?q=designer",
+      "https://www.google.com/about/careers/applications/jobs/results/?location=New%20York",
+      "https://careers.acme.com/jobs/results?keywords=design",
+      "https://acme.com/jobs/search/results",
+      "https://acme.com/careers/search/results?q=designer",
+      "https://acme.com/search-jobs/results?keywords=designer",
+    ])
+      expect(listPage(u), u).toBe(true);
+    for (const u of [
+      "https://www.google.com/about/careers/applications/jobs/results/1234567890123-senior-ux-designer",
+      "https://www.google.com/about/careers/applications/jobs/results/1234567890123-senior-ux-designer?q=designer",
+      "https://careers.acme.com/jobs/results?jobId=12345",
+      "https://acme.com/research/results",
     ])
       expect(listPage(u), u).toBe(false);
   });
@@ -1033,5 +1415,136 @@ describe("fullTitle (#838, #2151)", () => {
   it("keeps words in other scripts", () => {
     expect(fullTitle("デザイナー")).not.toBe("");
     expect(fullTitle("デザイナー")).not.toBe(fullTitle("エンジニア"));
+  });
+});
+
+describe("legal forms from Denmark, Norway and Central Europe (#2615)", () => {
+  const k = (c: string) => fingerprint(c, "Senior Product Designer", "Copenhagen");
+  it.each(["Acme ApS", "Acme ASA", "Acme Sp. z o.o.", "Acme sp. z o. o.", "Acme Sp.z o.o.", "Acme s.r.o.", "Acme, s.r.o.", "Acme Kft.", "Acme Zrt.", "Acme d.o.o."])("%s is Acme", (c) => {
+    expect(bareCompany(c)).toBe("Acme");
+    expect(k(c)).toBe(k("Acme"));
+  });
+  it("leaves the bare Norwegian AS and words that only look like a form", () => {
+    expect(bareCompany("Acme AS")).toBe("Acme AS");
+    expect(bareCompany("Kraft Aps Group")).toBe("Kraft Aps Group");
+    expect(bareCompany("ApS")).toBe("ApS");
+  });
+  it("keeps the key from before #2615 for a posting saved with the form", () => {
+    expect(formFingerprint("Acme ApS", "Designer", "Oslo")).not.toBe(fingerprint("Acme ApS", "Designer", "Oslo"));
+    expect(formFingerprint("Acme Inc.", "Designer", "Oslo")).toBe(fingerprint("Acme Inc.", "Designer", "Oslo"));
+  });
+});
+
+describe("'User Experience' is UX and 'User Interface' is UI in the title (#2616)", () => {
+  const k = (t: string) => fingerprint("Acme", t, "Remote");
+  it("keys both spellings as one", () => {
+    expect(k("Lead User Experience Designer")).toBe(k("Lead UX Designer"));
+    expect(k("Senior User Interface Engineer")).toBe(k("Sr. UI Engineer"));
+    expect(k("User Experience/User Interface Designer")).toBe(k("UX/UI Designer"));
+    expect(k("Director of User Experience")).toBe(k("Director, UX"));
+  });
+  it("leaves other titles apart", () => {
+    expect(k("User Researcher")).not.toBe(k("UX Researcher"));
+    expect(k("Customer Experience Designer")).not.toBe(k("UX Designer"));
+  });
+  it("keeps the key from before #2616 for a posting saved with the long form", () => {
+    expect(uxFingerprint("Acme", "User Experience Designer", "Remote")).not.toBe(fingerprint("Acme", "User Experience Designer", "Remote"));
+    expect(uxFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
+    expect(uxFingerprint("Acme ApS", "Designer", "Oslo")).toBe(fingerprint("Acme ApS", "Designer", "Oslo"));
+  });
+});
+
+describe("an employment type after a dash, comma or bar (#2618)", () => {
+  const k = (t: string) => fingerprint("Acme", t, "New York, NY");
+  it.each([
+    "Product Designer - Contract",
+    "Product Designer, Contract",
+    "Product Designer – Full-time",
+    "Product Designer | Full Time",
+    "Product Designer - Part-time",
+    "Product Designer - Temporary",
+    "Product Designer - Freelance",
+    "Product Designer - Permanent",
+    "Product Designer - Contract to Hire",
+    "Product Designer - 6 Month Contract",
+  ])("%s is Product Designer", (t) => {
+    expect(k(t)).toBe(k("Product Designer"));
+    expect(k(t)).toBe(k("Product Designer (Contract)"));
+  });
+  it("keeps a team or other word after the dash", () => {
+    expect(k("Product Designer - Growth")).not.toBe(k("Product Designer"));
+    expect(k("Product Designer - Contracts Team")).not.toBe(k("Product Designer"));
+    expect(k("Contract Manager")).not.toBe(k("Manager"));
+  });
+  it("keeps the key from before #2618 for a posting saved with the type", () => {
+    expect(typeFingerprint("Acme", "Product Designer - Contract", "Remote")).not.toBe(fingerprint("Acme", "Product Designer - Contract", "Remote"));
+    expect(typeFingerprint("Acme", "Product Designer", "Remote")).toBe(fingerprint("Acme", "Product Designer", "Remote"));
+    expect(uxFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
+  });
+});
+
+describe("'UI/UX' and 'UX/UI' are one pair in the title (#2703)", () => {
+  const k = (t: string) => fingerprint("Acme", t, "Remote");
+  it.each(["UI/UX Designer", "UI / UX Designer", "UI-UX Designer", "UI & UX Designer", "UI and UX Designer", "UX and UI Designer", "User Interface / User Experience Designer", "Senior UI/UX Designer - Remote"])(
+    "%s is UX/UI Designer",
+    (t) => {
+      const want = t.startsWith("Senior") ? k("Senior UX/UI Designer") : k("UX/UI Designer");
+      expect(k(t)).toBe(want);
+    },
+  );
+  it("keeps other titles apart", () => {
+    expect(k("UI Designer")).not.toBe(k("UX/UI Designer"));
+    expect(k("UX Designer")).not.toBe(k("UX/UI Designer"));
+    expect(k("UI Engineer, UX Team")).not.toBe(k("UX/UI Engineer"));
+  });
+  it("keeps the key from before #2703 for a posting saved as UI/UX", () => {
+    expect(pairFingerprint("Acme", "UI/UX Designer", "Remote")).not.toBe(fingerprint("Acme", "UI/UX Designer", "Remote"));
+    expect(pairFingerprint("Acme", "UX/UI Designer", "Remote")).toBe(fingerprint("Acme", "UX/UI Designer", "Remote"));
+    expect(pairFingerprint("Acme", "Product Designer - Contract", "Remote")).toBe(fingerprint("Acme", "Product Designer - Contract", "Remote"));
+    expect(typeFingerprint("Acme", "UI/UX Designer - Contract", "Remote")).not.toBe(fingerprint("Acme", "UI/UX Designer - Contract", "Remote"));
+    expect(typeFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
+  });
+});
+
+describe("a requisition number in the title is not part of the job (#2705)", () => {
+  const k = (t: string) => fingerprint("Acme", t, "Remote");
+  it.each([
+    "Product Designer [REQ-1234]",
+    "Product Designer - JR12345",
+    "Product Designer | Req #4410",
+    "Product Designer #123",
+    "R0123456 Product Designer",
+    "Product Designer - 2024-0815",
+    "Product Designer (R-01234)",
+    "Product Designer - Job ID: 98765",
+    "Product Designer, Requisition 77881",
+    "REQ-1234 - Product Designer",
+    "Product Designer – 104552",
+  ])("%s is Product Designer", (t) => {
+    expect(k(t)).toBe(k("Product Designer"));
+  });
+  it("keeps a short number, a level and a year", () => {
+    expect(k("Product Designer 2")).not.toBe(k("Product Designer"));
+    expect(k("Product Designer, Level 3")).not.toBe(k("Product Designer"));
+    expect(k("Product Design Intern 2025")).not.toBe(k("Product Design Intern 2026"));
+    expect(k("C# Developer")).not.toBe(k("Developer"));
+    expect(k("Job Coach")).not.toBe(k("Coach"));
+  });
+  it("still drops a place after the number", () => {
+    expect(fingerprint("Acme", "Product Designer - New York - JR12345", "New York, NY")).toBe(fingerprint("Acme", "Product Designer", "New York, NY"));
+  });
+  it("keeps the key from before #2705 for a posting saved with its number", () => {
+    expect(reqFingerprint("Acme", "Product Designer - JR12345", "Remote")).not.toBe(k("Product Designer - JR12345"));
+    expect(reqFingerprint("Acme", "Product Designer", "Remote")).toBe(k("Product Designer"));
+  });
+});
+
+describe("jobSiteQuery (walkthrough 12-18)", () => {
+  it("searches Workday postings where they live", () => {
+    expect(jobSiteQuery("Assistant Controller manufacturer Minneapolis site:ashbyhq.com OR site:workday.com")).toBe("Assistant Controller manufacturer Minneapolis site:ashbyhq.com OR site:myworkdayjobs.com");
+    expect(jobSiteQuery("Area Director site:www.workday.com")).toBe("Area Director site:myworkdayjobs.com");
+  });
+  it("leaves other sites alone", () => {
+    for (const q of ["Controller site:myworkdayjobs.com", "Controller site:greenhouse.io", "Workday analyst jobs Denver", "site:workday.community"]) expect(jobSiteQuery(q)).toBe(q);
   });
 });

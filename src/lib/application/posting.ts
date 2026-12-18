@@ -15,7 +15,7 @@ const BOILERPLATE = [
 // action plans) and health plans ("California residents"). A line is the notice only with words that speak to applicants
 // (#1495), the same way fraud needs hiring words (#509) and privacy law needs a notice (#651).
 const FRAUD_NOTICE = /never (ask|request).*(payment|money|bank|fee)|official (company )?email|do not hire (someone )?through|verify (the|that the) (opportunity|recruiter)|real human connection|live conversations? with/i;
-const EEO = /equal (employment )?opportunity|\beeo\b|reasonable accommodation|affirmative action|e-verify|protected (veteran|class)|without regard to (race|sex|age)|fair chance|arrest (and|or) conviction|background check (is|will be)|pay transparency (act|law)/i;
+const EEO = /equal (employment )?opportunity|\beeo\b(?!-\d)|reasonable accommodation|affirmative action|e-verify|protected (veteran|class)|without regard to (race|sex|age)|fair chance|arrest (and|or) conviction|background check (is|will be)|pay transparency (act|law)/i;
 const EEO_NOTICE = /\b(is|are) (an?|proud)\b|applicant|candidate|\bapplying\b|\bapply\b|qualified|employer\b|employment|on the basis of|because of|regardless of|without regard|committed to|participat|https?:\/\/|\bcontact\b|please|if you (need|require)|(request|need)(s|ing)? (an?|for|for an?) (reasonable )?accommodation|hiring process|offer of employment|we (are|will|do)\b/i;
 const FRAUD_AUDIENCE = /\byou(r)?\b|communicat|contact|legitimate|personal (information|details)|sensitive|beware|caution/i;
 const PRIVACY = /california residents|personal (information|data) (we|that we) collect/i;
@@ -30,7 +30,8 @@ const NOTICE = /applicant|candidate|employee|employer|\bapplying\b|we collect|yo
 const FRAUD = /scam|fraud|phishing|impersonat/i;
 const HIRING = /recruit|candidate|applicant|job (offer|seeker|opening|posting)|offer letter|hiring process|\binterviews?\b|employment (offer|opportunit)|on (our )?behalf/i;
 
-// A short heading ("EEO Statement", "Equal Opportunity Employer") is the notice itself.
+// A short heading ("EEO Statement", "Equal Opportunity Employer") is the notice itself. The "EEO-1" report is a task, not
+// the notice: "Prepare EEO-1 reporting each year" stays (#2432).
 const short = (p: string) => p.split(/\s+/).length <= 5;
 
 const isBoilerplate = (p: string) =>
@@ -52,14 +53,15 @@ export function stripBoilerplate(text: string) {
 // The hiring process itself, and a hiring word on its own ("Interviews", "Applications"). Candidate, applicant and
 // accommodation only on their own or as the hiring process ("ideal candidate", "qualified applicants", "reasonable
 // accommodation"): "candidate experience", "applicant tracking systems" and "accommodation booking" are the job (#1457).
+// "E-Verify" and the "EEO-1" report are the job for HR ops roles: they count when the posting body names them (#2432).
 // Opportunity only alone or in the hiring sense ("exciting opportunity", "career opportunities"): "market opportunity" and
 // "business opportunities" are the job for product and strategy roles (#1609).
 const JUNK =
-  /^(candidates?|applicants?|accommodations?)$|\b(ideal|successful|qualified|strong|right|selected|prospective|potential|eligible|interested|great) (candidates?|applicants?)\b|\b(candidates?|applicants?) (must|should|will|who|with)\b|reasonable accommodation|verify|equal opportunit|\beeo\b|open (roles|positions)|\bapply\b|\b(hiring|interview|application|recruiting) process|job (posting|description)|^((career|job|employment|exciting|great|unique|amazing|rare|this|an?) )?opportunit(y|ies)$|^(the )?(recruit\w*|hiring|interviews?|applications?)$/i;
+  /^(candidates?|applicants?|accommodations?)$|\b(ideal|successful|qualified|strong|right|selected|prospective|potential|eligible|interested|great) (candidates?|applicants?)\b|\b(candidates?|applicants?) (must|should|will|who|with)\b|reasonable accommodation|(?<!\be-?)verify|equal opportunit|\beeo\b(?!-\d)|open (roles|positions)|\bapply\b|\b(hiring|interview|application|recruiting) process|job (posting|description)|^((career|job|employment|exciting|great|unique|amazing|rare|this|an?) )?opportunit(y|ies)$|^(the )?(recruit\w*|hiring|interviews?|applications?)$/i;
 // Words that are boilerplate in most postings but the job itself in some (fraud analyst, insurance PM, social media manager) (#509).
 // Hiring words too: "user interviews", "web applications" and "hiring designers" are the job (#803), and so are
 // "candidate experience" and "applicant tracking systems" (#1457).
-const TOPIC = /scam|fraud|benefit|insurance|401\s?\(?k|\bpto\b|parental|privacy|e-?mail|social media|recruit|hiring|interview|application|candidate|applicant|accommodation/i;
+const TOPIC = /e-?verify|\beeo-\d|scam|fraud|benefit|insurance|401\s?\(?k|\bpto\b|parental|privacy|e-?mail|social media|recruit|hiring|interview|application|candidate|applicant|accommodation/i;
 
 /**
  * Keywords that describe the hiring process or the posting itself, not the job. With the posting, a topic word
@@ -123,6 +125,9 @@ function hiddenByDeclarations(value: string) {
     (!!ink && ink[3] < 0.05) ||
     // "transform:scale(0)" and "clip-path:inset(50%)" draw nothing (#1720).
     /\bscale[xy]?\(\s*0(\.0*)?\s*[,)]/.test(d.get("transform") ?? "") ||
+    // Moved far off screen by a transform, "translateX(-9999px)", like a big negative margin; and "zoom:0" (#2372).
+    [...(d.get("transform") ?? "").matchAll(/\btranslate(?:[xyz]|3d)?\(([^)]*)\)/g)].some((t) => t[1].split(",").some((v) => (px(v.trim()) ?? 0) <= -1000)) ||
+    zero(d.get("zoom")) ||
     Number(d.get("clip-path")?.match(/^inset\(\s*(\d+(?:\.\d+)?)%/)?.[1] ?? 0) >= 50 ||
     offScreen ||
     clipped ||
@@ -181,10 +186,14 @@ const styleOf = (attrs: string) => {
 const hiddenStyle = (value: string) => HIDDEN_STYLE.test(value) || hiddenByDeclarations(value);
 
 /** "hidden": not drawn at all. "white": hidden only by its white text, which shows on a dark background (#1974). */
-const hiddenTag = (attrs: string): "hidden" | "white" | null => {
+const hiddenTag = (attrs: string, name = ""): "hidden" | "white" | null => {
   // The bare attribute only: "hidden" inside a quoted value is a class name, e.g. Tailwind's "hidden md:block" (#786).
   if (/\shidden(?=[\s>=/]|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'))) return "hidden";
-  const value = styleOf(attrs);
+  // Word and Outlook paste "<font color=white>" into ATS editors: the old tag's color reads like a style's (#2372).
+  const font = /^font$/i.test(name) ? attrs.match(/\bcolor\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i) : null;
+  const fontColor = font ? cssOf(font[1] ?? font[2] ?? font[3]).trim() : "";
+  const style = styleOf(attrs);
+  const value = fontColor && !/(?<![\w-])color\s*:/i.test(style ?? "") ? `"color:${fontColor};${(style ?? '""').slice(1)}` : style;
   if (!value || !hiddenStyle(value)) return null;
   // Hidden by its color alone, and that color is opaque white: a dark background shows it. Transparent text never shows.
   const colors = [...value.matchAll(/(?<![\w-])color\s*:([^;"']*)/gi)].map((c) => c[1].replace(/!\s*important/i, "").trim().toLowerCase());
@@ -443,7 +452,7 @@ export function stripHidden(html: string): { html: string; hidden: string[] } {
   for (let m = nextTag(html, 0); m; m = nextTag(html, m.end)) {
     if (m.selfClosing) continue;
     // A <template> is never drawn (#1720).
-    const how = /^template$/i.test(m.name) ? "hidden" : (hiddenTag(m.attrs) ?? (vis && hiddenBySheet(m.attrs, vis) ? "hidden" : null));
+    const how = /^template$/i.test(m.name) ? "hidden" : (hiddenTag(m.attrs, m.name) ?? (vis && hiddenBySheet(m.attrs, vis) ? "hidden" : null));
     if (!how || (how === "white" && onDarkBackground(html, m.index, m.attrs, (sheet ??= styleSheet(html))))) continue;
     const close = closingTag(html, m.name, m.end);
     if (!close) continue;
@@ -583,6 +592,10 @@ export function postingBody(text: string): string {
 /** The job title from the fact lines on top, for context. */
 export const postingTitle = (text: string) => text.match(/^(?:Role|Title|Job Title)\s*:\s*(.+)$/im)?.[1].trim() ?? "";
 
+// The section titles postings use, as a whole line with an optional ":" (#2416).
+const SECTION_TITLE =
+  /^(?:about (?:the|this) (?:role|job|position|team|opportunity)|about us|who we are|who you are|the role|your role|requirements|(?:minimum|basic|required|preferred|key) (?:requirements|qualifications)|qualifications|(?:key )?responsibilities|what you(?:'|’)?ll do|what you(?:'|’)?ll bring|what you bring|what we(?:'|’)?re looking for|what we offer|nice to haves?|nice-to-haves?|bonus points|benefits|perks(?: (?:and|&) benefits)?|why join us)\s*:?$/i;
+
 export function postingBlocks(text: string): PostingBlock[] {
   const lines = text
     .replace(/^STRUCTURED DATA:[\s\S]*?(?=^TEXT:)/m, "")
@@ -600,18 +613,38 @@ export function postingBlocks(text: string): PostingBlock[] {
   }
   const isHeading = (l: string, next?: string) => !!next && l.length <= 60 && !/[.,;!?]$/.test(l) && l.split(/\s+/).length <= 8 && (/:$/.test(l) || next.length > l.length);
   const out: PostingBlock[] = facts.length ? [{ t: "facts", rows: facts }] : [];
+  const bullet = /^[•·*-]\s/;
+  const listy = (x?: string) => !!x && x.length <= 120 && !/[.!?]$/.test(x);
   let run: string[] = [];
+  let underHeading = false;
   const flush = () => {
-    // Three or more short lines in a row read as a list on the original page.
-    if (run.length >= 3 && run.every((r) => r.length <= 260)) out.push({ t: "bullets", items: run.map((r) => r.replace(/^[•·*-]\s*/, "")) });
+    // Three or more short lines in a row read as a list on the original page, and so do two or more unpunctuated lines
+    // right under a heading ("Nice to have", "GraphQL", "Rust") (#2416).
+    const list = run.length >= 3 ? run.every((r) => r.length <= 260) : run.length === 2 && underHeading && run.every((r) => bullet.test(r) || listy(r));
+    if (list) out.push({ t: "bullets", items: run.map((r) => r.replace(/^[•·*-]\s*/, "")) });
     else for (const r of run) out.push({ t: "para", text: r.replace(/^[•·*-]\s*/, "") });
     run = [];
+    underHeading = false;
   };
+  // A list whose items have no final period is still a list (#2408): a short line right under a heading, or one between
+  // two other unpunctuated lines, is an item, not a heading. So is any line with a bullet marker. A line ending in ":"
+  // is still a heading, and so is a common section title (#2416): "Requirements" over a shorter first item ("TypeScript")
+  // failed the length test, so the run was never cut and the intro, the items and the next heading became one list.
+  let lastHeading = false;
   body.forEach((l, i) => {
-    if (isHeading(l, body[i + 1])) {
+    const section = !bullet.test(l) && !!body[i + 1] && SECTION_TITLE.test(l);
+    const item = !section && (bullet.test(l) || (!/:$/.test(l) && ((lastHeading && listy(l)) || (listy(body[i - 1]) && run.length > 0 && listy(body[i + 1])))));
+    lastHeading = false;
+    if (section || (!item && isHeading(l, body[i + 1]))) {
       flush();
+      lastHeading = true;
+      underHeading = true;
       out.push({ t: "heading", text: l.replace(/:$/, "") });
-    } else run.push(l);
+    } else {
+      // A sentence ends a list: what follows it is a new run, so the intro under a heading stays a paragraph.
+      if (!item && !listy(l) && run.length > 0 && run.every((r) => bullet.test(r) || listy(r))) flush();
+      run.push(l);
+    }
   });
   flush();
   return out;

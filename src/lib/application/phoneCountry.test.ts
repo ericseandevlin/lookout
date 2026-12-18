@@ -94,3 +94,31 @@ describe("Greenhouse's names and the rest of the codes (#2256)", () => {
     expect(countryOption("Samoa").test("American Samoa")).toBe(false);
   });
 });
+
+describe("a label with a slash or a bracketed word (#2400)", () => {
+  it.each([
+    ["Mobile (UK) +44 7700 900123", "United Kingdom"],
+    ["Mobile/WhatsApp: +44 7700 900123", "United Kingdom"],
+    ["Cell (Germany): +49 151 23456789", "Germany"],
+    ["Tel/Fax 0033 1 23 45 67 89", "France"],
+  ])("%s dials from %s", (phone, country) => {
+    expect(phoneCountry(phone)).toBe(country);
+  });
+
+  it.each(["(415) 555-0100", "Mobile (415) 555-0100", "Tel/Fax: (415) 555-0100", "Mobile (US) 415 555 0100"])("%s stays United States", (phone) => {
+    expect(phoneCountry(phone)).toBe("United States");
+  });
+});
+
+describe("a label with a dash, '#', ',', '|' or a symbol (#2504)", () => {
+  it.each(["Mobile – +44 7911 123456", "Mobile — +44 7911 123456", "Cell #: +44 7911 123456", "📱 +44 7911 123456", "☎️ +44 7911 123456", "Mobile, +44 7911 123456", "Mobile | +44 7911 123456"])(
+    "%s dials from United Kingdom",
+    (phone) => {
+      expect(phoneCountry(phone)).toBe("United Kingdom");
+    },
+  );
+
+  it.each(["Cell #: (415) 555-0100", "📱 415 555 0100", "Mobile – 415-555-0100"])("%s stays United States", (phone) => {
+    expect(phoneCountry(phone)).toBe("United States");
+  });
+});

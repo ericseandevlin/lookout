@@ -113,6 +113,11 @@ const RESUME = /^((upload|attach)( your| a)? )?(r[eé]sum[eé]|cv|curriculum vit
 // On an upload, the word anywhere names it: "Please upload your resume", "Your CV" (#935).
 const RESUME_WORD = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/iu;
 const COVER = /cover\s*letter/i;
+// Wording that sets a box apart from the letter: "Anything else not covered in your resume or cover letter", "In lieu of a
+// cover letter, tell us why", "Additional information (instead of a cover letter)". The letter typed there left the
+// real slot empty (#2503).
+const NOT_COVER =
+  /\b(?:not(?: (?:covered|included|mentioned))?(?: in)?|no|instead of|in lieu of|in place of|rather than|in addition to|separate from|besides|beyond|other than|apart from|aside from|outside(?: of)?)\s+(?:(?:a|an|the|your)\s+)?(?:(?:r[eé]sum[eé]|cv)\s*(?:or|and|\/|&)\s*(?:(?:a|an|the|your)\s+)?)?cover\s*letter/iu;
 // Documents that aren't the resume, and wording that sets the resume apart from the upload (#1937).
 const OTHER_DOC = /portfolio|(?:work|writing) samples?|transcripts?|references?/i;
 const NOT_RESUME = /\b(?:not|in addition to|separate from|besides|beyond|other than|apart from|aside from)\s+(?:(?:a|an|the|your)\s+)?(?:r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/iu;
@@ -123,8 +128,8 @@ const BOTH = /(?<![\p{L}\p{N}])(?:r[eé]sum[eé]|cv)\s*(?:\/|&|\+|and|or)\s*(?:(
 const RESUME_TAIL = /^\s*(?:(?:\/|or|and|&)\s*(?:r[eé]sum[eé]|cv|curriculum vitae)\s*)?(?:(?:file|upload|attachment|document|link|url)\s*)?(?:\([^)]*\)\s*)?[*:]?\s*$/iu;
 // "Mobile Phone", "Cell Phone" and "Home Phone" are the phone too; they come first so the whole name is the field (#1412).
 // "Legal First Name", "Surname" and "Zip Code" are basic fields too (#1489). So are "Street Address", "State", "Province" and
-// "Country" (#1826). "Postcode", "Telephone" and "Town" too (#1892).
-const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:legal )?(?:first name|last name|full name|name)|preferred (first )?name|given name|family name|surname|middle name|zip(?: code)?|postal code|postal(?=\s*\/)|post code|postcode|email|e-mail|telephone(?: number)?|phone|phone number|mobile|linkedin( profile| url)?|website|portfolio( url| link)?|github( url)?|current company|current location|location|city|town|street address|address|state|province|country)\b/i;
+// "Country" (#1826). "Postcode", "Telephone" and "Town" too (#1892). "Full Legal Name" and "Middle Initial" too (#2469).
+const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:legal )?(?:first name|last name|full name|name)|full legal name|preferred (first )?name|given name|family name|surname|middle (?:name|initial)|zip(?: code)?|postal code|postal(?=\s*\/)|post code|postcode|email|e-mail|telephone(?: number)?|phone|phone number|mobile|linkedin( profile| url)?|website|portfolio( url| link)?|github( url)?|current company|current location|location|city|town|street address|address|state|province|country)\b/i;
 
 /**
  * A basic field is just its name ("Email address", "Current Location (City, State)"). Fields are approved
@@ -137,8 +142,10 @@ const FIELD = /^((?:mobile|cell(?:ular)?|home|primary) phone(?: number)?|(?:lega
 // So may a name part or a town: "Postal/Zip Code", "Town/City", "Surname/Last Name", "Last Name / Family Name" (#1892).
 const FIELD_TAIL =
   /^(?:(?:address|url|link|number|profile)\s*|(?:line\s*)?\d\s*|(?:or|and|\/|,)\s*(?:website|portfolio|linkedin|github|telephone|phone|mobile|e-?mail|zip(?: code)?|postal code|post code|postcode|city|town|state|province|region|country|(?:last|family|first|given) name|surname)\s*)*$/i;
+// A bracket that names someone else makes the label theirs: "Email (referrer)", "Name (Emergency Contact)" (#2502).
+const OTHER_PERSON = /\((?:\s*(?:of|for)\b|[^)]*\b(?:referr|referee|refer(?:red|ence)|emergency|next of kin|manager|supervisor|spouse|partner|parent|guardian))[^)]*\)/i;
 function isBasicField(label: string) {
-  if (!FIELD.test(label) || label.includes("?")) return false;
+  if (!FIELD.test(label) || label.includes("?") || OTHER_PERSON.test(label)) return false;
   // A spaced slash joins two names, so it isn't a word: "Last Name / Family Name" is two (#1892).
   const words = label.replace(/\([^)]*\)/g, " ").replace(/[*:]/g, " ").replace(/\s*\/\s*/g, "/").trim().split(/\s+/);
   return words.length <= 4 && !words.some((w) => /^(of|for)$/i.test(w)) && FIELD_TAIL.test(words.join(" ").replace(FIELD, "").trim());
@@ -156,7 +163,7 @@ export function kindFor(label: string, fieldType: string): ApplicationItemKind {
   // went into the same input first and the letter replaced it (#1633).
   if (/file/i.test(fieldType) && BOTH.test(l) && !l.includes("?")) return "resume";
   // "Would you like to include a cover letter?" is a Yes/No question, not the upload (#804).
-  if (COVER.test(l) && !l.includes("?") && !/select|checkbox/i.test(fieldType)) return "cover_letter";
+  if (COVER.test(l) && !l.includes("?") && !/select|checkbox/i.test(fieldType) && !NOT_COVER.test(l)) return "cover_letter";
   if (/portfolio|work samples?/i.test(l) && /file/i.test(fieldType)) return "portfolio";
   if (isBasicField(l) && !/textarea|long/i.test(fieldType)) return "field";
   return "answer";
@@ -186,6 +193,7 @@ const GhJob = z.object({
 export function parseGreenhouse(json: unknown): Omit<ScanResult, "ats" | "route" | "applyUrl" | "source"> {
   const job = GhJob.parse(json);
   const items: ScannedItem[] = [];
+  let customEeo = 0;
   // Hidden inputs (the latitude and longitude behind Greenhouse's location picker) fill themselves; nobody types them.
   const visible = (fields?: { type: string }[]) => !fields?.length || fields.some((f) => f.type !== "input_hidden");
   for (const q of job.questions) {
@@ -194,12 +202,16 @@ export function parseGreenhouse(json: unknown): Omit<ScanResult, "ats" | "route"
     // Resume and cover letter come as file-or-paste pairs; one item covers both.
     const fieldType = types.includes("input_file") ? "file" : types.includes("textarea") ? "textarea" : /multi_select/.test(types[0] ?? "") ? "multiselect" : /select/.test(types[0] ?? "") ? "select" : "text";
     const options = q.fields.flatMap((f) => (f.values ?? []).map((v) => v.label)).filter(Boolean);
-    items.push({ kind: kindFor(q.label, fieldType), prompt: q.label.trim(), required: !!q.required, fieldType, ...(options.length ? { options } : {}) });
+    // A "Gender" or "Veteran Status" list among the employer's own questions is EEO too, as on Ashby: filled from the
+    // person's consented answers, never drafted by a model (#2601).
+    const eeo = options.length > 0 && /select/.test(fieldType) && EEO_FIELD.test(q.label.trim());
+    if (eeo) customEeo++;
+    items.push({ kind: eeo ? "eeo" : kindFor(q.label, fieldType), prompt: q.label.trim(), required: !!q.required, fieldType, ...(options.length ? { options } : {}) });
   }
   for (const q of job.location_questions ?? []) if (visible(q.fields)) items.push({ kind: "field", prompt: q.label.trim(), required: !!q.required, fieldType: "text" });
   const eeoItems = greenhouseEeo(job.demographic_questions, job.compliance);
   items.push(...eeoItems);
-  const hasEeo = eeoItems.length > 0;
+  const hasEeo = eeoItems.length + customEeo > 0;
   // Greenhouse escapes the description HTML once more, and keeps location and pay outside it.
   // "$" only for dollars US: a euro or pound range keeps its own code and no dollar sign (#633).
   const pay = (job.pay_input_ranges ?? [])

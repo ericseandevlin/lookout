@@ -72,28 +72,40 @@ const WEAK_OPEN = new RegExp(
 // "Doubled sign-ups" states the scale too (#776).
 // A digit right after a letter is a name ("B2B", "HTML5", "S3"), and a number word hyphened onto a word
 // ("one-click", "two-factor") or "one of" is no count; "two-thirds" still is (#1265).
-// Eleven to ninety too: "a team of twelve", "twenty-five studies" (#1299).
+// A size or a span hyphened on is a count, as "6-person" is: "six-person team", "three-month redesign", "forty-plus" (#2548).
+// Eleven to ninety too: "a team of twelve", "twenty-five studies" (#1299). "One-fifth" to "nine-tenths" too (#2454).
 const COUNT_WORDS =
   "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozen|hundreds?|thousands?|millions?|billions?|doubled|doubling|tripled|tripling|quadrupled|halved|halving|twice|(?:two|three|four|five|ten)fold";
 // "Cut it in half" and "by a third" say what "halved" says (#1273).
 // "By a fifth" and "by a tenth" too (#2286).
-const FRACTION = String.raw`\b(?:in|by)\s+half\b(?!-)|\bby\s+a\s+(?:third|quarter|fifth|tenth)\b(?!-)`;
+// "By a fourth" too (#2666).
+const FRACTION = String.raw`\b(?:in|by)\s+half\b(?!-)|\bby\s+a\s+(?:third|quarter|fourth|fifth|tenth)\b(?!-)`;
 // Scale said in words: "double-digit growth", "triple-digit", "multimillion-dollar budget", "quintupled", "hundred-plus teams"
 // (#2286).
-const SCALE_WORDS = String.raw`\b(?:double|triple)-digits?\b|\bmulti-?(?:million|billion)\b|\b(?:quintupl|sextupl)(?:ed|ing)\b|\b(?:dozen|hundred|thousand|million|billion)-plus\b`;
-const HAS_NUMBER = new RegExp(`(?<![a-z])\\d|\\b(?:one(?!\\s+of\\b)|${COUNT_WORDS})\\b(?!-(?!(?:thirds?|quarters?|halves|fold|one|two|three|four|five|six|seven|eight|nine)\\b))|${FRACTION}|${SCALE_WORDS}`, "i");
+// "Six-figure deals", "a seven figure budget" too (#2454), and "a seven-digit budget" (#2666).
+const SCALE_WORDS = String.raw`\b(?:double|triple)-digits?\b|\bmulti-?(?:million|billion)\b|\b(?:quintupl|sextupl)(?:ed|ing)\b|\b(?:dozen|hundred|thousand|million|billion)-plus\b|\b(?:five|six|seven|eight|nine|ten)[\s-](?:figures?|digits?)\b`;
+const HAS_NUMBER = new RegExp(`(?<![a-z])\\d|\\b(?:one(?!\\s+of\\b)|${COUNT_WORDS})\\b(?!-(?!(?:thirds?|quarters?|fourths?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|halves|fold|one|two|three|four|five|six|seven|eight|nine|persons?|people|members?|days?|weeks?|months?|years?|plus)\\b))|${FRACTION}|${SCALE_WORDS}`, "i");
 // A meeting, not a scale: "1:1s", "1-on-1s", "one-on-one coaching" say nothing about size or result (#1445).
 const ONE_ON_ONE = /(?<![\w:])(?:1|one)(?:\s*:\s*|-on-|\s+on\s+)(?:1|one)(?:['’]?s)?(?![\w:])/gi;
 // A date or a version, not a scale either: "the 2023 rebrand", "WCAG 2.1", "React 18", "Section 508", "COVID-19" (#1653).
 // A year-shaped number with a unit or a plural count after it is still scale: "2000 users", "2,000 stores", "2020%".
-const YEAR = /(?<![$£€\d.,])\b(?:19[89]\d|20[0-3]\d)(?:['’]?s)?\b(?![.,]\d|\s*[%+]|\s*[kmb]\b|\s+(?:[a-z]+s|people|staff)\b)/gi;
+// A small word that only ends in s is no count: "in 2023 across web", "in 2022 as its only engineer" (#2381).
+const YEAR =
+  /(?<![$£€\d.,])\b(?:19[89]\d|20[0-3]\d)(?:['’]?s)?\b(?![.,]\d|\s*[%+]|\s*[kmb]\b|\s+(?!(?:as|is|was|has|its|this|his|us|across|plus|thus|besides|towards|always|whereas|unless)\b)(?:[a-z]+s|people|staff)\b)/gi;
 const VERSION =
   /\b(?:wcag|aria|section|react|angular|vue|next(?:\.js)?|node(?:\.js)?|ios|ipados|android|macos|windows|python|java|php|ruby|rails|swift|kotlin|html|css|es|ecmascript|http|oauth|web|industry|covid)[\s-]?v?\d+(?:\.\d+)*\b(?!\s*[%+x×]|\s*[kmb]\b)|\bv\d+(?:\.\d+)*\b/gi;
 // Stock phrases, not a scale: "0-to-1", "0→1", "zero to one", "24/7", "360-degree", "360 feedback" (#1999). "From 0 to 1M users"
 // and "360 accounts" still are.
 const STOCK =
   /(?<![\w.])(?:0|zero)(?:\s*(?:-|–|→|->)\s*|\s*-?to-?\s*)(?:1|one)(?![\w%]|[.,]\d|-\w)|(?<![\w./])24\s*[/x×]\s*7(?:\s*\/\s*365)?(?![\w./])|\b360(?:\s*°|[\s-]?degrees?)(?!\w)|\b360[\s-]+(?:view|feedback|reviews?)\b/gi;
-const hasNumber = (l: string) => HAS_NUMBER.test(l.replace(STOCK, " ").replace(ONE_ON_ONE, " ").replace(VERSION, " ").replace(YEAR, " "));
+// A name with a digit in it, not a scale either: "3D", "5G", "K-12", "Tier 1", "Phase 2", "Level 5", "the 2.0 relaunch" (#2667).
+// A percent, multiplier or unit right after it is still scale, and other numbers in the line still count: "Cut Tier 1 tickets
+// by 30%".
+// "3D" and "5G" only in capitals: "cut lead time to 2d" is two days.
+const NAMED_CAPS = /\b[1-9]D\b|\b[2-6]G\b/g;
+const NAMED =
+  /\bK-12\b|\b(?:tier|phase|level|stage|round|wave|grade|gen|generation|release|sprint|pillar)\s*[-#]?\d+\b(?!\s*[%+x×]|\s*[kmb]\b|[.,]\d)|(?<=\bthe\s)\d+\.0\b(?!\s*[%+x×]|\s*[kmb]\b)/gi;
+const hasNumber = (l: string) => HAS_NUMBER.test(l.replace(STOCK, " ").replace(ONE_ON_ONE, " ").replace(VERSION, " ").replace(NAMED_CAPS, " ").replace(NAMED, " ").replace(YEAR, " "));
 
 /** Checks on a resume draft's markdown. */
 function resumeChecks(md: string): Finding[] {
