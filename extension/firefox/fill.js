@@ -358,12 +358,12 @@
   function inRange(answer, labels) {
     const UNIT = /\b(years?|yrs?|months?|mos?|weeks?|wks?|days?|hours?|hrs?|percent)\b/;
     // Months and weeks in a year, to read a number against a band in another of these units (#2517). Days and weeks convert
-    // exactly, so "14 days" is "2 weeks" (#2523), but days never become months or years: "30 days" is not a month. Hours and
-    // percent never convert. Between months and weeks a month is 4 weeks, as notice-period lists count it, so "1 month" is
-    // "4 weeks" and "4 weeks" is "1 month" (#2560).
+    // exactly, so "14 days" is "2 weeks" (#2523), but days never become years. Hours and percent never convert. Between
+    // months and weeks a month is 4 weeks, as notice-period lists count it, so "1 month" is "4 weeks" and "4 weeks" is "1 month"
+    // (#2560), and between days and months a month is 30 days, so "30 days" is "1 month" and "2 months" is "60 days" (#2708).
     const PER_YEAR = { y: 1, m: 12, w: 52 };
     const per = (from, to) =>
-      from === "d" && to === "w" ? 1 / 7 : from === "w" && to === "d" ? 7 : from === "m" && to === "w" ? 4 : from === "w" && to === "m" ? 1 / 4 : PER_YEAR[from] && PER_YEAR[to] ? PER_YEAR[to] / PER_YEAR[from] : 0;
+      from === "d" && to === "w" ? 1 / 7 : from === "w" && to === "d" ? 7 : from === "m" && to === "w" ? 4 : from === "w" && to === "m" ? 1 / 4 : from === "d" && to === "m" ? 1 / 30 : from === "m" && to === "d" ? 30 : PER_YEAR[from] && PER_YEAR[to] ? PER_YEAR[to] / PER_YEAR[from] : 0;
     // Pay bands: "$150,000", "$125k" and "150000 USD" are plain numbers, so "$150,000" is "$150,000 - $199,999" (#2322).
     // Pounds, euros and Canadian and Australian dollars read the same way, and the currency is kept to compare (#2332).
     const CURRENCIES = [
