@@ -1302,3 +1302,51 @@ describe("isSalaryQuestion: an ask in the form's own language (#2684)", () => {
       expect(isSalaryQuestion(q), q).toBe(false);
   });
 });
+
+describe("askPer: month and year words in the form's own language (#2688)", () => {
+  it("reads a monthly ask in German, French, Spanish, Portuguese, Italian, Dutch, Nordic and Polish", () => {
+    for (const q of [
+      "Gehaltsvorstellung pro Monat",
+      "Gehaltsvorstellung (brutto, monatlich)",
+      "Prétentions salariales (brut par mois)",
+      "Salaire souhaité mensuel",
+      "Pretensión salarial (bruto mensual)",
+      "Expectativas salariales al mes",
+      "Pretensão salarial (por mês)",
+      "Aspettative economiche (lordo mensile)",
+      "Salarisindicatie per maand",
+      "Salarisverwachting (bruto maandsalaris)",
+      "Löneanspråk per månad",
+      "Lønforventning pr. måned",
+      "Lønnsforventning (månedlig)",
+      "Oczekiwania finansowe (brutto/mies.)",
+      "Oczekiwania finansowe miesięcznie",
+    ])
+      expect(askPer(q), q).toBe("month");
+  });
+  it("keeps a yearly ask yearly", () => {
+    for (const q of [
+      "Gehaltsvorstellungen (brutto/Jahr)",
+      "Gehaltsvorstellung (Jahresgehalt, inkl. 13. Monatsgehalt)",
+      "Gehaltsvorstellung (inkl. 13. Monatsgehalt)",
+      "Rémunération souhaitée (brut annuel)",
+      "Pretensión salarial anual",
+      "Pretensão salarial (por ano)",
+      "RAL desiderata (lordo annuo)",
+      "Salarisindicatie per jaar",
+      "Löneanspråk (årslön)",
+      "Oczekiwania finansowe (brutto/rok)",
+      "Wat is je salarisverwachting?",
+    ])
+      expect(askPer(q), q).toBeNull();
+  });
+  it("turns a monthly ask into the monthly number", () => {
+    expect(suggestSalary({ target: "$180,000", per: askPer("Gehaltsvorstellung pro Monat") })?.amount).toBe("$15,000");
+    expect(suggestSalary({ target: "$180,000", per: askPer("Oczekiwania finansowe (brutto/mies.)") })?.amount).toBe("$15,000");
+  });
+  it("leaves English asks as before", () => {
+    expect(askPer("Desired salary per month")).toBe("month");
+    expect(askPer("Desired salary (a/an annual figure)")).toBeNull();
+    expect(askPer("Expected salary? Paid per annum.")).toBeNull();
+  });
+});
