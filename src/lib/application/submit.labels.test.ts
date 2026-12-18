@@ -58,6 +58,15 @@ describe("isPhoneCountry: the picker beside a phone is not the Country question 
     expect(isPhoneCountry(first(`<label for="p">Mobile phone</label><input id="p"><label for="c">Country *</label><select id="c"></select>`))).toBe(true);
   });
 
+  // Any mark labelIs takes, so the Country question never lands in the phone's picker (#2697).
+  it.each(["Country ✱", "Country (required)", "Country (Optional)", "Country*"])("is the picker labeled %j beside a phone", (label) => {
+    expect(isPhoneCountry(first(`<label for="c">${label}</label><input id="c" role="combobox"><label for="p">Phone</label><input id="p" type="tel">`))).toBe(true);
+  });
+
+  it("is not a Country control with other words in brackets", () => {
+    expect(isPhoneCountry(first(`<label for="c">Country (of residence)</label><input id="c"><input id="p" type="tel" aria-label="Phone">`))).toBe(false);
+  });
+
   it("reads a label given by aria-labelledby", () => {
     expect(isPhoneCountry(first(`<span id="l">Country</span><input id="c" aria-labelledby="l"><input id="p" type="tel" aria-label="Phone">`))).toBe(true);
   });

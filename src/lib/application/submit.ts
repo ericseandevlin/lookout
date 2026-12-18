@@ -223,7 +223,8 @@ export const isPhoneCountry = (e: Element) => {
     const text = !c ? "" : ((c as HTMLInputElement).labels?.[0]?.textContent ?? (by ? c.ownerDocument.getElementById(by.split(" ")[0])?.textContent : null) ?? c.getAttribute("aria-label") ?? "");
     names.push(text.replace(/\s+/g, " ").trim().toLowerCase());
   }
-  if (!/^country\s*\*?$/.test(names[0])) return false;
+  // With any mark labelIs takes: "*", Lever's "✱", "(required)" or "(optional)", as the extension reads it (#2697).
+  if (!/^country\s*(?:\*|✱|\((?:required|optional)\))?$/.test(names[0])) return false;
   return [all[i - 1], all[i + 1]].some((c, k) => !!c && (c.getAttribute("type") === "tel" || /^(?:(?:mobile|cell(?:ular)?|home|primary) )?phone\b/.test(names[k + 1])));
 };
 
@@ -243,7 +244,7 @@ async function exactControl(page: Page, prompt: string, nth = 0) {
  * the picker beside the phone, and only if the question went to another control (#1505).
  */
 async function phoneCountry(page: Page, country: FillStep[], want: string): Promise<{ ok: boolean; how: string } | null> {
-  const boxes = page.getByRole("combobox", { name: /^country\*?$/i });
+  const boxes = page.getByRole("combobox", { name: /^country\s*(?:\*|✱|\((?:required|optional)\))?$/i });
   let box = boxes.first();
   if (country.length) {
     const n = await boxes.count();

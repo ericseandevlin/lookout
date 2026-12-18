@@ -108,7 +108,8 @@
    * input is that picker, not a question the employer asked (#1498).
    */
   function isPhoneCountry(el) {
-    if (!/^country$/.test(labelOf(el))) return false;
+    // "Country (required)" and "(optional)" too, as the worker reads it (#2697); norm already drops "*" and "✱".
+    if (bare(labelOf(el)) !== "country") return false;
     const all = [...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=combobox]")];
     const i = all.indexOf(el);
     const phone = (c) => !!c && c !== el && (c.type === "tel" || /^(?:(?:mobile|cell(?:ular)?|home|primary) )?phone\b/.test(labelOf(c)));
@@ -1119,7 +1120,7 @@
   /** Greenhouse's phone input has its own Country picker that isn't one of the questions. */
   async function phoneCountry(packet) {
     if (!packet.steps.some((s) => /^phone\b/i.test(s.prompt))) return null;
-    const pickers = [...document.querySelectorAll("[role=combobox], select")].filter((c) => /^country$/.test(labelOf(c)));
+    const pickers = [...document.querySelectorAll("[role=combobox], select")].filter((c) => bare(labelOf(c)) === "country");
     const country = packet.steps.filter((s) => /^country\b/i.test(s.prompt));
     // With a "Country" question on the form too, only the picker beside the phone, and only if the question went elsewhere (#1498).
     const el = country.length ? pickers.find(isPhoneCountry) : pickers[0];
