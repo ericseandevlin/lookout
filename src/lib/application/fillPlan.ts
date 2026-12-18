@@ -338,12 +338,17 @@ const SAME_MEANING: RegExp[] = [
   /^(?:\((?:utc|gmt) ?- ?0?(?:8|7)(?::00)?\) ?)?(?:(?:us ?\/ ?)?pacific(?: (?:standard |daylight )?time)?(?: zone)?|p[sd]?t|america\/los_angeles)(?: ?\((?:p[sd]?t|(?:utc|gmt) ?- ?0?(?:8|7)(?::00)?|us (?:&|and) canada)\))?$/,
   /^(?:\((?:utc|gmt) ?- ?0?(?:9|8)(?::00)?\) ?)?(?:(?:us ?\/ ?)?alaska(?: (?:standard |daylight )?time)?(?: zone)?|ak[sd]?t|america\/anchorage)(?: ?\((?:ak[sd]?t|(?:utc|gmt) ?- ?0?(?:9|8)(?::00)?|us (?:&|and) canada)\))?$/,
   /^(?:\((?:utc|gmt) ?- ?0?(?:10)(?::00)?\) ?)?(?:(?:us ?\/ ?)?hawaii(?:an)?(?: - aleutian)?(?: (?:standard |daylight )?time)?(?: zone)?|h[sd]?t|pacific\/honolulu)(?: ?\((?:h[sd]?t|(?:utc|gmt) ?- ?0?(?:10)(?::00)?|us (?:&|and) canada)\))?$/,
+  // A referral in any of its words: "Referral", "Employee referral", "Referred by an employee", "Friend referral" (#2683).
+  /^(?:(?:(?:employee|staff|internal|friend|colleague|personal|team member) )?referral(?: (?:from|by) (?:an? |my )?(?:employee|friend|colleague|current employee|team member))?|referred(?: by (?:an? |my )?(?:employee|friend|colleague|current employee|team member))?)$/,
+  // The employer's own site: "Company website", "Careers page", "Career site", "Our website", "Corporate website" (#2683).
+  /^(?:(?:the |our )?(?:company(?:'s)?|corporate|employer(?:'s)?) (?:website|web site|site|careers? (?:page|site|website|portal))|(?:the |our )?careers? (?:page|site|website|portal)|our (?:website|web site|site))$/,
 ];
 
 /**
  * The one option that says what the answer says in other words, or -1: "Immediately" is "ASAP" or "Available immediately"
  * (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633), "ET" is "Eastern Time" (#2640), "Prefer not to say" is
- * "I don't wish to answer" (#2644). Whole answer and whole option only, and only one option may say it.
+ * "I don't wish to answer" (#2644), "Referral" is "Employee referral" and "Company website" is "Careers page" (#2683). Whole
+ * answer and whole option only, and only one option may say it.
  */
 export function sameMeaning(answer: string, labels: string[]): number {
   const plain = (t: string) => normChoice(t).replace(/[.!]/g, "").trim();

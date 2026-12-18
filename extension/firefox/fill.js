@@ -527,6 +527,10 @@
       /^(?:\((?:utc|gmt) ?- ?0?(?:8|7)(?::00)?\) ?)?(?:(?:us ?\/ ?)?pacific(?: (?:standard |daylight )?time)?(?: zone)?|p[sd]?t|america\/los_angeles)(?: ?\((?:p[sd]?t|(?:utc|gmt) ?- ?0?(?:8|7)(?::00)?|us (?:&|and) canada)\))?$/,
       /^(?:\((?:utc|gmt) ?- ?0?(?:9|8)(?::00)?\) ?)?(?:(?:us ?\/ ?)?alaska(?: (?:standard |daylight )?time)?(?: zone)?|ak[sd]?t|america\/anchorage)(?: ?\((?:ak[sd]?t|(?:utc|gmt) ?- ?0?(?:9|8)(?::00)?|us (?:&|and) canada)\))?$/,
       /^(?:\((?:utc|gmt) ?- ?0?(?:10)(?::00)?\) ?)?(?:(?:us ?\/ ?)?hawaii(?:an)?(?: - aleutian)?(?: (?:standard |daylight )?time)?(?: zone)?|h[sd]?t|pacific\/honolulu)(?: ?\((?:h[sd]?t|(?:utc|gmt) ?- ?0?(?:10)(?::00)?|us (?:&|and) canada)\))?$/,
+      // A referral in any of its words: "Referral", "Employee referral", "Referred by an employee", "Friend referral" (#2683).
+      /^(?:(?:(?:employee|staff|internal|friend|colleague|personal|team member) )?referral(?: (?:from|by) (?:an? |my )?(?:employee|friend|colleague|current employee|team member))?|referred(?: by (?:an? |my )?(?:employee|friend|colleague|current employee|team member))?)$/,
+      // The employer's own site: "Company website", "Careers page", "Career site", "Our website", "Corporate website" (#2683).
+      /^(?:(?:the |our )?(?:company(?:'s)?|corporate|employer(?:'s)?) (?:website|web site|site|careers? (?:page|site|website|portal))|(?:the |our )?careers? (?:page|site|website|portal)|our (?:website|web site|site))$/,
     ];
     const plain = (t) => norm(t).replace(/[.!]/g, "").trim();
     const group = GROUPS.find((re) => re.test(plain(answer)));

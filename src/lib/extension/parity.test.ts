@@ -246,6 +246,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same dropdown option for a source in other words (#2683)", () => {
+    const lists = [["Employee referral", "Careers page", "Job board", "Other"], ["Referral", "Company website", "LinkedIn"], ["Employee referral", "Friend referral", "Company careers page"], ["Agency referral", "Our website", "Other"]];
+    const answers = ["Referral", "Employee referral", "Referred by an employee", "Friend referral", "Company website", "Careers page", "Our website", "Company's website", "Website", "LinkedIn", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same dropdown option for a named degree (#2682)", () => {
     const lists = [["Bachelor's Degree", "Master's Degree", "Doctorate"], ["BS/BA", "MS/MA", "PhD"], ["Bachelor's", "MBA", "Master's", "PhD"], ["Bachelor's", "MFA", "PhD"], ["MA", "MS", "NY"]];
     const answers = ["MBA", "MFA", "M.F.A.", "BFA", "B.Eng.", "MEng", "MPH", "EdD", "JD", "MD", "MBA candidate", "BFA and MFA", "Master's degree", "March", ""];
