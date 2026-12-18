@@ -246,8 +246,8 @@ const PAY_TALK = /\b(pay|paid|rate|salary|compensation|wages?|earn\w*|figure|amo
  * hourly ask, or "We will get back to you in a week" after a salary ask, doesn't set the period (#1136).
  */
 export function askPer(prompt: string): Per | null {
-  const all = sentences(prompt);
-  const asks = all.filter((s) => SALARY_ASK.test(s));
+  const all = sentences(foreignPeriods(prompt));
+  const asks = all.filter((s) => SALARY_ASK.test(s) || FOREIGN_ASK.test(s));
   if (!asks.length) return orYear(periodIn(prompt));
   const own = periodIn(asks.join(" "));
   if (own) return orYear(own);
@@ -264,6 +264,44 @@ const answerHint = (s: string) =>
   (ADVERB.test(s) && (HOW_TO_ANSWER.test(s) || s.trim().split(/\s+/).length <= 4)) || (PER_UNIT.test(s) && HOW_TO_ANSWER.test(s));
 
 const orYear = (p: ReturnType<typeof periodIn>) => (p === "year" ? null : p);
+
+// Month and year words in the languages FOREIGN_ASK reads (#2688), turned into "per month" and "per year" before the
+// prompt is split, so "brutto/mies." and "pr. måned" don't break into two sentences. "13. Monatsgehalt" is a bonus,
+// not the period, and "mensilità" is left out for the same reason.
+const L = (s: string) => new RegExp("(?<!\\p{L})(?:" + s + ")(?!\\p{L})", "giu");
+const FOREIGN_YEAR = L(
+  [
+    "(?:pro|im|je|per)\\s+jahr|j[äa]hrlich\\w*|jahres(?:gehalt|lohn|brutto|einkommen|verg[üu]tung)",
+    "par\\s+an(?:n[ée]e)?|annuel(?:le)?s?|annuellement",
+    "(?:por|al)\\s+a[ñn]o|anual(?:es|is)?|anualmente",
+    "(?:por|ao)\\s+ano",
+    "(?:per|all'|l')\\s?anno|annu[oaie]|annuale|annuali",
+    "per\\s+jaar|jaarlijks|jaar(?:salaris|loon)",
+    "(?:per|pr\\.?)\\s+[åa]r|(?:om|i)\\s+[åa]ret|[åa]rlig(?:en|t|e)?|[åa]rsl[öøo]nn?",
+    "na\\s+rok|rocznie|roczn[eya]",
+  ].join("|"),
+);
+const FOREIGN_MONTH = L(
+  [
+    "(?:pro|im|je|per)\\s+monat|monatlich\\w*|(?<!\\d\\.?\\s?)monats(?:gehalt|lohn|brutto|einkommen)",
+    "par\\s+mois|mensuel(?:le)?s?|mensuellement",
+    "(?:por|al)\\s+mes|mensual(?:es)?|mensualmente",
+    "(?:por|ao)\\s+m[êe]s|mensal(?:is)?|mensalmente",
+    "(?:per|al)\\s+mese|mensile|mensili|mensilmente",
+    "per\\s+maand|maandelijks|maand(?:salaris|loon)",
+    "(?:per|pr\\.?|i|om)\\s+m[åa]n[ae]d(?:en)?|m[åa]nadsl[öo]n|m[åa]nedlig|m[åa]nedsl[øo]nn?",
+    "na\\s+miesi[ąa]c|miesi[ęe]cznie|miesi[ęe]czn[eya]",
+  ].join("|"),
+);
+// Slash forms after a gross or net word or an amount: "brutto/Jahr", "brut/mois", "€/mes", "zł/mies.".
+const SLASH_YEAR = /(?<!(?<!\p{L})a)\/\s?(?:jahr|an|année|año|ano|anno|jaar|år|rok)(?!\p{L})/giu;
+const SLASH_MONTH = /\/\s?(?:monat|mois|mes|mês|mese|maand|månad|måned|mån|mnd|mies\.?|miesiąc)(?!\p{L})\.?/giu;
+const foreignPeriods = (t: string) =>
+  t
+    .replace(FOREIGN_YEAR, " per year ")
+    .replace(SLASH_YEAR, " per year ")
+    .replace(FOREIGN_MONTH, " per month ")
+    .replace(SLASH_MONTH, " per month ");
 
 type Per = "hour" | "day" | "week" | "fortnight" | "month";
 
