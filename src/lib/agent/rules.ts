@@ -161,7 +161,9 @@ const spellTitleUntil2616 = (t: string) =>
     .replace(/^((?:(?:senior|executive|assistant|associate|group) )*(?:vice president|director|head|manager)) of (?=\S)/, "$1 ")
     .replace(/\b(?:i{1,3}|iv)\b/g, (r) => ROMAN[r]);
 // "User Experience" is "UX" and "User Interface" is "UI" (#2616): "Lead User Experience Designer" is "Lead UX Designer".
-const spellTitle = (t: string) => spellTitleUntil2616(t).replace(/\buser experience\b/g, "ux").replace(/\buser interface\b/g, "ui");
+const spellTitleUntil2703 = (t: string) => spellTitleUntil2616(t).replace(/\buser experience\b/g, "ux").replace(/\buser interface\b/g, "ui");
+// "UI/UX Designer" is "UX/UI Designer" (#2703), and so are "UI & UX" and "UX and UI": the pair in one order.
+const spellTitle = (t: string) => spellTitleUntil2703(t).replace(/\b(?:ui (?:and )?ux|ux and ui)\b/g, "ux ui");
 
 type Bare = (c: string) => string;
 const asWritten: Bare = (c) => c;
@@ -340,11 +342,17 @@ const CITY_NAMES: Record<string, string> = {
 const cityName = (folded: string) => (Object.hasOwn(CITY_NAMES, folded) ? CITY_NAMES[folded] : folded);
 
 /**
+ * The key stored from #2618 until #2703, with "UI/UX" and "UX/UI" in the title in the order written. The same as
+ * fingerprint for a title with neither. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const pairFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitleUntil2703);
+
+/**
  * The key stored from #2616 until #2618, with an employment type after a dash, comma or bar kept in the title ("product
  * designer contract"). The same as fingerprint for a title without one. baseKey looks it up so a posting saved under it is
  * matched, not saved again.
  */
-export const typeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitle, "renamed", "region");
+export const typeFingerprint = (company: string, title: string, location: string) => key(company, title, location, true, plainCompany, spellTitleUntil2703, "renamed", "region");
 
 /**
  * The key stored from #2615 until #2616, with "User Experience" and "User Interface" in the title as written. The same as
