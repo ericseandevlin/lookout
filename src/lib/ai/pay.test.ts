@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findPay, foreignPayOnly, money, payLine } from "./pay";
+import { currencyCode, findPay, foreignPayOnly, money, payLine } from "./pay";
 
 describe("money", () => {
   it("reads common formats", () => {
@@ -879,5 +879,23 @@ describe("a range with the period after each end (#2288)", () => {
   it("ranges that already read stay the same", () => {
     expect(findPay(page("Pay: $120,000 per year to $140,000 per year"))).toMatchObject({ min: 120000, max: 140000 });
     expect(findPay(page("Pay: $60 an hour - $75 an hour"))).toMatchObject({ min: 124800, max: 156000 });
+  });
+});
+
+describe("currencyCode (#1130, #2046, #2678)", () => {
+  it("reads codes in any case, trimmed", () => {
+    for (const [x, code] of [["USD", "USD"], ["usd", "USD"], [" eur ", "EUR"], ["Gbp", "GBP"], ["CHF", "CHF"], ["inr", "INR"]]) expect(currencyCode(x), x).toBe(code);
+  });
+
+  it("reads symbols and the country dollars as their own currency", () => {
+    const want: Record<string, string> = {
+      $: "USD", US$: "USD", "us$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", R$: "BRL",
+      CA$: "CAD", C$: "CAD", A$: "AUD", AU$: "AUD", NZ$: "NZD", S$: "SGD", SG$: "SGD", HK$: "HKD", MX$: "MXN", NT$: "TWD",
+    };
+    for (const [x, code] of Object.entries(want)) expect(currencyCode(x), x).toBe(code);
+  });
+
+  it("reads anything that isn't a code as USD, so page text never reaches the find", () => {
+    for (const x of [undefined, null, 120000, {}, "", "dollars", "EURO", "US", "<script>", "  "]) expect(currencyCode(x), String(x)).toBe("USD");
   });
 });
