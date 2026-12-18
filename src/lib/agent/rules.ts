@@ -823,6 +823,14 @@ const REMOTE_LIST =
   /^remote\.co\/remote-jobs(?:\/[^/?]+)?\/?(?:\?|$)|^flexjobs\.com\/(?:remote-jobs|search)(?:[/?]|$)|^remoterocketship\.com\/jobs(?:[/?]|$)|^authenticjobs\.com\/?(?:\?|$)/i;
 
 // ATS hosts where every posting has an ID jobKey reads, so an address there without one is the board, not a job.
+/**
+ * A site: filter on a host that holds no postings, swapped for the one that does (walkthrough 12-17 and 12-18): Workday
+ * postings live on myworkdayjobs.com, so "site:workday.com" searched the vendor's marketing pages.
+ */
+export function jobSiteQuery(q: string): string {
+  return q.replace(/\bsite:(?:www\.)?workday\.com\b/gi, "site:myworkdayjobs.com");
+}
+
 const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|myworkdaysite\.com)$/i;
 
 // More ATS hosts whose postings jobKey keys by ID (#1613). Their other job pages (SmartRecruiters' one-click form,

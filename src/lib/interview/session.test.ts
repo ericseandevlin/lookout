@@ -425,6 +425,21 @@ describe("the walkthrough faults (#1531)", () => {
     expect(v.current?.question).toBe("Tell me about your work on multi-site P&L ownership: where it was, your part, and what changed.");
   });
 
+  it("asks a refused retry topic as a story after an answer, not 'every gap' (walkthrough 12-18)", async () => {
+    const { user } = await seedUser(ALL_ANSWERS);
+    await db.insert(schema.materials).values({ userId: user.id, kind: "resume", extracted: { text: "Senior Accountant\nManage 2 staff accountants\nBuilt the intercompany reconciliation workbook used across 4 plants" } });
+    replies = [ask("cost accounting")];
+    const v = await openInterview(user.id);
+    // The follow-up asks the team size the resume gives; the retry asks the plant count it gives too.
+    const followUp = { backs: [], facts: [], next: { type: "follow_up" as const, topic: "cost accounting", question: "How many people did you manage?", why: "", closest: "Manage 2 staff accountants" } };
+    const newTopic = { backs: [], facts: [], next: { type: "new_topic" as const, topic: "multi-location consolidation", question: "How many plants did you consolidate?", why: "Two finds ask for it.", closest: "Built the intercompany reconciliation workbook used across 4 plants" } };
+    replies = [followUp, newTopic];
+    await act(user.id, v.current!.id, "answer", "I set up standard costs for about 400 SKUs during the NetSuite move.");
+    const after = await interviewView(user.id);
+    expect(after.note).toBeNull();
+    expect(after.current?.question).toBe("Tell me about your work on multi-location consolidation: where it was, your part, and what changed.");
+  });
+
   it("keeps a question whose closest line is not really in the resume", async () => {
     const { user } = await seedUser(ALL_ANSWERS);
     replies = [{ backs: [], facts: [], next: { type: "new_topic", topic: "team size", question: "How many people were on the team you managed?", why: "It shows scope.", closest: "Led a team of 3 designers" } }];

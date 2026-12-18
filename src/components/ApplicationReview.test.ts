@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { askedInBox, sectionItems } from "./ApplicationReview";
+import { askedInBox, sectionItems, waitingLetter } from "./ApplicationReview";
+import type { LetterInfo } from "./review/shared";
 
 describe("the review page asks each question once (#1531)", () => {
   const items = [
@@ -27,5 +28,19 @@ describe("a resume or letter with a question stays on the page (#1662)", () => {
   });
   it("asks only form answers in the box, so no answer can replace a draft", () => {
     expect(items.filter(askedInBox).map((i) => i.id)).toEqual(["a"]);
+  });
+});
+
+describe("a letter picked while it's being written (walkthrough 12-18)", () => {
+  const letter = (ready: ("proof" | "match" | "why")[], writing: boolean): LetterInfo => ({ strategy: "proof", suggested: "match", why: "", items: { l: { strategy: "proof", ready, writing } } });
+  const want = { itemId: "l", strategy: "why" as const };
+  it("waits while the letters are written, then shows the one picked", () => {
+    expect(waitingLetter(want, letter(["proof"], true))).toBe("wait");
+    expect(waitingLetter(want, letter(["proof", "why"], true))).toBe("pick");
+    expect(waitingLetter(want, letter(["proof", "match", "why"], false))).toBe("pick");
+  });
+  it("gives up when the writing ended without it, or the letter is gone", () => {
+    expect(waitingLetter(want, letter(["proof"], false))).toBe("failed");
+    expect(waitingLetter({ itemId: "x", strategy: "why" }, letter(["why"], false))).toBe("failed");
   });
 });

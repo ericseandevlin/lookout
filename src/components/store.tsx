@@ -20,7 +20,8 @@ export async function api<T = unknown>(path: string, init?: RequestInit & { json
     throw new Error("Signed out");
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error || "Something went wrong");
+  // The status rides along, so a caller can tell "still writing" (409) from a failure.
+  if (!res.ok) throw Object.assign(new Error((data as { error?: string }).error || "Something went wrong"), { status: res.status });
   return data as T;
 }
 
