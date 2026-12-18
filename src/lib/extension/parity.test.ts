@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {}, schema: {} }));
+vi.mock("playwright-core", () => ({ chromium: { launch: vi.fn() } }));
 import { answersBox, checksBox, pickOne, pickOptions, placeName, placeOf } from "@/lib/application/fillPlan";
-import { dateAnswer, numberAnswer, numberIn } from "@/lib/application/submit";
+import { dateAnswer, isPhoneCountry, numberAnswer, numberIn } from "@/lib/application/submit";
 
 /**
  * fill.js can't import from src, so it carries its own copies of the worker's answer rules (#1541). Each copy is pulled
@@ -316,5 +318,19 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       expect(ext.checksBox(a), a).toBe(checksBox(a));
       expect(ext.answersBox(a), a).toBe(answersBox(a));
     }
+  });
+
+  // A DOM rule too: the phone's own Country picker, read the same way by both, whatever mark its label carries (#2697).
+  it("finds the same phone country picker", () => {
+    const labels = ["Country", "Country *", "Country*", "Country ✱", "Country (required)", "Country (Optional)", "country", "Country of residence", "Country (of residence)", "Phone country"];
+    const phones = [`<label for="p">Phone</label><input id="p">`, `<input id="p" type="tel">`, `<label for="p">Mobile phone *</label><input id="p">`, `<label for="p">Email</label><input id="p">`];
+    for (const label of labels)
+      for (const phone of phones)
+        for (const html of [`<label for="c">${label}</label><input id="c" role="combobox">${phone}`, `${phone}<label for="c">${label}</label><select id="c"></select>`]) {
+          const w = new JSDOM(`<!doctype html><body><form>${html}</form></body>`, { runScripts: "outside-only" }).window;
+          const extPicker = w.eval(`(() => { ${["norm", "bare", "ownText", "labelOf", "isPhoneCountry"].map(grab).join("\n")}\nreturn isPhoneCountry; })()`) as (e: Element) => boolean;
+          const el = w.document.getElementById("c")!;
+          expect(extPicker(el), html).toBe(isPhoneCountry(el));
+        }
   });
 });
