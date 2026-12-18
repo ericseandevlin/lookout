@@ -376,7 +376,8 @@ export function listedIn(answer: string, labels: string[]): number {
   return hits.length === 1 ? hits[0] : -1;
 }
 
-// Generic degree names by level. Named degrees (MBA, MFA, JD, MD) have no level here, so a Master's never lands on MBA (#2626).
+// Generic degree names by level. Named degrees (MBA, MFA, JD, MD) have no level here, so a Master's never lands on MBA (#2626);
+// NAMED_DEGREES reads them on the answer side (#2682).
 // High school and associate count as levels too, so "High school diploma" is "High School or equivalent" and "Associate's
 // degree" is "Associate Degree" (#2645).
 const DEGREE_LEVELS: [string, RegExp][] = [
@@ -389,15 +390,28 @@ const DEGREE_LEVELS: [string, RegExp][] = [
 // A degree not held yet is not the degree: "PhD candidate", "Master's student", "Some college".
 const DEGREE_UNFINISHED = /\b(?:candidate|student|pursuing|in progress|incomplete|ongoing|expected|some|currently|enrolled|abd)\b/;
 
-/** The one degree level a text names: "PhD" and "Doctorate (PhD)" are doctorate, "BS/BA" is bachelor (#2626), "GED" is high school (#2645). */
-export function degreeOf(t: string): string | null {
+// Named degrees by level, read on the answer side only (#2682): "MBA" picks "Master's Degree" and "BFA" picks "Bachelor's". An
+// option is still read by DEGREE_LEVELS alone, so a "Master's" answer never lands on an "MBA" option. JD and MD stay out:
+// forms file them under Doctorate or under Professional.
+const NAMED_DEGREES: [string, RegExp][] = [
+  ["bachelor", /^(?:bfa|bba|beng|barch|bed|bdes|btech|bcom|bmus|bsn)$/],
+  ["master", /^(?:mba|mfa|meng|mph|mpa|msw|med|march|mdes|mtech|mps|mhci|mpp|msn)$/],
+  ["doctorate", /^(?:edd|psyd|dba|dnp)$/],
+];
+
+/**
+ * The one degree level a text names: "PhD" and "Doctorate (PhD)" are doctorate, "BS/BA" is bachelor (#2626), "GED" is high
+ * school (#2645). With named set, a named degree counts too: "MBA" is master (#2682).
+ */
+export function degreeOf(t: string, named = false): string | null {
   // "High school", "Secondary school" and "HS diploma" are one word here; "Post-secondary" is not high school (#2645).
   const s = normChoice(t)
     .replace(/\./g, "")
     .replace(/\bpost ?(?: - )?secondary\b/g, "postsecondary")
     .replace(/\b(?:high ?school|secondary(?: school)?|hs(?= diploma\b))\b/g, "highschool");
   if (DEGREE_UNFINISHED.test(s)) return null;
-  const levels = new Set(s.split(/[^a-z']+/).flatMap((w) => DEGREE_LEVELS.filter(([, re]) => re.test(w)).map(([k]) => k)));
+  const known = named ? [...DEGREE_LEVELS, ...NAMED_DEGREES] : DEGREE_LEVELS;
+  const levels = new Set(s.split(/[^a-z']+/).flatMap((w) => known.filter(([, re]) => re.test(w)).map(([k]) => k)));
   return levels.size === 1 ? [...levels][0] : null;
 }
 
@@ -407,9 +421,9 @@ export function degreeOf(t: string): string | null {
  * picks nothing, and a state list ("MA", "MS") is no degree list.
  */
 export function degreeOption(answer: string, labels: string[]): number {
-  const want = degreeOf(answer);
+  const want = degreeOf(answer, true);
   if (!want) return -1;
-  const levels = labels.map(degreeOf);
+  const levels = labels.map((l) => degreeOf(l));
   if (new Set(levels.filter(Boolean)).size < 2) return -1;
   const hits = levels.flatMap((l, i) => (l === want ? [i] : []));
   return hits.length === 1 ? hits[0] : -1;
