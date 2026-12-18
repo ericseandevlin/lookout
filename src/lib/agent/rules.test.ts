@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, typeFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, reqFingerprint, typeFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -1503,5 +1503,38 @@ describe("'UI/UX' and 'UX/UI' are one pair in the title (#2703)", () => {
     expect(pairFingerprint("Acme", "Product Designer - Contract", "Remote")).toBe(fingerprint("Acme", "Product Designer - Contract", "Remote"));
     expect(typeFingerprint("Acme", "UI/UX Designer - Contract", "Remote")).not.toBe(fingerprint("Acme", "UI/UX Designer - Contract", "Remote"));
     expect(typeFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
+  });
+});
+
+describe("a requisition number in the title is not part of the job (#2705)", () => {
+  const k = (t: string) => fingerprint("Acme", t, "Remote");
+  it.each([
+    "Product Designer [REQ-1234]",
+    "Product Designer - JR12345",
+    "Product Designer | Req #4410",
+    "Product Designer #123",
+    "R0123456 Product Designer",
+    "Product Designer - 2024-0815",
+    "Product Designer (R-01234)",
+    "Product Designer - Job ID: 98765",
+    "Product Designer, Requisition 77881",
+    "REQ-1234 - Product Designer",
+    "Product Designer – 104552",
+  ])("%s is Product Designer", (t) => {
+    expect(k(t)).toBe(k("Product Designer"));
+  });
+  it("keeps a short number, a level and a year", () => {
+    expect(k("Product Designer 2")).not.toBe(k("Product Designer"));
+    expect(k("Product Designer, Level 3")).not.toBe(k("Product Designer"));
+    expect(k("Product Design Intern 2025")).not.toBe(k("Product Design Intern 2026"));
+    expect(k("C# Developer")).not.toBe(k("Developer"));
+    expect(k("Job Coach")).not.toBe(k("Coach"));
+  });
+  it("still drops a place after the number", () => {
+    expect(fingerprint("Acme", "Product Designer - New York - JR12345", "New York, NY")).toBe(fingerprint("Acme", "Product Designer", "New York, NY"));
+  });
+  it("keeps the key from before #2705 for a posting saved with its number", () => {
+    expect(reqFingerprint("Acme", "Product Designer - JR12345", "Remote")).not.toBe(k("Product Designer - JR12345"));
+    expect(reqFingerprint("Acme", "Product Designer", "Remote")).toBe(k("Product Designer"));
   });
 });

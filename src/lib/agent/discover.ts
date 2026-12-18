@@ -16,7 +16,7 @@ import { traceAs } from "@/lib/ai/trace";
 import { startBudgetedRun, finishRun, progress, startRun } from "@/lib/ai/runs";
 import { webSearch, type SearchHit } from "@/lib/ai/search";
 import { getAiConfig } from "@/lib/config";
-import { applyRules, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, typeFingerprint, uxFingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, modeBeforeFingerprint, onePlaceFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, reqFingerprint, typeFingerprint, uxFingerprint, fullTitle, jobPageUrl, leadingModeFingerprint, modeBeforeFingerprint, onePlaceFingerprint, legacyFingerprint, listPage, looseModeFingerprint, metroAreaFingerprint, normUrl, placeId, placedTitleFingerprint, placesDiffer, rankOnlyFingerprint, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { closeGonePostings } from "./linkCheck";
 import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
@@ -455,7 +455,8 @@ const reposted = sql`(${goneSql} and excluded.source_url is distinct from ${sche
 const noPay = sql`(${schema.opportunities.compMin} is null and ${schema.opportunities.compMax} is null)`;
 
 /**
- * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2703
+ * The fingerprint, or an older key a posting is stored under when none is under the new one: the key from before #2705
+ * ("Product Designer - JR12345" keyed with its requisition number), then the one from before #2703
  * ("UI/UX Designer" keyed apart from "UX/UI Designer"), then the one from before #2618
  * ("Designer - Contract" keyed with its type), then the one from before #2616
  * ("User Experience Designer" keyed as written), then the one from before #2615
@@ -481,6 +482,7 @@ async function baseKey(f: { company: string; title: string; location: string }) 
   const keys = [
     ...new Set([
       fp,
+      reqFingerprint(f.company, f.title, f.location),
       pairFingerprint(f.company, f.title, f.location),
       typeFingerprint(f.company, f.title, f.location),
       uxFingerprint(f.company, f.title, f.location),

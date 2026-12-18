@@ -316,7 +316,27 @@ const key = (
   );
 };
 
-export const fingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
+// A requisition number written in the title (#2705): "Product Designer [REQ-1234]", "Product Designer - JR12345", "Product
+// Designer | Req #4410", "Product Designer #123" and "R0123456 Product Designer" are "Product Designer" on a job board that
+// drops the number. A number in parentheses already went with them. Only at the start or end, and only with a req, job, ref
+// or ID word, a "#", a Workday-style R or JR code, or 5 or more digits after a separator, so "Designer 2", "Intern 2025" and
+// "Designer, Level 3" keep theirs.
+const REQ_CODE = String.raw`(?:(?:req(?:uisition)?|job|ref(?:erence)?|posting)(?:\s*(?:id|no\.?|number|code))?\s*[:#]?\s*[a-z]{0,3}[-_]?\d[\w-]*|(?:id|no\.?)\s*[:#]\s*[a-z]{0,3}[-_]?\d[\w-]*|#\s*[a-z]{0,3}[-_]?\d[\w-]*|j?r[-_]?\d{4,}|\d{5,}|\d{4}-\d{3,})`;
+const TRAILING_REQ = new RegExp(String.raw`(?:\s*[-–—|:,]\s*|\s+)[\[(]?\s*${REQ_CODE}\s*[\])]?\s*$`, "i");
+const BRACKETED_REQ = new RegExp(String.raw`\s*\[\s*${REQ_CODE}\s*\]\s*$`, "i");
+const LEADING_REQ = new RegExp(String.raw`^\s*[\[(]?\s*${REQ_CODE}\s*[\])]?(?:\s*[-–—|:,]\s*|\s+)(?=\S)`, "i");
+const withoutReqId = (title: string) => {
+  const t = title.replace(BRACKETED_REQ, "").replace(TRAILING_REQ, "").replace(LEADING_REQ, "").trim();
+  return t || title;
+};
+
+export const fingerprint = (company: string, title: string, location: string) => key(company, withoutReqId(title), location, true);
+
+/**
+ * The key stored until #2705, with a requisition number in the title kept ("product designer jr12345"). The same as
+ * fingerprint for a title without one. baseKey looks it up so a posting saved under it is matched, not saved again.
+ */
+export const reqFingerprint = (company: string, title: string, location: string) => key(company, title, location, true);
 
 // Remote with nothing that limits where (#2533): "Fully Remote", "100% Remote" and "Remote - US" with "fully" are "Remote"
 // and "Remote - US", and "Remote - Worldwide", "Worldwide" and "Anywhere" are "Remote", as "Remote (Worldwide)" already was.
