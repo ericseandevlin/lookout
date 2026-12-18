@@ -172,12 +172,32 @@ const asksForNumber = (s: string) =>
   // A short label ("Desired salary"), not a list in brackets after the question ("(team, compensation, growth)", #1069).
   (!ABOUT_WORK.test(s) && (NAMES_A_NUMBER.test(s) || WHAT_PAY.test(s) || OWN_NUMBER.test(s) || (!/^\s*\(/.test(s) && s.trim().split(/\s+/).length <= 4)));
 
+// A pay ask in the form's own language (#2684): each of these names the pay wanted, never past pay, so it is an ask alone.
+// German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Danish, Norwegian and Polish.
+const FOREIGN_ASK = new RegExp(
+  "(?<!\\p{L})(?:" +
+    [
+      "gehalts(?:vorstellung(?:en)?|w[üu]nsch(?:e)?|erwartung(?:en)?|forderung(?:en)?)|wunschgehalt",
+      "pr[ée]tentions? salariales?|attentes? salariales?|salaire (?:souhait[ée]|attendu|d[ée]sir[ée])|r[ée]mun[ée]ration (?:souhait[ée]e|attendue|d[ée]sir[ée]e)",
+      "pretensi[oó]n(?:es)? salarial(?:es)?|expectativas? salarial(?:es)?|aspiraci[oó]n(?:es)? salarial(?:es)?|salario (?:deseado|esperado|pretendido)",
+      "pretens[ãa]o salarial|pretens[õo]es salariais|expectativas? salariais|sal[áa]rio (?:pretendido|desejado)",
+      "aspettative? (?:economiche|salariali|retributive)|ral (?:desiderata|attesa)|retribuzione (?:desiderata|attesa)",
+      "salaris(?:indicatie|verwachting(?:en)?|wens(?:en)?)|gewenst (?:bruto )?salaris",
+      "l[öo]nean?spr[åa]k|l[öo]nekrav|l[øo]nn?s?forventning(?:er)?|l[øo]nn?s?krav",
+      "oczekiwania (?:finansowe|p[łl]acowe|wynagrodzenia)",
+    ].join("|") +
+    ")(?!\\p{L})",
+  "iu",
+);
+
 /**
  * A salary ask, not a question about the person's own past or current pay. Judged sentence by sentence,
  * so a legal note after the ask ("We do not ask about salary history.") doesn't hide it (#640). A yes/no check on
- * their posted range isn't an ask (#687), and neither is a sentence that only mentions pay (#712).
+ * their posted range isn't an ask (#687), and neither is a sentence that only mentions pay (#712). "Gehaltsvorstellung",
+ * "Prétentions salariales" and the like are asks in the form's own language (#2684).
  */
-export const isSalaryQuestion = (prompt: string) => sentences(prompt).some((s) => SALARY_ASK.test(s) && asksForNumber(s) && !asksPastPay(s) && !rangeCheck(s));
+export const isSalaryQuestion = (prompt: string) =>
+  sentences(prompt).some((s) => FOREIGN_ASK.test(s) || (SALARY_ASK.test(s) && asksForNumber(s) && !asksPastPay(s) && !rangeCheck(s)));
 
 // A second question in the same label: "Why do you want to work here, and what are your salary expectations?" (#2112).
 const OTHER_ASK = /\b(why|how (?!much)|tell us|describe|explain|walk us)\b/i;

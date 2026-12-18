@@ -1269,3 +1269,36 @@ describe("askPer: 'per calendar month' and 'day-rate' (#2571)", () => {
     expect(askPer("Expected annual salary, paid per calendar month")).toBeNull();
   });
 });
+
+describe("isSalaryQuestion: an ask in the form's own language (#2684)", () => {
+  it("reads German, French, Spanish, Portuguese, Italian, Dutch, Nordic and Polish asks", () => {
+    for (const q of [
+      "Gehaltsvorstellung",
+      "Gehaltsvorstellungen (brutto/Jahr)",
+      "Was ist Ihre Gehaltsvorstellung?",
+      "Gehaltswunsch",
+      "Wunschgehalt (EUR)",
+      "Prétentions salariales",
+      "Quelles sont vos prétentions salariales ?",
+      "Salaire souhaité",
+      "Rémunération souhaitée (brut annuel)",
+      "Pretensión salarial",
+      "Expectativas salariales",
+      "Pretensão salarial",
+      "Aspettative economiche (RAL)",
+      "RAL desiderata",
+      "Salarisindicatie",
+      "Wat is je salarisverwachting?",
+      "Gewenst bruto salaris",
+      "Löneanspråk",
+      "Lønforventning",
+      "Lønnsforventning (NOK)",
+      "Oczekiwania finansowe",
+    ])
+      expect(isSalaryQuestion(q), q).toBe(true);
+  });
+  it("leaves current pay and other questions alone", () => {
+    for (const q of ["Aktuelles Gehalt", "Salaire actuel", "Salario actual", "Huidig salaris", "Nuvarande lön", "Wohnort", "Kündigungsfrist", "Gehalt"])
+      expect(isSalaryQuestion(q), q).toBe(false);
+  });
+});
