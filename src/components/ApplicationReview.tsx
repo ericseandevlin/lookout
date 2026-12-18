@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApplicationStatus } from "@/lib/db/schema";
 import { useConfirm } from "./Confirm";
 import { api } from "./store";
 import { letterHeaderFrom, readable, TEMPLATE_STYLE, type Template } from "@/lib/application/resumeLayout";
-import { approvalLeft, card, muted, resumeText, type Detail } from "./review/shared";
+import { approvalLeft, card, muted, resumeText, type Detail, type LetterInfo } from "./review/shared";
+import type { LetterStrategy } from "@/lib/application/letterStrategy";
 import { Checklist } from "./review/Checklist";
 import { EeoSection } from "./review/EeoSection";
 import { ItemCard } from "./review/ItemCard";
@@ -46,20 +47,32 @@ export function ApplicationReview({ id }: { id: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [posting]);
 
-  const load = useCallback(() => api<Detail>(`/api/apply/${id}`).then(setD).catch((e) => setErr(e instanceof Error ? e.message : "Couldn't load")), [id]);
+  const load = useCallback(
+    () =>
+      api<Detail>(`/api/apply/${id}`)
+        .then((x) => {
+          setD(x);
+          return x;
+        })
+        .catch((e) => {
+          setErr(e instanceof Error ? e.message : "Couldn't load");
+          return null;
+        }),
+    [id],
+  );
   useEffect(() => {
     load();
   }, [load]);
   const working = !!d && WORKING.includes(d.status);
   const [testing, setTesting] = useState<string | null>(null);
+  // A letter strategy picked while Lookout rewrites the letters (after new facts) is shown once it's written, not dropped
+  // with "Try again in a moment" (walkthrough 12-17 and 12-18).
+  const want = useRef<{ itemId: string; strategy: LetterStrategy; done: string } | null>(null);
+  const [waiting, setWaiting] = useState(false);
   // Also while the other cover letter strategies are being written, so their buttons turn on (#1484).
   const writingLetters = !!d?.letter && Object.values(d.letter.items).some((l) => l.writing);
-  const polling = (!!d && POLL.includes(d.status)) || (!!testing && (d?.report.fill?.at ?? "none") === testing) || writingLetters;
-  useEffect(() => {
-    if (!polling) return;
-    const t = setInterval(load, 4000);
-    return () => clearInterval(t);
-  }, [polling, load]);
+  // Keep polling while a picked letter waits: its writing flag may not be set on the first load after the pick.
+  const polling = (!!d && POLL.includes(d.status)) || (!!testing && (d?.report.fill?.at ?? "none") === testing) || writingLetters || waiting;
 
   const fill = async (mode: "test" | "submit") => {
     if (mode === "submit") {
@@ -91,10 +104,36 @@ export function ApplicationReview({ id }: { id: string }) {
       setSaid(r.question ? `${BRAND.name} asks: ${r.question}` : done);
       return true;
     } catch (e) {
+      if ((e as { status?: number }).status === 409 && payload.action === "redraft" && typeof payload.strategy === "string") {
+        want.current = { itemId, strategy: payload.strategy as LetterStrategy, done };
+        setWaiting(true);
+        setSaid(`${BRAND.name} is writing that letter. It shows here when it's ready.`);
+        return false;
+      }
       setErr(e instanceof Error ? e.message : "Couldn't save");
       return false;
     }
   };
+  // The poll calls the newest act, with this render's state.
+  const actRef = useRef(act);
+  useEffect(() => {
+    actRef.current = act;
+  });
+  useEffect(() => {
+    if (!polling) return;
+    const t = setInterval(async () => {
+      const x = await load();
+      const w = want.current;
+      if (!w || !x?.letter) return;
+      const next = waitingLetter(w, x.letter);
+      if (next === "wait") return;
+      want.current = null;
+      setWaiting(false);
+      if (next === "pick") void actRef.current(w.itemId, { action: "redraft", strategy: w.strategy }, w.done);
+      else setErr(`${BRAND.name} couldn't write that letter. Pick it again to retry.`);
+    }, 4000);
+    return () => clearInterval(t);
+  }, [polling, load]);
 
   const pickTemplate = async (template: Template) => {
     setD((x) => (x ? { ...x, template } : x));
@@ -261,6 +300,14 @@ export function ApplicationReview({ id }: { id: string }) {
  * A question the box at the top asks: a form answer Lookout needs typed in. A resume or letter with a question
  * stays in its section and shows the question on its card: typing into the box would replace the whole draft (#1662).
  */
+/** A picked letter that was still being written: show it once written ("pick"), keep waiting, or give up when the writing ended without it. */
+export function waitingLetter(want: { itemId: string; strategy: LetterStrategy }, letter: LetterInfo): "pick" | "wait" | "failed" {
+  const l = letter.items[want.itemId];
+  if (!l) return "failed";
+  if (l.ready.includes(want.strategy)) return "pick";
+  return l.writing ? "wait" : "failed";
+}
+
 export const askedInBox = (i: { kind: string; question: string | null }) => !!i.question && i.kind !== "resume" && i.kind !== "cover_letter";
 
 /** One section's items. An item waiting on an answer sits in the box at the top instead, so it isn't asked twice (#1531). */
