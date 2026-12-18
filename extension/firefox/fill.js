@@ -471,8 +471,8 @@
     return loose >= 0 ? loose : pick("inside");
   }
 
-  /** Same as degreeOf in fillPlan.ts: the one generic degree level a text names, never an unfinished one (#2626). */
-  function degreeOf(t) {
+  /** Same as degreeOf in fillPlan.ts: the one generic degree level a text names, never an unfinished one (#2626). Named degrees count when named is set (#2682). */
+  function degreeOf(t, named = false) {
     const LEVELS = [
       ["highschool", /^(?:highschool|ged)$/],
       ["associate", /^(?:associate'?s?|aa|aas)$/],
@@ -480,21 +480,28 @@
       ["master", /^(?:master'?s?|ma|ms|msc)$/],
       ["doctorate", /^(?:doctorate|doctoral|phd|dphil)$/],
     ];
+    // Read on the answer side only: "MBA" is master, but an "MBA" option has no level (#2682).
+    const NAMED = [
+      ["bachelor", /^(?:bfa|bba|beng|barch|bed|bdes|btech|bcom|bmus|bsn)$/],
+      ["master", /^(?:mba|mfa|meng|mph|mpa|msw|med|march|mdes|mtech|mps|mhci|mpp|msn)$/],
+      ["doctorate", /^(?:edd|psyd|dba|dnp)$/],
+    ];
+    const known = named ? [...LEVELS, ...NAMED] : LEVELS;
     // "High school", "Secondary school" and "HS diploma" are one word here; "Post-secondary" is not high school (#2645).
     const s = norm(t)
       .replace(/\./g, "")
       .replace(/\bpost ?(?: - )?secondary\b/g, "postsecondary")
       .replace(/\b(?:high ?school|secondary(?: school)?|hs(?= diploma\b))\b/g, "highschool");
     if (/\b(?:candidate|student|pursuing|in progress|incomplete|ongoing|expected|some|currently|enrolled|abd)\b/.test(s)) return null;
-    const levels = new Set(s.split(/[^a-z']+/).flatMap((w) => LEVELS.filter(([, re]) => re.test(w)).map(([k]) => k)));
+    const levels = new Set(s.split(/[^a-z']+/).flatMap((w) => known.filter(([, re]) => re.test(w)).map(([k]) => k)));
     return levels.size === 1 ? [...levels][0] : null;
   }
 
   /** Same as degreeOption in fillPlan.ts: the one option at the answer's degree level, on a list naming two or more levels (#2626). */
   function degreeOption(answer, labels) {
-    const want = degreeOf(answer);
+    const want = degreeOf(answer, true);
     if (!want) return -1;
-    const levels = labels.map(degreeOf);
+    const levels = labels.map((l) => degreeOf(l));
     if (new Set(levels.filter(Boolean)).size < 2) return -1;
     const hits = levels.flatMap((l, i) => (l === want ? [i] : []));
     return hits.length === 1 ? hits[0] : -1;

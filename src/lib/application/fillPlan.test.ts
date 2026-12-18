@@ -863,7 +863,6 @@ describe("pickOne: a degree answer on options named by level (#2626)", () => {
   });
   it("picks nothing when two options share the level, the degree is named or unfinished, or the list is no degree list", () => {
     expect(pickOne("Bachelor's degree", ["Bachelor of Arts", "Bachelor of Science", "Master's", "PhD"])).toBe(-1);
-    expect(pickOne("MBA", ["Bachelor's", "Master's", "Doctorate"])).toBe(-1);
     expect(pickOne("Master's degree", ["Bachelor's", "MBA", "PhD"])).toBe(-1);
     expect(pickOne("PhD candidate", ["Bachelor's", "Master's", "Doctorate"])).toBe(-1);
     expect(pickOne("Bachelor's degree", ["Some college", "Master's", "Doctorate"])).toBe(-1);
@@ -872,6 +871,32 @@ describe("pickOne: a degree answer on options named by level (#2626)", () => {
   });
   it("lets a saved answer keep the option the filler picks", () => {
     expect(sameOption("PhD", ["Bachelor's", "Master's", "Doctorate (PhD)"])).toBe("Doctorate (PhD)");
+  });
+});
+
+describe("pickOne: a named degree answer on options named by level (#2682)", () => {
+  it("picks the option at the named degree's level", () => {
+    expect(pickOne("MBA", ["Bachelor's Degree", "Master's Degree", "Doctorate"])).toBe(1);
+    expect(pickOne("MBA", ["Bachelors", "Masters", "PhD"])).toBe(1);
+    expect(pickOne("M.F.A.", ["Bachelor's", "Master's", "Doctorate"])).toBe(1);
+    expect(pickOne("MFA in Interaction Design", ["Bachelor's", "Master's", "Doctorate"])).toBe(1);
+    expect(pickOne("BFA", ["High school", "Bachelor's Degree", "Master's Degree"])).toBe(1);
+    expect(pickOne("B.Eng.", ["BS/BA", "MS/MA", "PhD"])).toBe(0);
+    expect(pickOne("MEng", ["BS/BA", "MS/MA", "PhD"])).toBe(1);
+    expect(pickOne("MPH", ["Bachelor's", "Master's", "Doctorate"])).toBe(1);
+    expect(pickOne("EdD", ["Bachelor's", "Master's", "Doctorate"])).toBe(2);
+    expect(sameOption("MBA", ["Bachelor's Degree", "Master's Degree", "Doctorate"])).toBe("Master's Degree");
+  });
+  it("still never puts a generic answer on a named option, and leaves JD and MD alone", () => {
+    expect(pickOne("Master's degree", ["Bachelor's", "MBA", "PhD"])).toBe(-1);
+    expect(pickOne("MBA", ["Bachelor's", "MBA", "Master's", "PhD"])).toBe(1);
+    expect(pickOne("MBA", ["Bachelor's", "MFA", "PhD"])).toBe(-1);
+    expect(pickOne("JD", ["Bachelor's", "Master's", "Doctorate"])).toBe(-1);
+    expect(pickOne("MD", ["Bachelor's", "Master's", "Doctorate"])).toBe(-1);
+    expect(pickOne("MBA candidate", ["Bachelor's", "Master's", "Doctorate"])).toBe(-1);
+    expect(pickOne("BFA and MFA", ["Bachelor's", "Master's", "Doctorate"])).toBe(-1);
+    expect(degreeOf("MBA")).toBe(null);
+    expect(degreeOf("MBA", true)).toBe("master");
   });
 });
 
