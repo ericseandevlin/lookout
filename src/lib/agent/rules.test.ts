@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, typeFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
+import { applyRules, bareCompany, codedPlaceFingerprint, commaStateFingerprint, remoteFingerprint, spacedStateFingerprint, ownRegionTitleFingerprint, fingerprint, formFingerprint, pairFingerprint, typeFingerprint, uxFingerprint, fullTitle, hiddenByFloor, jobPageUrl, leadingModeFingerprint, legacyFingerprint, modeBeforeFingerprint, onePlaceFingerprint, looseModeFingerprint, listPage, metroAreaFingerprint, noDashes, normUrl, placedTitleFingerprint, placeId, placesDiffer, rankOnlyFingerprint, region, remoteFirst, suffixedFingerprint, unspelledCityFingerprint, unspelledFingerprint, usFormFingerprint, withTheFingerprint } from "./rules";
 import { jobKey } from "@/lib/extension/match";
 
 const base = { score: 5, reasonsMatch: ["Director title"], reasonsGap: [], locationFit: true, dealbreaker: false, compMin: 140000, compMax: 160000 };
@@ -1480,5 +1480,28 @@ describe("an employment type after a dash, comma or bar (#2618)", () => {
     expect(typeFingerprint("Acme", "Product Designer - Contract", "Remote")).not.toBe(fingerprint("Acme", "Product Designer - Contract", "Remote"));
     expect(typeFingerprint("Acme", "Product Designer", "Remote")).toBe(fingerprint("Acme", "Product Designer", "Remote"));
     expect(uxFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
+  });
+});
+
+describe("'UI/UX' and 'UX/UI' are one pair in the title (#2703)", () => {
+  const k = (t: string) => fingerprint("Acme", t, "Remote");
+  it.each(["UI/UX Designer", "UI / UX Designer", "UI-UX Designer", "UI & UX Designer", "UI and UX Designer", "UX and UI Designer", "User Interface / User Experience Designer", "Senior UI/UX Designer - Remote"])(
+    "%s is UX/UI Designer",
+    (t) => {
+      const want = t.startsWith("Senior") ? k("Senior UX/UI Designer") : k("UX/UI Designer");
+      expect(k(t)).toBe(want);
+    },
+  );
+  it("keeps other titles apart", () => {
+    expect(k("UI Designer")).not.toBe(k("UX/UI Designer"));
+    expect(k("UX Designer")).not.toBe(k("UX/UI Designer"));
+    expect(k("UI Engineer, UX Team")).not.toBe(k("UX/UI Engineer"));
+  });
+  it("keeps the key from before #2703 for a posting saved as UI/UX", () => {
+    expect(pairFingerprint("Acme", "UI/UX Designer", "Remote")).not.toBe(fingerprint("Acme", "UI/UX Designer", "Remote"));
+    expect(pairFingerprint("Acme", "UX/UI Designer", "Remote")).toBe(fingerprint("Acme", "UX/UI Designer", "Remote"));
+    expect(pairFingerprint("Acme", "Product Designer - Contract", "Remote")).toBe(fingerprint("Acme", "Product Designer - Contract", "Remote"));
+    expect(typeFingerprint("Acme", "UI/UX Designer - Contract", "Remote")).not.toBe(fingerprint("Acme", "UI/UX Designer - Contract", "Remote"));
+    expect(typeFingerprint("Acme", "UX Designer", "Remote")).toBe(fingerprint("Acme", "UX Designer", "Remote"));
   });
 });
