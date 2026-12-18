@@ -68,13 +68,15 @@ export function noPostingsBody(read: number | undefined, t: Pick<RunTally, "post
 export function dropLine(t: Pick<RunTally, "known" | "dealbreaker" | "belowFloor" | "offLocation">, tips: { href?: string }[] = []): string {
   // A tip under the line already says it, with a link to change it: say it once (2026-11-27 walkthrough).
   const tipFor = (field: string) => tips.some((x) => x.href?.endsWith(field));
+  // Already on the board is its own sentence: most of those were skipped before reading, so they are not among the
+  // job posts read. "0 job posts" then "Of the job posts: 2 already on your board" said both (2026-12-18 walkthrough).
+  const known = t.known ? `${t.known} already on your board.` : "";
   const outs = [
-    t.known && `${t.known} already on your board`,
     t.dealbreaker && !tipFor("#q-q5") && `${t.dealbreaker} hit a dealbreaker`,
     t.belowFloor && !tipFor("#q-comp") && `${t.belowFloor} under your pay floor`,
     t.offLocation && !tipFor("#q-where") && !tipFor("#q-geo") && `${t.offLocation} off on location, on your board marked down`,
   ].filter(Boolean) as string[];
-  return outs.length ? `Of the job posts: ${outs.join(" · ")}.` : "";
+  return [known, outs.length ? `Of the job posts: ${outs.join(" · ")}.` : ""].filter(Boolean).join(" ");
 }
 
 /**
