@@ -676,6 +676,8 @@
   // "Less than 1 year" and "Under one month" name no count, like "Less than a year": same as the worker (#2335).
   function numberIn(t, prompt, now = new Date()) {
     if (/^\W*(?:less than|under|fewer than|below)\s+(?:1|one|an?)\s+(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i.test(String(t || ""))) return "";
+    // No notice is 0 on a notice or start question: same as the worker (#2718).
+    if (/\bnotice\b|\bhow soon\b|\bwhen (?:can|could) you (?:start|join|begin)\b/i.test(prompt) && /^\W*(?:immediate(?:ly)?(?: available| start)?|asap|a\.s\.a\.p\.?|as soon as possible|right away|now|none|zero|no notice(?: period| required| needed)?|available (?:immediately|now|right away)|(?:i )?(?:can )?start (?:immediately|now|right away))\W*$/i.test(String(t || ""))) return "0";
     if (!numberAnswer(t)) t = String(t || "").replace(/(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i, (_, u, half) => `${half ? "1.5" : "1"} ${u}`);
     const n = numberAnswer(t);
     const unitOf = (s) => {

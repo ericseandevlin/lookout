@@ -642,6 +642,9 @@ export function numberIn(t: string, prompt: string, now = new Date()) {
   // and "a year" after money is a rate, which numberAnswer has already read (#2314).
   // "Less than 1 year" and "Under one month" name no count either, like "Less than a year" (#2335).
   if (UNDER_ONE.test(String(t || ""))) return "";
+  // No notice is 0 (#2718): "Immediately", "ASAP" or "No notice" on "Notice period (days)" filled nothing, though a date field
+  // reads them as today. Only a notice or start question, and only when that is the whole answer.
+  if (NOTICE_ASK.test(prompt) && NO_NOTICE.test(String(t || ""))) return "0";
   if (!numberAnswer(t)) t = String(t || "").replace(A_YEAR, (_, u: string, half: string | undefined) => `${half ? "1.5" : "1"} ${u}`);
   const n = numberAnswer(t);
   const unitOf = (s: string) => {
@@ -677,6 +680,9 @@ export function numberIn(t: string, prompt: string, now = new Date()) {
   return String(Math.round((total / perYear[given]) * perYear[to] * 10) / 10);
 }
 const DAYS_PER: Record<string, number> = { y: 365, m: 365 / 12, w: 7, d: 1 };
+const NOTICE_ASK = /\bnotice\b|\bhow soon\b|\bwhen (?:can|could) you (?:start|join|begin)\b/i;
+const NO_NOTICE =
+  /^\W*(?:immediate(?:ly)?(?: available| start)?|asap|a\.s\.a\.p\.?|as soon as possible|right away|now|none|zero|no notice(?: period| required| needed)?|available (?:immediately|now|right away)|(?:i )?(?:can )?start (?:immediately|now|right away))\W*$/i;
 const UNDER_ONE = /^\W*(?:less than|under|fewer than|below)\s+(?:1|one|an?)\s+(?:years?|yrs?|months?|mos?|weeks?|wks?)\b/i;
 const A_YEAR = /(?<!\b(?:less|fewer|under|than|per|each|every)\s+)\ban? (year|month|week)( and an? half)?\b/i;
 const YEARS_MONTHS = /^(.*?(?:years?|yrs?))\b[\s,]*(?:and\s+)?([^\s,]+(?:[\s-][a-z]+)?)\s*(?:months?|mos?)\b/i;

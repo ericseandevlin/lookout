@@ -480,6 +480,16 @@ describe("runFill (#385)", () => {
     expect(["1/2/2027", "12 1/2/2027", "3/4 year", "21/2"].map(numberAnswer)).toEqual(["1", "12", "3", "21"]);
   });
 
+  it("no notice is 0 on a notice question (#2718)", () => {
+    expect(["Immediately", "ASAP", "Available now", "None", "No notice", "No notice period", "I can start immediately", "Now."].map((t) => numberIn(t, "Notice period (days)"))).toEqual(Array(8).fill("0"));
+    expect(numberIn("Immediately", "How soon can you start? (weeks)")).toBe("0");
+    expect(numberIn("2 weeks", "Notice period (days)")).toBe("14");
+    // Not on another question, and not when there is more to the answer.
+    expect(numberIn("None", "Years managing people")).toBe("");
+    expect(numberIn("Not immediately", "Notice period (days)")).toBe("");
+    expect(numberIn("Immediately after my current project ends", "Notice period (days)")).toBe("");
+  });
+
   it("reads a lone decimal comma as a decimal point (#2118)", () => {
     expect(["7,5", "1,5 years", "$85,50 per hour", "€ 1,5k", "$150,000", "90.000,00 €", "$120,000 - 150k"].map(numberAnswer)).toEqual(["7.5", "1.5", "85.50", "1500", "150000", "90000", "120000"]);
   });
