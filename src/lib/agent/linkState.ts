@@ -174,7 +174,13 @@ const CLOSED = [
   // closed", "Hiring is on hold for this role" (#1864). The job must be named, so "hiring is paused for our Berlin office" or
   // "we paused hiring last year" stays open.
   /\b(hiring|recruiting|recruitment|the search) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity) (is |has )?(now |currently )?(been )?(paused|(?:put |placed )?on hold|suspended|ended|concluded|closed|complete|completed)\b(?! to\b)/i,
-  /\b(hiring|recruiting|recruitment) (?:(is|has been) (now |currently )?(paused|(?:put |placed )?on hold|suspended)|has (now )?(ended|closed|concluded)) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity)\b/i,
+  // "Hiring is closed for this role", "Recruiting is now closed for this position" too (#2743).
+  /\b(hiring|recruiting|recruitment) (?:(is|has been) (now |currently )?(paused|(?:put |placed )?on hold|suspended|closed)|has (now )?(ended|closed|concluded)) for (this|the) (job|role|position|posting|opening|vacancy|requisition|opportunity)\b/i,
+  // "This position is no longer being recruited", "This role is no longer being advertised", ending the sentence, so "this
+  // role is no longer being recruited through agencies" stays open (#2743).
+  /\b(this|the) (job|position|posting|role|opening|vacancy|requisition)( listing| posting| post| ad)? (?:is|are) no longer being (?:recruited(?: for)?|advertised)\s*(?:[.!?\n]|$)/i,
+  // "Expired job" or "Expired posting" alone on its line, as a banner (#2743). Singular only, so an "Expired jobs" tab stays open.
+  /(?:^|\n)\s*expired (?:job|posting|listing|vacancy|position|job (?:posting|listing|ad))\s*[.!]?\s*(?:\n|$)/i,
   // "This role is on hold", only as the end of the sentence (#1864). "Put" or "placed" on hold too (#2566).
   /\b(this|the) (job|position|posting|role|opening|vacancy|requisition)( posting| post| ad)? (?:is (currently |now )?|has (?:now )?been (?:put |placed ))on hold\s*(?:[.!?\n]|$)/i,
   // "This job is archived", "This job is paused", "This role has been paused", the same way. Only with "this", so a duty like
