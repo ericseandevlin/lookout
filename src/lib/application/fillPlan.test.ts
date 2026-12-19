@@ -1168,3 +1168,20 @@ describe("pickOne: a not applicable answer in other words (#2721)", () => {
     expect(sameMeaning("No", ["N/A", "Yes"])).toBe(-1);
   });
 });
+
+describe("pickOne: a contract answer in other words (#2722)", () => {
+  it("picks the one option that says contract work", () => {
+    expect(pickOne("Contract", ["Full-time", "Part-time", "Contractor / Freelance"])).toBe(2);
+    expect(pickOne("Contractor", ["Full-time", "Contract"])).toBe(1);
+    expect(pickOne("Freelance", ["Full-time", "Contract or freelance"])).toBe(1);
+    expect(pickOne("Independent contractor", ["Employee", "Contract - Freelance"])).toBe(1);
+    expect(pickOne("Contract role", ["Permanent", "Contractor"])).toBe(1);
+    expect(pickOne("1099", ["W-2", "Contractor"])).toBe(1);
+    expect(sameOption("Contract", ["Full-time", "Contractor / Freelance"])).toBe("Contractor / Freelance");
+  });
+  it("picks nothing for contract-to-hire or two matching options", () => {
+    expect(pickOne("Contractor", ["Full-time", "Temp-to-perm"])).toBe(-1);
+    expect(pickOne("Contractor", ["Contract", "Freelance", "Full-time"])).toBe(-1);
+    expect(sameMeaning("Full-time", ["Contractor", "Part-time"])).toBe(-1);
+  });
+});
