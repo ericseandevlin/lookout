@@ -7,7 +7,8 @@
   // Lever marks required questions with "✱", others with "*": neither is part of the question (#1150). Curly quotes
   // match straight ones: "I don't wish to answer" is "I don’t wish to answer" (#1255). An en or em dash, spaced or not, is
   // a hyphen: "Yes - I am authorized" is "Yes – I am authorized" (#ISSUE).
-  const norm = (t) => (t || "").replace(/[*✱]/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
+  // Latin accents don't count: "Sao Paulo" is "São Paulo", "Montreal" is "Montréal" (#2737).
+  const norm = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[*✱]/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
   /**
    * A heading without a trailing "(required)" or "(optional)": "How did you hear about us? (required)" is that question
    * (#1150), and so is "... (optional)", as Submit for me's labelIs takes it (#2120).

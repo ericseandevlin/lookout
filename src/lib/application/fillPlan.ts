@@ -89,10 +89,11 @@ const startsWord = (a: string, b: string) => !!a && b.startsWith(a) && (b.length
 /**
  * An option or answer as compared: a required mark ("Yes*") is not part of it (#1061), and curly quotes match straight
  * ones, so "I don't wish to answer" lands on "I don’t wish to answer" (#1255). An en or em dash, spaced or not, is a
- * hyphen: "Yes - I am authorized" lands on "Yes – I am authorized" or "Yes—I am authorized" (#1277). fill.js carries the same rule.
+ * hyphen: "Yes - I am authorized" lands on "Yes – I am authorized" or "Yes—I am authorized" (#1277). Latin accents don't
+ * count, so "Sao Paulo" lands on "São Paulo" and "Montreal" on "Montréal"; other scripts keep their marks (#2737). fill.js carries the same rule.
  */
 const normChoice = (t: string) =>
-  t.replace(/[*✱]/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
+  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[*✱]/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
 
 /**
  * The whole text with spaces, hyphens, dashes, apostrophes and dots gone, so "Full time" is "Full-time", "Onsite" is

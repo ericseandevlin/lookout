@@ -1312,3 +1312,24 @@ describe("pickOne: a city written another way (#2733)", () => {
     expect(cityOption("London, England, United Kingdom", ["London", "Paris"])).toBe(-1);
   });
 });
+
+describe("pickOne and pickOptions: accents don't count (#2737)", () => {
+  it("picks the accented option for a plain answer, and the reverse", () => {
+    expect(pickOne("Sao Paulo", ["Rio de Janeiro, Brazil", "São Paulo, Brazil"])).toBe(1);
+    expect(pickOne("Montreal", ["Toronto, ON", "Montréal, QC"])).toBe(1);
+    expect(pickOne("Zurich", ["Zürich", "Geneva"])).toBe(0);
+    expect(pickOne("Bogota", ["Bogotá", "Medellín"])).toBe(0);
+    expect(pickOne("Cote d'Ivoire", ["Côte d’Ivoire", "Ghana"])).toBe(0);
+    expect(pickOne("Curacao", ["Aruba", "Curaçao"])).toBe(1);
+    expect(pickOne("Montréal", ["Montreal", "Toronto"])).toBe(0);
+    expect(pickOne("Medellín, Colombia", ["Bogota", "Medellin"])).toBe(1);
+    expect(pickOptions("Malmo\nSao Paulo", ["Malmö", "São Paulo", "Oslo"])).toEqual(["Malmö", "São Paulo"]);
+    expect(sameOption("Quebec City", ["Québec City", "Ottawa"])).toBe("Québec City");
+  });
+  it("still tells different words apart and keeps other scripts", () => {
+    expect(pickOne("Sao Paulo", ["Rio de Janeiro", "Salvador"])).toBe(-1);
+    expect(pickOne("नमस्ते", ["नमस्ते", "नमस"])).toBe(0);
+    expect(pickOne("Sí", ["Sí", "No"])).toBe(0);
+    expect(pickOne("No", ["Sí", "No"])).toBe(1);
+  });
+});
