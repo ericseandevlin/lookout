@@ -268,6 +268,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same dropdown option for not applicable in other words (#2721)", () => {
+    const lists = [["N/A", "Yes", "No"], ["Yes", "No", "Not applicable"], ["NA", "EMEA", "APAC"], ["Not applicable", "Does not apply", "Yes"], ["N / A", "Yes"]];
+    const answers = ["Not applicable", "N/A", "n/a", "Does not apply", "Doesn't apply", "Not Applicable.", "NA", "No", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same dropdown option for a named degree (#2682)", () => {
     const lists = [["Bachelor's Degree", "Master's Degree", "Doctorate"], ["BS/BA", "MS/MA", "PhD"], ["Bachelor's", "MBA", "Master's", "PhD"], ["Bachelor's", "MFA", "PhD"], ["MA", "MS", "NY"]];
     const answers = ["MBA", "MFA", "M.F.A.", "BFA", "B.Eng.", "MEng", "MPH", "EdD", "JD", "MD", "MBA candidate", "BFA and MFA", "Master's degree", "March", ""];
