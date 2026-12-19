@@ -1382,3 +1382,19 @@ describe("pickOne: intern, temp and perm short or long (#2745)", () => {
     expect(sameMeaning("Full-time", ["Permanent", "Temp"])).toBe(-1);
   });
 });
+
+describe("pickOne: a title word short or long (#2744)", () => {
+  it("picks the option written the other way", () => {
+    expect(pickOne("VP", ["Manager", "Director", "Vice President", "C-level"])).toBe(2);
+    expect(pickOne("Vice President", ["Director", "VP"])).toBe(1);
+    expect(pickOne("Sr. Director", ["Director", "Senior Director", "VP"])).toBe(1);
+    expect(pickOne("Senior", ["Junior", "Mid", "Sr.", "Lead"])).toBe(2);
+    expect(pickOne("Senior Vice President", ["VP", "SVP", "EVP"])).toBe(1);
+    expect(pickOne("Jr", ["Junior", "Senior"])).toBe(0);
+    expect(sameOption("VP", ["Director", "Vice President"])).toBe("Vice President");
+  });
+  it("still needs the whole option", () => {
+    expect(pickOne("Vice President", ["SVP", "EVP"])).toBe(-1);
+    expect(pickOne("Senior", ["Senior Vice President", "Junior"])).not.toBe(1);
+  });
+});

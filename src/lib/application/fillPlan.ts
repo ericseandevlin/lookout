@@ -104,7 +104,10 @@ const normChoice = (t: string) =>
 // A separator between two digits stays as a mark: "1-2" is a range, never "12", and "1.5" is never "15" (#1549).
 // A last word "degree" is not part of it, so "Bachelors" is "Bachelor's Degree" and "Master's degree" is "Masters" (#2522).
 // "&" is "and", so "Research and Development" is "Research & Development" (#2739).
-const compactChoice = (t: string) => normChoice(t).replace(/\s*&\s*/g, " and ").replace(/(\S)\s+degree$/, "$1").replace(/(\d)[\s'".-]+(?=\d)/g, "$1~").replace(/[\s'".-]+/g, "");
+// A short title word is the long one, so "VP" is "Vice President" and "Sr. Director" is "Senior Director" (#2744).
+const TITLE_WORDS: Record<string, string> = { sr: "senior", jr: "junior", vp: "vice president", svp: "senior vice president", evp: "executive vice president", avp: "assistant vice president" };
+const longTitles = (t: string) => t.replace(/\b(sr|jr|vp|svp|evp|avp)\b\.?/g, (_, w: string) => TITLE_WORDS[w]);
+const compactChoice = (t: string) => longTitles(normChoice(t)).replace(/\s*&\s*/g, " and ").replace(/(\S)\s+degree$/, "$1").replace(/(\d)[\s'".-]+(?=\d)/g, "$1~").replace(/[\s'".-]+/g, "");
 
 /**
  * The form option an answer names, compared whole the way the filler does: case, a required mark, curly quotes, dashes
