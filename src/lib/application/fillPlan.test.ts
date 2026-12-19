@@ -1131,3 +1131,23 @@ describe("pickOne: a source answer in other words (#2683)", () => {
     expect(sameMeaning("Website", ["Careers page", "LinkedIn"])).toBe(-1);
   });
 });
+
+describe("pickOne: a US citizen answer in other words (#2720)", () => {
+  it("picks the one option that says US citizen", () => {
+    expect(pickOne("I am a U.S. citizen", ["U.S. Citizen", "Green card holder", "Visa holder"])).toBe(0);
+    expect(pickOne("US Citizen", ["Citizen of the United States", "Permanent resident"])).toBe(0);
+    expect(pickOne("United States citizen", ["Visa holder", "U.S. Citizen"])).toBe(1);
+    expect(pickOne("American citizen", ["US citizen", "Other"])).toBe(0);
+    expect(pickOne("U.S. Citizen", ["Citizen of the United States of America", "Other"])).toBe(0);
+    expect(pickOne("I'm a US citizen", ["U.S. Citizen", "U.S. Citizen or Permanent Resident", "Other"])).toBe(0);
+    expect(pickOne("US citizenship", ["Citizen of the USA", "Work visa"])).toBe(0);
+    expect(sameOption("I am a U.S. citizen", ["U.S. Citizen", "Visa holder"])).toBe("U.S. Citizen");
+  });
+  it("picks nothing for a different status or two matching options", () => {
+    expect(pickOne("US citizen", ["U.S. Citizen or Permanent Resident", "Visa holder"])).toBe(-1);
+    expect(pickOne("US citizen", ["Non-US citizen", "Other"])).toBe(-1);
+    expect(pickOne("I am a US citizen", ["U.S. Citizen", "Citizen of the United States"])).toBe(-1);
+    expect(pickOne("Canadian citizen", ["U.S. Citizen", "Other"])).toBe(-1);
+    expect(sameMeaning("Citizen", ["U.S. Citizen", "Other"])).toBe(-1);
+  });
+});

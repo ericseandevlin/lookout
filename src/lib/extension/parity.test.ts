@@ -262,6 +262,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same dropdown option for a US citizen in other words (#2720)", () => {
+    const lists = [["U.S. Citizen", "Green card holder", "Visa holder"], ["Citizen of the United States", "Permanent resident"], ["U.S. Citizen", "U.S. Citizen or Permanent Resident", "Other"], ["Non-US citizen", "Other"], ["U.S. Citizen", "Citizen of the United States"]];
+    const answers = ["I am a U.S. citizen", "US Citizen", "United States citizen", "American citizen", "I'm a US citizen", "US citizenship", "Canadian citizen", "Citizen", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same dropdown option for a named degree (#2682)", () => {
     const lists = [["Bachelor's Degree", "Master's Degree", "Doctorate"], ["BS/BA", "MS/MA", "PhD"], ["Bachelor's", "MBA", "Master's", "PhD"], ["Bachelor's", "MFA", "PhD"], ["MA", "MS", "NY"]];
     const answers = ["MBA", "MFA", "M.F.A.", "BFA", "B.Eng.", "MEng", "MPH", "EdD", "JD", "MD", "MBA candidate", "BFA and MFA", "Master's degree", "March", ""];
