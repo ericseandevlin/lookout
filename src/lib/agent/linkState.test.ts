@@ -1425,3 +1425,15 @@ describe("classifyPage: a job offer has expired, not available any more, not ope
     expect(classifyPage(200, t).state).toBe("open");
   });
 });
+
+describe("classifyPage: hiring closed for this role, no longer being recruited, an Expired job banner (#2743)", () => {
+  const page = (line: string) => `Senior Product Designer\nAbout the role\nYou will lead design for our platform.\n${line}\nApply now`;
+  it("reads these as gone", () => {
+    for (const line of ["Hiring is closed for this role.", "Recruiting is closed for this position.", "Recruitment is now closed for this vacancy.", "This position is no longer being recruited.", "This role is no longer being advertised.", "This position is no longer being recruited for.", "Expired job", "Expired posting", "Expired job listing"])
+      expect(classifyPage(200, page(line)).state, line).toBe("gone");
+  });
+  it("leaves the open look-alikes open", () => {
+    for (const line of ["Hiring is closed for our Berlin office, but open here.", "This role is no longer being recruited through agencies.", "Expired jobs", "View expired job alerts", "Once hiring is closed for this role, we will email you."])
+      expect(classifyPage(200, page(line)).state, line).toBe("open");
+  });
+});
