@@ -295,15 +295,17 @@
   const compact = (t) => norm(t).replace(/(\S)\s+degree$/, "$1").replace(/(\d)[\s'".-]+(?=\d)/g, "$1~").replace(/[\s'".-]+/g, "");
 
   function pickOptions(content, options) {
+    // "Contract" does not start "Contract-to-hire", nor "Temp" "Temp-to-perm": an "X-to-Y" name is another answer (#2726).
+    const starts = (a, b) => startsWord(a, b) && !b.slice(a.length).startsWith(" - to - ");
     const out = [];
     for (const part of (content || "").split(/\n+/).map((t) => t.trim()).filter(Boolean)) {
       const p = norm(part);
       // An answer that starts two or more options is ambiguous: "London" on "London, England" and "London, Ontario" (#2602).
-      const longer = (options || []).filter((o) => norm(o) !== p && startsWord(p, norm(o)));
+      const longer = (options || []).filter((o) => norm(o) !== p && starts(p, norm(o)));
       // Unless one of them alone ends the name there: "New York" is "New York, NY" beside "New York Mills, MN" (#2639).
       const ended = longer.filter((o) => /^(?:,| - |\s*\()/.test(norm(o).slice(p.length)));
       const near = (options || [])
-        .filter((o) => (longer.length < 2 ? startsWord(p, norm(o)) : ended.length === 1 && o === ended[0]) || startsWord(norm(o), p))
+        .filter((o) => (longer.length < 2 ? starts(p, norm(o)) : ended.length === 1 && o === ended[0]) || starts(norm(o), p))
         .sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
       // "Full-time" is "Full Time (40 hrs)": other spacing plus a bracket note, when one option alone says it (#2660).
       const noted = (options || []).filter((o) => /\)$/.test(norm(o)) && !!compact(part) && compact(norm(o).replace(/\s*\([^()]*\)$/, "")) === compact(part));
@@ -609,7 +611,10 @@
     const place = placeOf(answer);
     const named = place ? labels.findIndex((l) => placeOf(l) === place) : -1;
     if (named >= 0) return named;
-    const [hit] = pickOptions(answer, labels);
+    // A contract answer is never "Contract-to-hire" or "Temp-to-perm" by prefix: that is another answer (#2726). Same as fillPlan.ts.
+    const toHire = /^(?:contract|temp(?:orary)?) ?(?: - )?to ?(?: - )?(?:hire|perm(?:anent)?)\b/;
+    const contract = /^(?:contract(?:or)?|freelancer?|independent contractor|(?:contract(?:or)?|freelancer?) ?(?:\/|&| - | or | and ) ?(?:contract(?:or)?|freelancer?)|contract (?:role|position|work|job|basis)|1099(?: contract(?:or)?)?)$/;
+    const [hit] = pickOptions(answer, contract.test(a.replace(/[.!]/g, "").trim()) ? labels.filter((l) => !toHire.test(norm(l))) : labels);
     if (hit != null) return labels.indexOf(hit);
     // "7 years" is the option "6-9 years" (#2282).
     const ranged = inRange(answer, labels);

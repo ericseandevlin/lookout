@@ -1185,3 +1185,38 @@ describe("pickOne: a contract answer in other words (#2722)", () => {
     expect(sameMeaning("Full-time", ["Contractor", "Part-time"])).toBe(-1);
   });
 });
+
+describe("pickOne: 'Contract' is never 'Contract-to-hire' (#2726)", () => {
+  it("picks Contractor / Freelance beside Contract-to-hire", () => {
+    expect(pickOne("Contract", ["Full-time", "Part-time", "Contractor / Freelance", "Contract-to-hire"])).toBe(2);
+    expect(pickOne("Contract", ["Full-time", "Contract-to-hire", "Contract"])).toBe(2);
+  });
+  it("picks nothing when only an X-to-Y option starts the answer", () => {
+    expect(pickOne("Contract", ["Full-time", "Contract-to-hire", "Temp-to-perm"])).toBe(-1);
+    expect(pickOne("Temp", ["Full-time", "Temp-to-perm"])).toBe(-1);
+    expect(pickOptions("Contract", ["Full-time", "Contract-to-hire"])).toEqual([]);
+    expect(pickOptions("Contract-to-hire", ["Full-time", "Contract"])).toEqual([]);
+  });
+  it("still picks the X-to-Y option itself, and other prefixes", () => {
+    expect(pickOne("Contract to hire", ["Contractor / Freelance", "Contract-to-hire"])).toBe(1);
+    expect(pickOne("Yes", ["Yes - I am authorized", "No - I am not"])).toBe(0);
+  });
+});
+
+describe("pickOne: a contract answer is never contract-to-hire (#2726)", () => {
+  it("picks contract work over a contract-to-hire option", () => {
+    expect(pickOne("Contract", ["Full-time", "Part-time", "Contractor / Freelance", "Contract-to-hire"])).toBe(2);
+    expect(pickOne("Contract", ["Contract-to-hire", "Freelance", "Full-time"])).toBe(1);
+    expect(pickOne("Contractor", ["Contract to perm", "Contractor"])).toBe(1);
+  });
+  it("picks nothing when only contract-to-hire options are listed", () => {
+    expect(pickOne("Contract", ["Full-time", "Contract-to-hire", "Temp-to-perm"])).toBe(-1);
+    expect(pickOne("Contract", ["Full-time", "Contract to hire"])).toBe(-1);
+    expect(pickOne("Contract", ["Full-time", "Temporary to Permanent"])).toBe(-1);
+  });
+  it("still lands a contract-to-hire answer on its own option", () => {
+    expect(pickOne("Contract-to-hire", ["Contractor / Freelance", "Contract-to-hire"])).toBe(1);
+    expect(pickOne("Contract to hire", ["Contract", "Contract-to-hire"])).toBe(1);
+    expect(pickOne("Contract", ["Contract", "Contract-to-hire"])).toBe(0);
+  });
+});
