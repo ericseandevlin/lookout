@@ -554,6 +554,29 @@
     return hits.length === 1 ? hits[0] : -1;
   }
 
+  /** Same as cityKey in fillPlan.ts: the city part, "NYC" and "New York City" as "new york", "SF" as "san francisco" (#2733). */
+  function cityKey(t, strict) {
+    // A bracket note goes. On the answer (strict), what follows a comma must be a state or country, so "Yes, but not now" is no city.
+    const [head, ...tail] = t.replace(/\s*\([^()]*\)\s*$/, "").split(",");
+    if (strict && tail.some((x) => !placeOf(x))) return "";
+    const c = norm(head).replace(/\./g, "").replace(/\s+/g, " ").trim();
+    const m = c === "bay area" ? c : c.replace(/^greater (?=\S)/, "").replace(/(?<=\S) (?:bay area|(?:metropolitan|metro) area|metropolitan|metro|area)$/, "");
+    return m
+      .replace(/^(?:nyc|new york city)$/, "new york")
+      .replace(/^sf$/, "san francisco")
+      .replace(/^st (?=\S)/, "saint ")
+      .replace(/^ft (?=\S)/, "fort ")
+      .replace(/^mt (?=\S)/, "mount ");
+  }
+
+  /** Same as cityOption in fillPlan.ts: the one option naming the answer's city, however either writes it (#2733). */
+  function cityOption(answer, labels) {
+    const a = cityKey(answer, true);
+    if (a.length < 3) return -1;
+    const hits = labels.flatMap((l, i) => (cityKey(l) === a ? [i] : []));
+    return hits.length === 1 ? hits[0] : -1;
+  }
+
   /**
    * Same as listedIn in fillPlan.ts: the one option whose parentheses list the answer as a whole item (#2634), or that
    * names it on one side of a slash outside brackets (#2638).
@@ -625,6 +648,9 @@
     // "Immediately" is "ASAP" (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633).
     const meant = sameMeaning(answer, labels);
     if (meant >= 0) return meant;
+    // "New York, NY" is "New York City" or "NYC", "San Francisco" is "SF Bay Area" (#2733). Same as cityOption in fillPlan.ts.
+    const city = cityOption(answer, labels);
+    if (city >= 0) return city;
     // "LinkedIn" is "Job board (LinkedIn, Indeed, etc.)" (#2634), "Permanent resident" is "Green Card Holder / Permanent Resident" (#2638).
     const listed = listedIn(answer, labels);
     if (listed >= 0) return listed;

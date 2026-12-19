@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, degreeOf, degreeOption, inRange, listedIn, pickOne, pickOptions, pickRadio, placeName, placeOf, planFill, sameMeaning, scaleOption, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, cityOption, CONFIRMATION, degreeOf, degreeOption, inRange, listedIn, pickOne, pickOptions, pickRadio, placeName, placeOf, planFill, sameMeaning, scaleOption, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -1266,5 +1266,28 @@ describe("pickOne: a level on a numbered scale (#2731)", () => {
     expect(scaleOption("Expert", ["4 - Expert"])).toBe(-1);
     // A range is no scale: "0 - 2 years" is a band, read by inRange.
     expect(scaleOption("Two years", ["0 - 2 years", "3 - 5 years"])).toBe(-1);
+  });
+});
+
+describe("pickOne: a city written another way (#2733)", () => {
+  it("picks the one option naming the answer's city", () => {
+    expect(pickOne("New York, NY", ["New York City", "San Francisco"])).toBe(0);
+    expect(pickOne("New York", ["NYC", "SF", "LA"])).toBe(0);
+    expect(pickOne("San Francisco, CA", ["NYC", "SF Bay Area"])).toBe(1);
+    expect(pickOne("New York City", ["New York, NY", "Chicago, IL"])).toBe(0);
+    expect(pickOne("St. Louis, MO", ["Saint Louis", "Kansas City"])).toBe(0);
+    expect(pickOne("Boston, MA", ["Greater Boston Area", "Remote"])).toBe(0);
+    expect(pickOne("Austin, TX", ["Austin (Hybrid)", "Dallas (Hybrid)"])).toBe(0);
+  });
+  it("picks nothing for two options with that city, a short answer, or another city", () => {
+    expect(cityOption("New York, NY", ["New York City", "NYC"])).toBe(-1);
+    expect(cityOption("Portland", ["Portland, OR", "Portland, ME"])).toBe(-1);
+    expect(cityOption("LA", ["Los Angeles", "Louisiana"])).toBe(-1);
+    expect(pickOne("Bay Area", ["SF Bay Area", "New York"])).toBe(-1);
+    expect(cityOption("Bay Area", ["San Francisco", "New York"])).toBe(-1);
+    expect(pickOne("Newark, NJ", ["New York City", "Boston"])).toBe(-1);
+    // Only a state or country after the comma: these are no cities.
+    expect(pickOne("Yes, but not now", ["Yes, immediately", "No"])).toBe(-1);
+    expect(cityOption("London, England, United Kingdom", ["London", "Paris"])).toBe(-1);
   });
 });
