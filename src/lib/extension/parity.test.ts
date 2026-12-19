@@ -300,6 +300,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same option with or without accents (#2737)", () => {
+    const lists = [["Rio de Janeiro, Brazil", "São Paulo, Brazil"], ["Toronto, ON", "Montréal, QC"], ["Zürich", "Geneva"], ["Côte d’Ivoire", "Ghana"], ["Aruba", "Curaçao"], ["Montreal", "Toronto"], ["Sí", "No"], ["Malmö", "São Paulo", "Oslo"]];
+    const answers = ["Sao Paulo", "São Paulo", "Montreal", "Montréal", "Zurich", "Cote d'Ivoire", "Curacao", "Si", "Sí", "No", "Malmo", "Oslo", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same option for a city written another way (#2733)", () => {
     const lists = [["New York City", "San Francisco"], ["NYC", "SF", "LA"], ["NYC", "SF Bay Area"], ["New York, NY", "Chicago, IL"], ["Saint Louis", "Kansas City"], ["Greater Boston Area", "Remote"], ["New York City", "NYC"], ["Portland, OR", "Portland, ME"], ["Los Angeles", "Louisiana"], ["Yes, immediately", "No"], ["Austin (Hybrid)", "Dallas (Hybrid)"]];
     const answers = ["New York, NY", "New York", "NYC", "San Francisco, CA", "SF", "New York City", "St. Louis, MO", "Boston, MA", "Portland", "LA", "Bay Area", "Newark, NJ", "Yes, but not now", "Austin, TX", ""];
