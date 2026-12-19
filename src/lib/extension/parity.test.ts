@@ -287,6 +287,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same level on a numbered scale (#2731)", () => {
+    const lists = [["1 - Beginner", "2 - Intermediate", "3 - Advanced", "4 - Expert"], ["1. Beginner", "2. Intermediate", "3. Advanced"], ["1: Basic", "2: Conversational", "3: Fluent"], ["1) Novice", "2) Proficient", "3) Expert"], ["Beginner", "2 - Intermediate", "4 - Expert"], ["1 – Beginner", "2 – Intermediate"]];
+    const answers = ["Expert", "advanced", "Advanced", "Fluent", "Intermediate", "Beginner", "4", "2", "Master", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same dropdown option for a named degree (#2682)", () => {
     const lists = [["Bachelor's Degree", "Master's Degree", "Doctorate"], ["BS/BA", "MS/MA", "PhD"], ["Bachelor's", "MBA", "Master's", "PhD"], ["Bachelor's", "MFA", "PhD"], ["MA", "MS", "NY"]];
     const answers = ["MBA", "MFA", "M.F.A.", "BFA", "B.Eng.", "MEng", "MPH", "EdD", "JD", "MD", "MBA candidate", "BFA and MFA", "Master's degree", "March", ""];

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, degreeOf, degreeOption, inRange, listedIn, pickOne, pickOptions, pickRadio, placeName, placeOf, planFill, sameMeaning, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, degreeOf, degreeOption, inRange, listedIn, pickOne, pickOptions, pickRadio, placeName, placeOf, planFill, sameMeaning, scaleOption, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -1242,5 +1242,29 @@ describe("pickOne: a contract answer is never contract-to-hire (#2726)", () => {
     expect(pickOne("Contract-to-hire", ["Contractor / Freelance", "Contract-to-hire"])).toBe(1);
     expect(pickOne("Contract to hire", ["Contract", "Contract-to-hire"])).toBe(1);
     expect(pickOne("Contract", ["Contract", "Contract-to-hire"])).toBe(0);
+  });
+});
+
+describe("pickOne: a level on a numbered scale (#2731)", () => {
+  const dash = ["1 - Beginner", "2 - Intermediate", "3 - Advanced", "4 - Expert"];
+  it("picks the option whose words are the answer", () => {
+    expect(pickOne("Expert", dash)).toBe(3);
+    expect(pickOne("advanced", dash)).toBe(2);
+    expect(pickOne("Advanced", ["1. Beginner", "2. Intermediate", "3. Advanced"])).toBe(2);
+    expect(pickOne("Fluent", ["1: Basic", "2: Conversational", "3: Fluent", "4: Native"])).toBe(2);
+    expect(pickOne("Expert", ["1) Novice", "2) Proficient", "3) Expert"])).toBe(2);
+    expect(scaleOption("Intermediate", ["1 – Beginner", "2 – Intermediate"])).toBe(1);
+  });
+  it("goes by the number for a number answer", () => {
+    expect(pickOne("4", dash)).toBe(3);
+    expect(scaleOption("4", dash)).toBe(-1);
+  });
+  it("leaves a list alone when only some options are numbered, or the answer is no level", () => {
+    expect(pickOne("Expert", ["Beginner", "2 - Intermediate", "Expert level"])).toBe(2);
+    expect(scaleOption("Expert", ["Beginner", "2 - Intermediate", "4 - Expert"])).toBe(-1);
+    expect(pickOne("Master", dash)).toBe(-1);
+    expect(scaleOption("Expert", ["4 - Expert"])).toBe(-1);
+    // A range is no scale: "0 - 2 years" is a band, read by inRange.
+    expect(scaleOption("Two years", ["0 - 2 years", "3 - 5 years"])).toBe(-1);
   });
 });

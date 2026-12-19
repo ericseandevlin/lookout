@@ -628,6 +628,12 @@
     // "LinkedIn" is "Job board (LinkedIn, Indeed, etc.)" (#2634), "Permanent resident" is "Green Card Holder / Permanent Resident" (#2638).
     const listed = listedIn(answer, labels);
     if (listed >= 0) return listed;
+    // "Expert" is "4 - Expert" on a numbered scale (#2731). Same as scaleOption in fillPlan.ts.
+    const words = labels.map((l) => /^\d{1,2} ?(?:-|[.:)]) ?([a-z].*)$/.exec(norm(l))?.[1]);
+    if (labels.length >= 2 && words.every(Boolean) && !/^\d/.test(a)) {
+      const [scaled] = pickOptions(answer, words);
+      if (scaled != null) return words.indexOf(scaled);
+    }
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
   }
 
