@@ -487,14 +487,23 @@ export function degreeOption(answer: string, labels: string[]): number {
 }
 
 /**
+ * A dropdown's empty first option: blank, "Select...", "-- Select --", "Please select", "Choose one" (#2735).
+ * extension/firefox/fill.js carries the same.
+ */
+const PLACEHOLDER = /^(?:(?:please )?(?:select|choose|pick)(?: (?:one|an? \w+|your \w+(?: \w+)?))?)?$/;
+export const isPlaceholder = (label: string) => PLACEHOLDER.test(normChoice(label).replace(/^[-.…\s]+|[-.…:\s]+$/g, ""));
+
+/**
  * The option on a numbered scale whose words are the answer, or -1 (#2731): "Expert" is "4 - Expert" and "Advanced" is
  * "3. Advanced". Only when every option starts with its own number and a dash, dot, colon or bracket, so a list where
- * some options happen to start with a number is left alone. A number answer goes by the number, before this.
+ * some options happen to start with a number is left alone. A dropdown's placeholder ("Select...", blank) is left out
+ * of that check, and the hit keeps its place in the full list (#2735). A number answer goes by the number, before this.
  */
 export function scaleOption(answer: string, labels: string[]): number {
-  const words = labels.map((l) => /^\d{1,2} ?(?:-|[.:)]) ?([a-z].*)$/.exec(normChoice(l))?.[1]);
-  if (labels.length < 2 || words.some((w) => !w) || /^\d/.test(normChoice(answer))) return -1;
-  const [hit] = pickOptions(answer, words as string[]);
+  const words = labels.map((l) => (isPlaceholder(l) ? null : /^\d{1,2} ?(?:-|[.:)]) ?([a-z].*)$/.exec(normChoice(l))?.[1]));
+  const scale = words.filter((w) => w !== null);
+  if (scale.length < 2 || scale.some((w) => !w) || /^\d/.test(normChoice(answer))) return -1;
+  const [hit] = pickOptions(answer, scale as string[]);
   return hit == null ? -1 : words.indexOf(hit);
 }
 
