@@ -272,20 +272,23 @@ export function inRange(answer: string, labels: string[]): number {
  * answer that starts two or more options picks none of them (#2602), unless only one of them ends the name where the
  * answer ends: "New York" is "New York, NY" beside "New York Mills, MN" (#2639).
  * Last, the one option that is the answer in other spacing plus a bracket note: "Full-time" is "Full Time (40 hrs)" (#2660).
+ * "Contract" never starts "Contract-to-hire" (#2726).
  */
 export function pickOptions(content: string, options: string[] = []): string[] {
   const norm = normChoice;
+  // "Contract" does not start "Contract-to-hire", nor "Temp" "Temp-to-perm": an "X-to-Y" name is another answer (#2726).
+  const starts = (a: string, b: string) => startsWord(a, b) && !b.slice(a.length).startsWith(" - to - ");
   const out: string[] = [];
   for (const part of content.split(/\n+/).map((t) => t.trim()).filter(Boolean)) {
     const p = norm(part);
     // Two or more options that go on past the answer make it ambiguous: "London" starts "London, England" and "London,
     // Ontario", "No" starts "No, I won't" and "No, but I will". Then only an option the answer itself goes on past counts (#2602).
-    const longer = options.filter((o) => norm(o) !== p && startsWord(p, norm(o)));
+    const longer = options.filter((o) => norm(o) !== p && starts(p, norm(o)));
     // Of those, the one whose name ends where the answer ends, with a comma, dash or bracket after it, is the answer:
     // "New York" is "New York, NY" beside "New York Mills, MN", but "London" beside "London, England" and "London, Ontario" is still neither (#2639).
     const ended = longer.filter((o) => /^(?:,| - |\s*\()/.test(norm(o).slice(p.length)));
     const near = options
-      .filter((o) => (longer.length < 2 ? startsWord(p, norm(o)) : ended.length === 1 && o === ended[0]) || startsWord(norm(o), p))
+      .filter((o) => (longer.length < 2 ? starts(p, norm(o)) : ended.length === 1 && o === ended[0]) || starts(norm(o), p))
       .sort((a, b) => Math.abs(norm(a).length - p.length) - Math.abs(norm(b).length - p.length));
     // "Full-time" is "Full Time (40 hrs)": other spacing plus a bracket note, when one option alone says it (#2660).
     const noted = options.filter((o) => /\)$/.test(norm(o)) && !!compactChoice(part) && compactChoice(norm(o).replace(/\s*\([^()]*\)$/, "")) === compactChoice(part));
@@ -320,6 +323,9 @@ export function consentOption(answer: string, labels: string[]): number {
   return a === "yes" ? yes[0] : no[0];
 }
 
+// Contract work in any of its words (#2722). In SAME_MEANING, and pickOne keeps a contract answer off "Contract-to-hire" (#2726).
+const CONTRACT = /^(?:contract(?:or)?|freelancer?|independent contractor|(?:contract(?:or)?|freelancer?) ?(?:\/|&| - | or | and ) ?(?:contract(?:or)?|freelancer?)|contract (?:role|position|work|job|basis)|1099(?: contract(?:or)?)?)$/;
+
 // Whole answers and options that say the same thing in other words (#2632). Dots and a closing "!" aside, so "A.S.A.P." is
 // "ASAP". fill.js carries the same list.
 const SAME_MEANING: RegExp[] = [
@@ -353,8 +359,12 @@ const SAME_MEANING: RegExp[] = [
   /^(?:n ?\/ ?a|not applicable|(?:does not|doesn't) apply)$/,
   // Contract work in any of its words: "Contract", "Contractor", "Freelance", "Contractor / Freelance", "Contract or freelance",
   // "Independent contractor", "1099" (#2722). Not "Contract-to-hire" or "Temp-to-perm", which are another answer.
-  /^(?:contract(?:or)?|freelancer?|independent contractor|(?:contract(?:or)?|freelancer?) ?(?:\/|&| - | or | and ) ?(?:contract(?:or)?|freelancer?)|contract (?:role|position|work|job|basis)|1099(?: contract(?:or)?)?)$/,
+  CONTRACT,
 ];
+
+// "Contract-to-hire", "Contract to perm", "Temp-to-perm", "Temporary to permanent": a trial that turns into a job, not contract work (#2726).
+const TO_HIRE = /^(?:contract|temp(?:orary)?) ?(?: - )?to ?(?: - )?(?:hire|perm(?:anent)?)\b/;
+const isContract = (t: string) => CONTRACT.test(normChoice(t).replace(/[.!]/g, "").trim());
 
 /**
  * The one option that says what the answer says in other words, or -1: "Immediately" is "ASAP" or "Available immediately"
@@ -467,7 +477,8 @@ export function pickOne(answer: string, labels: string[]): number {
   const place = placeOf(answer);
   const named = place ? labels.findIndex((l) => placeOf(l) === place) : -1;
   if (named >= 0) return named;
-  const [hit] = pickOptions(answer, labels);
+  // A contract answer is never "Contract-to-hire" or "Temp-to-perm" by prefix: that is another answer (#2726).
+  const [hit] = pickOptions(answer, isContract(answer) ? labels.filter((l) => !TO_HIRE.test(normChoice(l))) : labels);
   if (hit != null) return labels.indexOf(hit);
   // "7 years" is the option "6-9 years" (#2282).
   const ranged = inRange(answer, labels);
