@@ -8,7 +8,8 @@
   // match straight ones: "I don't wish to answer" is "I don’t wish to answer" (#1255). An en or em dash, spaced or not, is
   // a hyphen: "Yes - I am authorized" is "Yes – I am authorized" (#ISSUE).
   // Latin accents don't count: "Sao Paulo" is "São Paulo", "Montreal" is "Montréal" (#2737).
-  const norm = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[*✱]/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
+  // A flag is not part of it: "Ireland" is "🇮🇪 Ireland" (#2741).
+  const norm = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[*✱\u{1F1E6}-\u{1F1FF}]/gu, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
   /**
    * A heading without a trailing "(required)" or "(optional)": "How did you hear about us? (required)" is that question
    * (#1150), and so is "... (optional)", as Submit for me's labelIs takes it (#2120).
@@ -344,7 +345,8 @@
       "alberta|ab", "british columbia|bc", "manitoba|mb", "new brunswick|nb", "newfoundland and labrador|nl|newfoundland", "nova scotia|ns", "ontario|on",
       "prince edward island|pe|pei", "quebec|qc|pq|québec", "saskatchewan|sk", "northwest territories|nt", "nunavut|nu", "yukon|yt|yukon territory",
     ];
-    const raw = String(t || "").replace(/[*✱]/g, "").trim();
+    // A flag and a dial code are not part of it: "🇺🇸 United States (+1)" is United States (#2741).
+    const raw = String(t || "").replace(/[*✱\u{1F1E6}-\u{1F1FF}]/gu, "").trim().replace(/^\(?\+\d{1,4}\)?\s+|\s*\(?\+\d{1,4}\)?$/g, "");
     const key = raw.toLowerCase().replace(/\./g, "").replace(/[,()]/g, " ").replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
     if (key.length <= 3 && !raw.includes(".") && raw !== raw.toUpperCase()) return null;
     const group = groups.find((g) => g.split("|").includes(key));
@@ -1197,7 +1199,8 @@
     if (!el || country.some((s) => controlFor(s.prompt) === el)) return null;
     // The country the phone number dials from (#1794): "United Kingdom +44", never "United States Minor Outlying Islands".
     const want = packet.phoneCountry || "United States";
-    const isWant = (text) => new RegExp(`^\\s*${want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\s*[\\p{L}])`, "iu").test(text);
+    // A flag or the dial code may lead: "🇬🇧 United Kingdom", "+44 United Kingdom" (#2741).
+    const isWant = (text) => new RegExp(`^\\s*(?:(?:[\\u{1F1E6}-\\u{1F1FF}]{2}|\\(?\\+\\d{1,4}\\)?)\\s*){0,2}${want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\s*[\\p{L}])`, "iu").test(text);
     if (el.tagName === "SELECT") {
       const opt = [...el.options].find((o) => isWant(o.textContent));
       if (!opt) return { prompt: "Phone country", ok: false, how: `${want} not in the list` };
