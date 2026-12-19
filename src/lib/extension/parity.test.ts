@@ -312,6 +312,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same option for a title word written short or long (#2744)", () => {
+    const lists = [["Manager", "Director", "Vice President", "C-level"], ["Director", "VP"], ["Director", "Senior Director", "VP"], ["Junior", "Mid", "Sr.", "Lead"], ["SVP", "EVP"], ["VP of Design", "Director"], ["Jr", "Senior"]];
+    const answers = ["VP", "Vice President", "Sr. Director", "Senior", "Senior Vice President", "Executive Vice President", "Junior", "VP Design", "Director", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same option with '&' or 'and' (#2739)", () => {
     const lists = [["Research & Development", "Sales & Marketing"], ["Sales and Marketing", "Research and Development"], ["Design and Research", "Engineering"], ["Arts&Design", "Media&Entertainment"], ["Research", "Development"]];
     const answers = ["Research and Development", "Research & Development", "Design & Research", "Media and Entertainment", "Sales and Marketing", "Research & Design", "Research", ""];
