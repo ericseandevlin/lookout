@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyPage, closedNote, ownNotes, repostedNote, sentToBoardHome } from "./linkState";
+import { boardSaysClosed, classifyPage, closedNote, ownNotes, repostedNote, sentToBoardHome } from "./linkState";
 
 describe("ownNotes (#792)", () => {
   it("drops Lookout's closed line and keeps what the person wrote", () => {
@@ -1435,5 +1435,14 @@ describe("classifyPage: hiring closed for this role, no longer being recruited, 
   it("leaves the open look-alikes open", () => {
     for (const line of ["Hiring is closed for our Berlin office, but open here.", "This role is no longer being recruited through agencies.", "Expired jobs", "View expired job alerts", "Once hiring is closed for this role, we will email you."])
       expect(classifyPage(200, page(line)).state, line).toBe("open");
+  });
+});
+
+describe("boardSaysClosed", () => {
+  it("reads the closed mark on any address along the way, and nothing else", () => {
+    expect(boardSaysClosed("https://job-boards.greenhouse.io/acme?error=true")).toBe(true);
+    expect(boardSaysClosed("https://acme.com/careers", ["https://job-boards.greenhouse.io/acme?error=true"])).toBe(true);
+    expect(boardSaysClosed("https://job-boards.greenhouse.io/acme/jobs/123")).toBe(false);
+    expect(boardSaysClosed("https://acme.com/jobs?error=trueish")).toBe(false);
   });
 });
