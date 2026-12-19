@@ -330,7 +330,19 @@ const withoutReqId = (title: string) => {
   return t || title;
 };
 
-export const fingerprint = (company: string, title: string, location: string) => key(company, withoutReqId(title), location, true);
+// A bracketed part of the title goes before the title is split at its commas and dashes (#2714): "Designer (New York, NY)" split
+// inside the bracket and kept "designer new york", and "Head of Design (Remote - US)" kept "head of design remote". Square
+// brackets go like round ones, so "Designer [Remote]" is "Designer (Remote)". fullTitle still keeps them to tell two jobs apart (#838).
+const withoutBrackets = (title: string) => title.replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").replace(/\s+/g, " ").trim() || title;
+
+export const fingerprint = (company: string, title: string, location: string) => key(company, withoutBrackets(withoutReqId(title)), location, true);
+
+/**
+ * The key stored from #2705 until #2714, with a bracket that holds a comma or a dash split ("designer new york") and a
+ * square bracket kept. The same as fingerprint for a title without one. baseKey looks it up so a posting saved under it is
+ * matched, not saved again.
+ */
+export const bracketFingerprint = (company: string, title: string, location: string) => key(company, withoutReqId(title), location, true);
 
 /**
  * The key stored until #2705, with a requisition number in the title kept ("product designer jr12345"). The same as
