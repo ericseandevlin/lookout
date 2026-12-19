@@ -363,6 +363,11 @@ const SAME_MEANING: RegExp[] = [
   /^(?:n ?\/ ?a|not applicable|(?:does not|doesn't) apply)$/,
   // Contract work in any of its words: "Contract", "Contractor", "Freelance", "Contractor / Freelance", "Contract or freelance",
   // "Independent contractor", "1099" (#2722). Not "Contract-to-hire" or "Temp-to-perm", which are another answer.
+  // An internship, a temp job and a permanent one, short or long: "Intern" is "Internship", "Temp" is "Temporary", "Perm" is
+  // "Permanent" (#2745). Whole only, so "Permanent" is never "Permanent resident" and "Temp" never "Temp-to-perm".
+  /^(?:intern|internship)(?: (?:role|position|program|programme))?$/,
+  /^(?:temp|temporary)(?: (?:role|position|job|work|employment|basis))?$/,
+  /^(?:perm|permanent)(?: (?:role|position|job|employment|basis))?$/,
   CONTRACT,
 ];
 
@@ -373,7 +378,7 @@ const isContract = (t: string) => CONTRACT.test(normChoice(t).replace(/[.!]/g, "
 /**
  * The one option that says what the answer says in other words, or -1: "Immediately" is "ASAP" or "Available immediately"
  * (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633), "ET" is "Eastern Time" (#2640), "Prefer not to say" is
- * "I don't wish to answer" (#2644), "Referral" is "Employee referral" and "Company website" is "Careers page" (#2683), "US citizen" is "Citizen of the United States" (#2720), "Not applicable" is "N/A" (#2721), "Contract" is "Contractor / Freelance" (#2722). Whole
+ * "I don't wish to answer" (#2644), "Referral" is "Employee referral" and "Company website" is "Careers page" (#2683), "US citizen" is "Citizen of the United States" (#2720), "Not applicable" is "N/A" (#2721), "Contract" is "Contractor / Freelance" (#2722), "Temp" is "Temporary" (#2745). Whole
  * answer and whole option only, and only one option may say it.
  */
 export function sameMeaning(answer: string, labels: string[]): number {

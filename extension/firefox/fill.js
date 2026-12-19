@@ -549,6 +549,11 @@
       // Contract work in any of its words: "Contract", "Contractor", "Freelance", "Contractor / Freelance", "Contract or freelance",
       // "Independent contractor", "1099" (#2722). Not "Contract-to-hire" or "Temp-to-perm", which are another answer.
       /^(?:contract(?:or)?|freelancer?|independent contractor|(?:contract(?:or)?|freelancer?) ?(?:\/|&| - | or | and ) ?(?:contract(?:or)?|freelancer?)|contract (?:role|position|work|job|basis)|1099(?: contract(?:or)?)?)$/,
+    // An internship, a temp job and a permanent one, short or long: "Intern" is "Internship", "Temp" is "Temporary", "Perm" is
+    // "Permanent" (#2745). Whole only, so "Permanent" is never "Permanent resident" and "Temp" never "Temp-to-perm".
+    /^(?:intern|internship)(?: (?:role|position|program|programme))?$/,
+    /^(?:temp|temporary)(?: (?:role|position|job|work|employment|basis))?$/,
+    /^(?:perm|permanent)(?: (?:role|position|job|employment|basis))?$/,
     ];
     const plain = (t) => norm(t).replace(/[.!]/g, "").trim();
     const group = GROUPS.find((re) => re.test(plain(answer)));

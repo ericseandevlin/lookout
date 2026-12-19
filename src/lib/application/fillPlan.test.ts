@@ -1365,3 +1365,20 @@ describe("pickOne: a country option led by a flag or dial code (#2741)", () => {
     expect(pickOne("5 years", ["3-5 years", "6+ years"])).toBe(0);
   });
 });
+
+describe("pickOne: intern, temp and perm short or long (#2745)", () => {
+  it("picks the option written the other way", () => {
+    expect(pickOne("Internship", ["Intern", "Full-time"])).toBe(0);
+    expect(pickOne("Intern", ["Full-time", "Internship"])).toBe(1);
+    expect(pickOne("Temporary", ["Temp", "Permanent"])).toBe(0);
+    expect(pickOne("Temp", ["Permanent", "Temporary"])).toBe(1);
+    expect(pickOne("Permanent", ["Temp", "Perm"])).toBe(1);
+    expect(pickOne("Perm", ["Temporary", "Permanent position"])).toBe(1);
+    expect(sameOption("Internship", ["Intern", "Full-time"])).toBe("Intern");
+  });
+  it("leaves other answers alone", () => {
+    expect(pickOne("Temp", ["Temp-to-perm", "Full-time"])).not.toBe(0);
+    expect(pickOne("Temporary", ["Temp", "Temp work", "Full-time"])).toBe(-1);
+    expect(sameMeaning("Full-time", ["Permanent", "Temp"])).toBe(-1);
+  });
+});
