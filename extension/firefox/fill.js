@@ -538,6 +538,9 @@
       // A US citizen in any of its words: "US citizen", "U.S. Citizen", "I am a US citizen", "United States citizen", "American
       // citizen", "Citizen of the United States" (#2720). Not "U.S. Citizen or Permanent Resident", nor "Non-US citizen".
       /^(?:(?:i am|i'm) (?:an? )?)?(?:(?:us|u s|usa|united states|american) citizen(?:ship)?|citizen of the (?:us|u s|usa|united states(?: of america)?))$/,
+      // Not applicable in any of its words: "N/A", "Not applicable", "Does not apply" (#2721). A bare "NA" stays out: on a region
+      // list it is North America.
+      /^(?:n ?\/ ?a|not applicable|(?:does not|doesn't) apply)$/,
     ];
     const plain = (t) => norm(t).replace(/[.!]/g, "").trim();
     const group = GROUPS.find((re) => re.test(plain(answer)));

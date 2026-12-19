@@ -348,12 +348,15 @@ const SAME_MEANING: RegExp[] = [
   // A US citizen in any of its words: "US citizen", "U.S. Citizen", "I am a US citizen", "United States citizen", "American
   // citizen", "Citizen of the United States" (#2720). Not "U.S. Citizen or Permanent Resident", nor "Non-US citizen".
   /^(?:(?:i am|i'm) (?:an? )?)?(?:(?:us|u s|usa|united states|american) citizen(?:ship)?|citizen of the (?:us|u s|usa|united states(?: of america)?))$/,
+  // Not applicable in any of its words: "N/A", "Not applicable", "Does not apply" (#2721). A bare "NA" stays out: on a region
+  // list it is North America.
+  /^(?:n ?\/ ?a|not applicable|(?:does not|doesn't) apply)$/,
 ];
 
 /**
  * The one option that says what the answer says in other words, or -1: "Immediately" is "ASAP" or "Available immediately"
  * (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633), "ET" is "Eastern Time" (#2640), "Prefer not to say" is
- * "I don't wish to answer" (#2644), "Referral" is "Employee referral" and "Company website" is "Careers page" (#2683), "US citizen" is "Citizen of the United States" (#2720). Whole
+ * "I don't wish to answer" (#2644), "Referral" is "Employee referral" and "Company website" is "Careers page" (#2683), "US citizen" is "Citizen of the United States" (#2720), "Not applicable" is "N/A" (#2721). Whole
  * answer and whole option only, and only one option may say it.
  */
 export function sameMeaning(answer: string, labels: string[]): number {

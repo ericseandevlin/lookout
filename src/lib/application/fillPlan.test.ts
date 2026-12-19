@@ -1151,3 +1151,20 @@ describe("pickOne: a US citizen answer in other words (#2720)", () => {
     expect(sameMeaning("Citizen", ["U.S. Citizen", "Other"])).toBe(-1);
   });
 });
+
+describe("pickOne: a not applicable answer in other words (#2721)", () => {
+  it("picks the one option that says not applicable", () => {
+    expect(pickOne("Not applicable", ["N/A", "Yes", "No"])).toBe(0);
+    expect(pickOne("N/A", ["Yes", "No", "Not applicable"])).toBe(2);
+    expect(pickOne("Does not apply", ["N/A", "Yes", "No"])).toBe(0);
+    expect(pickOne("n/a", ["Yes", "No", "Doesn't apply"])).toBe(2);
+    expect(pickOne("Not Applicable.", ["N / A", "Yes"])).toBe(0);
+    expect(sameOption("Not applicable", ["N/A", "Yes", "No"])).toBe("N/A");
+  });
+  it("picks nothing for a bare NA, a no or two matching options", () => {
+    expect(pickOne("Not applicable", ["NA", "EMEA", "APAC"])).toBe(-1);
+    expect(pickOne("Not applicable", ["Yes", "No", "None"])).toBe(-1);
+    expect(pickOne("N/A", ["Not applicable", "Does not apply", "Yes"])).toBe(-1);
+    expect(sameMeaning("No", ["N/A", "Yes"])).toBe(-1);
+  });
+});
