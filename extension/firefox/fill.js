@@ -640,6 +640,8 @@
       .replace(/(?<![\d.,])(\d{1,2}) decades\b/gi, (_, n) => String(+n * 10))
       .replace(/(?<![\d.,])(\d+)(?:\s+and\s+an?\s+half\b|\s?½)/gi, "$1.5")
       .replace(/(?<![\d.,])½/g, "0.5")
+      .replace(/(?<![\d.,/])(\d+)(?:\s+|-)1\/2(?![\d/])/g, "$1.5")
+      .replace(/(?<![\w.,/])1\/2(?![\d/])(?=\s+[a-z])/gi, "0.5")
       .replace(/\b(?:one[\s-])?half (?:an?|of an?) (?=[a-z])/gi, "0.5 ")
       .replace(/(?<![\d.,])(?:(\d+(?:[.,]\d{1,2})?)(\s*(?:-|–|—|to|and)\s*))?(\d+(?:[.,]\d{1,2})?)\s?(mio|mil|mn|MM|lakhs?|lacs?|L|LPA|crores?|cr)\.?(?![a-z])/gi, (all, a, sep, b, u) => {
         if ((u.toLowerCase() === "l" && u !== "L") || (u.toLowerCase() === "mm" && u !== "MM")) return all;
