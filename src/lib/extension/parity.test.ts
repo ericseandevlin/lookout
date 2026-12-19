@@ -275,6 +275,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same option for intern, temp and perm short or long (#2745)", () => {
+    const lists = [["Intern", "Full-time"], ["Full-time", "Internship"], ["Temp", "Permanent"], ["Permanent", "Temporary"], ["Temp", "Perm"], ["Permanent resident", "Citizen"], ["Temp-to-perm", "Full-time"], ["Temp", "Temp work", "Full-time"]];
+    const answers = ["Internship", "Intern", "Temporary", "Temp", "Permanent", "Perm", "Permanent position", "Full-time", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same dropdown option for contract work in other words (#2722)", () => {
     const lists = [["Full-time", "Part-time", "Contractor / Freelance"], ["Full-time", "Contract"], ["Full-time", "Contract or freelance"], ["Employee", "Contract - Freelance"], ["Full-time", "Contract-to-hire"], ["Contract", "Freelance", "Full-time"], ["W-2", "Contractor"]];
     const answers = ["Contract", "Contractor", "Freelance", "Freelancer", "Independent contractor", "Contract role", "1099", "Contract-to-hire", "Full-time", ""];
