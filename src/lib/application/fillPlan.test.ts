@@ -1333,3 +1333,17 @@ describe("pickOne and pickOptions: accents don't count (#2737)", () => {
     expect(pickOne("No", ["Sí", "No"])).toBe(1);
   });
 });
+
+describe("pickOne and pickOptions: '&' is 'and' (#2739)", () => {
+  it("picks the option written with the other one", () => {
+    expect(pickOne("Research and Development", ["Research & Development", "Sales & Marketing"])).toBe(0);
+    expect(pickOne("Research & Development", ["Sales and Marketing", "Research and Development"])).toBe(1);
+    expect(pickOne("Design & Research", ["Design and Research", "Engineering"])).toBe(0);
+    expect(pickOne("Media and Entertainment", ["Arts&Design", "Media&Entertainment"])).toBe(1);
+    expect(pickOptions("Research and Development\nSales and Marketing", ["Research & Development", "Sales & Marketing", "Legal"])).toEqual(["Research & Development", "Sales & Marketing"]);
+    expect(sameOption("Sales and Marketing", ["Sales & Marketing"])).toBe("Sales & Marketing");
+  });
+  it("still needs the whole option", () => {
+    expect(pickOne("Research & Design", ["Research and Development", "Design"])).toBe(-1);
+  });
+});
