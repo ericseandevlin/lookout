@@ -381,6 +381,36 @@ export function sameMeaning(answer: string, labels: string[]): number {
 }
 
 /**
+ * A city folded the way dedupe folds it (#1830, #2298): the part before a comma or bracket, "NYC" and "New York City" as
+ * "new york", "SF" as "san francisco", "St."/"Ft."/"Mt." spelled out, and a leading "Greater" or trailing "Metro Area" or
+ * "Bay Area" gone. fill.js carries the same.
+ */
+export function cityKey(t: string, strict = false): string {
+  // A bracket note goes. On the answer (strict), what follows a comma must be a state or country, so "Yes, but not now" is no city.
+  const [head, ...tail] = t.replace(/\s*\([^()]*\)\s*$/, "").split(",");
+  if (strict && tail.some((x) => !placeOf(x))) return "";
+  const c = normChoice(head).replace(/\./g, "").replace(/\s+/g, " ").trim();
+  const m = c === "bay area" ? c : c.replace(/^greater (?=\S)/, "").replace(/(?<=\S) (?:bay area|(?:metropolitan|metro) area|metropolitan|metro|area)$/, "");
+  return m
+    .replace(/^(?:nyc|new york city)$/, "new york")
+    .replace(/^sf$/, "san francisco")
+    .replace(/^st (?=\S)/, "saint ")
+    .replace(/^ft (?=\S)/, "fort ")
+    .replace(/^mt (?=\S)/, "mount ");
+}
+
+/**
+ * The one option naming the answer's city, however either writes it, or -1 (#2733): "New York, NY" is "New York City" and
+ * "NYC", "San Francisco, CA" is "SF Bay Area". Two options with that city pick nothing.
+ */
+export function cityOption(answer: string, labels: string[]): number {
+  const a = cityKey(answer, true);
+  if (a.length < 3) return -1;
+  const hits = labels.flatMap((l, i) => (cityKey(l) === a ? [i] : []));
+  return hits.length === 1 ? hits[0] : -1;
+}
+
+/**
  * The one option whose parentheses list the answer as a whole item, or -1: "LinkedIn" is "Job board (LinkedIn, Indeed,
  * etc.)" and "Indeed" is "Online job board (e.g. Indeed, Glassdoor)" (#2634). Two options listing it pick nothing, and a
  * short answer like "Yes", "No" or "Other" never counts. A slash joins items the same way outside brackets, so
@@ -501,6 +531,9 @@ export function pickOne(answer: string, labels: string[]): number {
   // "Immediately" is "ASAP" (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633).
   const meant = sameMeaning(answer, labels);
   if (meant >= 0) return meant;
+  // "New York, NY" is "New York City" or "NYC", "San Francisco" is "SF Bay Area" (#2733).
+  const city = cityOption(answer, labels);
+  if (city >= 0) return city;
   // "LinkedIn" is "Job board (LinkedIn, Indeed, etc.)" (#2634), "Permanent resident" is "Green Card Holder / Permanent Resident" (#2638).
   const listed = listedIn(answer, labels);
   if (listed >= 0) return listed;
