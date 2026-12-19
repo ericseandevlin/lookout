@@ -306,6 +306,12 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
     for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
   });
 
+  it("picks the same option with '&' or 'and' (#2739)", () => {
+    const lists = [["Research & Development", "Sales & Marketing"], ["Sales and Marketing", "Research and Development"], ["Design and Research", "Engineering"], ["Arts&Design", "Media&Entertainment"], ["Research", "Development"]];
+    const answers = ["Research and Development", "Research & Development", "Design & Research", "Media and Entertainment", "Sales and Marketing", "Research & Design", "Research", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickOne(a, labels), `${a} in ${labels.join("|")}`).toBe(pickOne(a, labels));
+  });
+
   it("picks the same option for a city written another way (#2733)", () => {
     const lists = [["New York City", "San Francisco"], ["NYC", "SF", "LA"], ["NYC", "SF Bay Area"], ["New York, NY", "Chicago, IL"], ["Saint Louis", "Kansas City"], ["Greater Boston Area", "Remote"], ["New York City", "NYC"], ["Portland, OR", "Portland, ME"], ["Los Angeles", "Louisiana"], ["Yes, immediately", "No"], ["Austin (Hybrid)", "Dallas (Hybrid)"]];
     const answers = ["New York, NY", "New York", "NYC", "San Francisco, CA", "SF", "New York City", "St. Louis, MO", "Boston, MA", "Portland", "LA", "Bay Area", "Newark, NJ", "Yes, but not now", "Austin, TX", ""];

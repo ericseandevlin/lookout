@@ -292,8 +292,8 @@
    * either way, at a word boundary, closest length first.
    */
   /** Same as compactChoice in fillPlan.ts: "Full time" is "Full-time", "Onsite" is "On-site", whole text only (#1518). "1-2" is never "12" (#1549).
-   * A last word "degree" is not part of it: "Bachelors" is "Bachelor's Degree" (#2522). */
-  const compact = (t) => norm(t).replace(/(\S)\s+degree$/, "$1").replace(/(\d)[\s'".-]+(?=\d)/g, "$1~").replace(/[\s'".-]+/g, "");
+   * A last word "degree" is not part of it: "Bachelors" is "Bachelor's Degree" (#2522). "&" is "and" (#2739). */
+  const compact = (t) => norm(t).replace(/\s*&\s*/g, " and ").replace(/(\S)\s+degree$/, "$1").replace(/(\d)[\s'".-]+(?=\d)/g, "$1~").replace(/[\s'".-]+/g, "");
 
   function pickOptions(content, options) {
     // "Contract" does not start "Contract-to-hire", nor "Temp" "Temp-to-perm": an "X-to-Y" name is another answer (#2726).
