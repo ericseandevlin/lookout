@@ -497,6 +497,21 @@ export function pickOne(answer: string, labels: string[]): number {
 }
 
 /**
+ * The one option a radio group's answer means: the first line pickOne lands on (#2727). pickOptions alone skipped the
+ * other-words rules, so "ASAP" missed "Available immediately" and "Referral" missed "Employee referral" on radios
+ * while a dropdown got them. With no options known, the first line as written. extension/firefox/fill.js carries the same.
+ */
+export function pickRadio(content: string, options: string[] = []): string[] {
+  const lines = content.split(/\n+/).map((t) => t.trim()).filter(Boolean);
+  if (!options.length) return lines.slice(0, 1);
+  for (const line of lines) {
+    const i = pickOne(line, options);
+    if (i >= 0) return [options[i]];
+  }
+  return [];
+}
+
+/**
  * The page text that means an application went through, after Submit (#692). Never a bare "thank you": forms often open
  * with "Thank you for your interest", so a submit that failed validation read as sent. A sentence that starts with once,
  * after, when, if, before, until or upon only says what happens later ("Once your application has been received, we will

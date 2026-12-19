@@ -631,6 +631,17 @@
     return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && sameText(l, answer));
   }
 
+  /** The one option a radio group's answer means: the first line pickOne lands on. Same rule as pickRadio in fillPlan.ts (#2727). */
+  function pickRadio(content, options) {
+    const lines = (content || "").split(/\n+/).map((t) => t.trim()).filter(Boolean);
+    if (!options || !options.length) return lines.slice(0, 1);
+    for (const line of lines) {
+      const i = pickOne(line, options);
+      if (i >= 0) return [options[i]];
+    }
+    return [];
+  }
+
   /** The answer's first number, same as the worker: "$165k" is 165000 (#1168), "$120-150k" is 120000 (#1254), "$120 K" is 120000 (#1585). */
   function numberAnswer(t) {
     // Dots grouped in threes are thousands: "€90.000" is 90000, same as the worker (#1747).
@@ -1058,9 +1069,9 @@
           if (!radio.checked) radio.click();
           return { ok: true, how: "checked 1" };
         }
-        // Radios take one answer: the first line that lands, same as the worker.
+        // Radios take one answer: the first line pickOne lands on, same as the worker (#2727).
         const boxes = boxesFor(group, step.prompt);
-        const picks = pickOptions(step.content, step.options).slice(0, boxes.some((b) => b.type === "radio") ? 1 : undefined);
+        const picks = boxes.some((b) => b.type === "radio") ? pickRadio(step.content, step.options) : pickOptions(step.content, step.options);
         if (!picks.length) return { ok: false, how: "answer matches no option" };
         for (const label of picks) {
           // Exact label first: the loose match alone puts "None of the above" on the "No" box (#632).

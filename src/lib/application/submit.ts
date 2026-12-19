@@ -5,7 +5,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
 import { draftToDocx } from "./docx";
-import { answersBox, checksBox, CONFIRMATION, pickOne, pickOptions, placeName, planFill, uploadLabels, type FillStep } from "./fillPlan";
+import { answersBox, checksBox, CONFIRMATION, pickOne, pickOptions, pickRadio, placeName, planFill, uploadLabels, type FillStep } from "./fillPlan";
 import { letterHeaderFrom, type Template } from "./resumeLayout";
 import { getAutoApplySettings } from "@/lib/apply";
 import { resolve } from "./eeo";
@@ -416,9 +416,9 @@ async function fillOne(page: Page, s: FillStep): Promise<{ ok: boolean; how: str
           ? named
           : page.locator("fieldset, [role=group], [role=radiogroup]").filter({ hasText: s.prompt.slice(0, 60) }).filter({ has: boxes }).last();
       if (s.kind !== "choice" || !(await group.count())) return { ok: false, how: "field not found" };
-      // Radios take one answer: the first line that lands.
+      // Radios take one answer: the first line pickOne lands on, so the other-words rules count as on a select (#2727).
       const radio = (await group.locator("input[type=radio]").count()) > 0;
-      const picks = pickOptions(s.content, s.options).slice(0, radio ? 1 : undefined);
+      const picks = radio ? pickRadio(s.content, s.options) : pickOptions(s.content, s.options);
       if (!picks.length) return { ok: false, how: "answer matches no option" };
       for (const label of picks) {
         const box = group.getByLabel(label, { exact: true }).first();

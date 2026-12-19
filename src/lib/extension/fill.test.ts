@@ -275,6 +275,28 @@ describe("extension fill: choices", () => {
     expect((p.doc.querySelector("#y") as HTMLInputElement).checked).toBe(false);
   });
 
+  it("picks a radio in a named group in other words, as a dropdown does (#2727)", async () => {
+    const cases: [string, string[], string][] = [
+      ["ASAP", ["Available immediately", "In 2 weeks", "In 1 month"], "Available immediately"],
+      ["Remote", ["Fully remote", "Hybrid", "In office"], "Fully remote"],
+      ["On-site", ["Fully remote", "Hybrid", "In office"], "In office"],
+      ["ET", ["Eastern Time", "Central Time", "Pacific Time"], "Eastern Time"],
+      ["Prefer not to say", ["Male", "Female", "Decline to self-identify"], "Decline to self-identify"],
+      ["Referral", ["Employee referral", "Careers page", "Other"], "Employee referral"],
+      ["US citizen", ["U.S. Citizen", "Green card holder", "Visa holder"], "U.S. Citizen"],
+      ["Not applicable", ["Yes", "No", "N/A"], "N/A"],
+      ["Freelance", ["Full-time", "Part-time", "Contractor / Freelance"], "Contractor / Freelance"],
+    ];
+    for (const [content, options, want] of cases) {
+      const radios = options.map((o, i) => `<label><input type="radio" name="g" id="o${i}"> ${o}</label>`).join("");
+      const p = page(`<fieldset><legend>The question</legend>${radios}</fieldset>`);
+      const [r] = await p.fill({ steps: [{ prompt: "The question", kind: "choice", content, options }] });
+      expect(r, content).toMatchObject({ ok: true, how: "checked 1" });
+      const on = options.filter((_, i) => (p.doc.querySelector(`#o${i}`) as HTMLInputElement).checked);
+      expect(on, content).toEqual([want]);
+    }
+  });
+
   it("answers the group named by the question, not a later one whose question starts the same (#720)", async () => {
     const p = page(`<fieldset><legend>Do you require sponsorship? *</legend>
       <label><input type="radio" name="a" id="a-y"> Yes</label><label><input type="radio" name="a" id="a-n"> No</label></fieldset>

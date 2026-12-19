@@ -4,7 +4,7 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {}, schema: {} }));
 vi.mock("playwright-core", () => ({ chromium: { launch: vi.fn() } }));
-import { answersBox, checksBox, pickOne, pickOptions, placeName, placeOf } from "@/lib/application/fillPlan";
+import { answersBox, checksBox, pickOne, pickOptions, pickRadio, placeName, placeOf } from "@/lib/application/fillPlan";
 import { dateAnswer, isPhoneCountry, numberAnswer, numberIn } from "@/lib/application/submit";
 
 /**
@@ -37,11 +37,12 @@ type Rules = {
   placeOf: (t: string) => string | null;
   placeName: (t: string) => string | null;
   pickOptions: (c: string, o: string[]) => string[];
+  pickRadio: (c: string, o: string[]) => string[];
   checksBox: (a: string) => boolean;
   answersBox: (a: string) => boolean;
 };
-const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "degreeOf", "degreeOption", "sameMeaning", "listedIn", "consentOption", "pickOne", "numberAnswer", "numberIn", "dateAnswer"];
-const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, numberIn, dateAnswer, pickOne, pickOptions, checksBox, answersBox, placeOf, placeName };`)() as Rules;
+const NAMES = ["norm", "startsWord", "compact", "sameText", "placeOf", "placeName", "pickOptions", "checksBox", "answersBox", "inRange", "degreeOf", "degreeOption", "sameMeaning", "listedIn", "consentOption", "pickOne", "pickRadio", "numberAnswer", "numberIn", "dateAnswer"];
+const ext = new Function(`${NAMES.map(grab).join("\n")}\nreturn { numberAnswer, numberIn, dateAnswer, pickOne, pickOptions, pickRadio, checksBox, answersBox, placeOf, placeName };`)() as Rules;
 
 describe("fill.js answer rules match the worker's (#1541)", () => {
   it("reads the same number", () => {
@@ -315,6 +316,24 @@ describe("fill.js answer rules match the worker's (#1541)", () => {
       expect(ext.placeOf(t), t).toBe(placeOf(t));
       expect(ext.placeName(t), t).toBe(placeName(t));
     }
+  });
+
+  it("picks the same radio in a named group, other words included (#2727)", () => {
+    const lists = [
+      ["Available immediately", "In 2 weeks", "In 1 month"],
+      ["Fully remote", "Hybrid", "In office"],
+      ["Eastern Time", "Central Time", "Pacific Time"],
+      ["Yes", "No", "I don't wish to answer"],
+      ["Male", "Female", "Decline to self-identify"],
+      ["Employee referral", "Careers page", "Job board", "Other"],
+      ["U.S. Citizen", "Green card holder", "Visa holder"],
+      ["Yes", "No", "Not applicable"],
+      ["Full-time", "Part-time", "Contractor / Freelance"],
+      ["No", "None of the above"],
+    ];
+    const answers = ["ASAP", "Immediately", "Remote", "On-site", "ET", "Prefer not to say", "Referral", "Company website", "US citizen", "N/A", "Freelance", "No", "None", "Nothing here\nYes", "Nothing\nASAP\nRemote", ""];
+    for (const labels of lists) for (const a of answers) expect(ext.pickRadio(a, labels), `${a} in ${labels.join("|")}`).toEqual(pickRadio(a, labels));
+    expect(ext.pickRadio("Free text\nSecond line", [])).toEqual(pickRadio("Free text\nSecond line", []));
   });
 
   it("ticks the same boxes on a select-all question", () => {
