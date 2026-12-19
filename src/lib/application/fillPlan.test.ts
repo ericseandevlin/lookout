@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, cityOption, CONFIRMATION, degreeOf, degreeOption, inRange, listedIn, pickOne, pickOptions, pickRadio, placeName, placeOf, planFill, sameMeaning, scaleOption, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, cityOption, CONFIRMATION, degreeOf, degreeOption, inRange, isPlaceholder, listedIn, pickOne, pickOptions, pickRadio, placeName, placeOf, planFill, sameMeaning, scaleOption, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -1266,6 +1266,27 @@ describe("pickOne: a level on a numbered scale (#2731)", () => {
     expect(scaleOption("Expert", ["4 - Expert"])).toBe(-1);
     // A range is no scale: "0 - 2 years" is a band, read by inRange.
     expect(scaleOption("Two years", ["0 - 2 years", "3 - 5 years"])).toBe(-1);
+  });
+});
+
+describe("pickOne: a numbered scale on a select with a placeholder (#2735)", () => {
+  const levels = ["1 - Beginner", "2 - Intermediate", "3 - Advanced", "4 - Expert"];
+  it("skips the placeholder and keeps the index in the full list", () => {
+    for (const first of ["Select...", "", "Please select", "-- Select --", "Choose one", "Select an option", "Select…"]) {
+      expect(pickOne("Expert", [first, ...levels]), first).toBe(4);
+      expect(pickOne("Beginner", [first, ...levels]), first).toBe(1);
+    }
+    expect(pickOne("Advanced", ["Select...", "1. Beginner", "2. Intermediate", "3. Advanced"])).toBe(3);
+    expect(pickOne("Fluent", ["Select...", "1: Basic", "2: Conversational", "3: Fluent"])).toBe(3);
+    expect(pickOne("Expert", ["Select...", "1) Novice", "2) Proficient", "3) Expert"])).toBe(3);
+  });
+  it("still needs two numbered options, and leaves real options alone", () => {
+    expect(scaleOption("Expert", ["Select...", "4 - Expert"])).toBe(-1);
+    expect(scaleOption("Expert", ["Select...", "Beginner", "2 - Intermediate", "4 - Expert"])).toBe(-1);
+    expect(isPlaceholder("Select...")).toBe(true);
+    expect(isPlaceholder("-- Please select --")).toBe(true);
+    expect(isPlaceholder("Selected candidates")).toBe(false);
+    expect(isPlaceholder("Expert")).toBe(false);
   });
 });
 
