@@ -1347,3 +1347,21 @@ describe("pickOne and pickOptions: '&' is 'and' (#2739)", () => {
     expect(pickOne("Research & Design", ["Research and Development", "Design"])).toBe(-1);
   });
 });
+
+describe("pickOne: a country option led by a flag or dial code (#2741)", () => {
+  it("picks the country", () => {
+    expect(pickOne("United States", ["🇨🇦 Canada (+1)", "🇺🇸 United States (+1)"])).toBe(1);
+    expect(pickOne("Ireland", ["🇬🇧 United Kingdom", "🇮🇪 Ireland"])).toBe(1);
+    expect(pickOne("United States", ["+44 United Kingdom", "+1 United States"])).toBe(1);
+    expect(pickOne("USA", ["(+1) United States", "(+44) United Kingdom"])).toBe(0);
+    expect(pickOne("UK", ["🇺🇸 United States", "🇬🇧 United Kingdom"])).toBe(1);
+    expect(placeOf("🇺🇸 United States (+1)")).toBe("united states");
+    expect(placeOf("+1 United States")).toBe("united states");
+  });
+  it("still tells countries apart and leaves numbers alone", () => {
+    expect(pickOne("Ireland", ["🇬🇧 United Kingdom", "🇺🇸 United States"])).toBe(-1);
+    expect(pickOne("United States", ["+1 United States Minor Outlying Islands", "+44 United Kingdom"])).toBe(-1);
+    expect(placeOf("+1")).toBeNull();
+    expect(pickOne("5 years", ["3-5 years", "6+ years"])).toBe(0);
+  });
+});

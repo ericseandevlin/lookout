@@ -40,6 +40,17 @@ describe("phoneCountry (#1794)", () => {
     expect(countryOption("United Kingdom").test(" United Kingdom (+44)")).toBe(true);
     expect(countryOption("United Kingdom").test("United States")).toBe(false);
   });
+
+  it("an option may lead with a flag or the dial code (#2741)", () => {
+    const us = countryOption("United States");
+    expect(us.test("🇺🇸 United States +1")).toBe(true);
+    expect(us.test("🇺🇸 United States (+1)")).toBe(true);
+    expect(us.test("+1 United States")).toBe(true);
+    expect(us.test("🇺🇸 +1 United States")).toBe(true);
+    expect(us.test("(+1) United States")).toBe(true);
+    expect(us.test("🇺🇲 United States Minor Outlying Islands")).toBe(false);
+    expect(us.test("🇨🇦 Canada +1")).toBe(false);
+  });
 });
 
 describe("more dial codes (#1876)", () => {

@@ -797,6 +797,19 @@ describe("extension fill: custom dropdowns", () => {
     expect((p.doc.querySelector("#cc") as HTMLInputElement).dataset.picked).toBe("United Kingdom +44");
   });
 
+  it("sets the phone's picker when a flag or dial code leads the country (#2741)", async () => {
+    const p = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><input id="cc" role="combobox">`);
+    combobox(p.w, "cc", ["🇺🇸 United States +1", "🇬🇧 United Kingdom +44"]);
+    const log = await p.fill({ steps: [text("Phone", "+44 20 7946 0958")], phoneCountry: "United Kingdom" });
+    expect(log[1]).toEqual({ prompt: "Phone country", ok: true, how: "picked option" });
+    expect((p.doc.querySelector("#cc") as HTMLInputElement).dataset.picked).toBe("🇬🇧 United Kingdom +44");
+    const opts = `<option value="us">+1 United States</option><option value="de">+49 Germany</option>`;
+    const q = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><select id="cc">${opts}</select>`);
+    const sel = await q.fill({ steps: [text("Phone", "+49 30 123456")], phoneCountry: "Germany" });
+    expect(sel[1]).toEqual({ prompt: "Phone country", ok: true, how: "selected" });
+    expect(q.value("#cc")).toBe("de");
+  });
+
   it("selects the packet's country in a native <select>, and says so when it isn't there (#1794)", async () => {
     const opts = `<option value="us">United States</option><option value="de">Germany</option>`;
     const p = page(`<label for="ph">Phone</label><input id="ph"><label for="cc">Country</label><select id="cc">${opts}</select>`);

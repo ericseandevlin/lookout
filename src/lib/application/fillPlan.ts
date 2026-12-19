@@ -68,7 +68,8 @@ const PLACES = new Map(PLACE_GROUPS.flatMap((g) => g.split("|").map((n) => [n, g
  * dots ("NY", "U.S."), so "us", "me", "or" and "in" stay words. "The Netherlands" is "Netherlands".
  */
 export const placeOf = (t: string): string | null => {
-  const raw = t.replace(/[*✱]/g, "").trim();
+  // A flag and a dial code are not part of it: "🇺🇸 United States (+1)" and "+1 United States" are United States (#2741).
+  const raw = t.replace(/[*✱\u{1F1E6}-\u{1F1FF}]/gu, "").trim().replace(/^\(?\+\d{1,4}\)?\s+|\s*\(?\+\d{1,4}\)?$/g, "");
   const key = raw.toLowerCase().replace(/\./g, "").replace(/[,()]/g, " ").replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
   if (key.length <= 3 && !raw.includes(".") && raw !== raw.toUpperCase()) return null;
   return PLACES.get(key) ?? null;
@@ -92,8 +93,9 @@ const startsWord = (a: string, b: string) => !!a && b.startsWith(a) && (b.length
  * hyphen: "Yes - I am authorized" lands on "Yes – I am authorized" or "Yes—I am authorized" (#1277). Latin accents don't
  * count, so "Sao Paulo" lands on "São Paulo" and "Montreal" on "Montréal"; other scripts keep their marks (#2737). fill.js carries the same rule.
  */
+// A flag is not part of it, so "Ireland" is "🇮🇪 Ireland" (#2741).
 const normChoice = (t: string) =>
-  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[*✱]/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
+  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[*✱\u{1F1E6}-\u{1F1FF}]/gu, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[‐‑‒–—―-]\s*/g, " - ").replace(/\s+/g, " ").trim().toLowerCase();
 
 /**
  * The whole text with spaces, hyphens, dashes, apostrophes and dots gone, so "Full time" is "Full-time", "Onsite" is

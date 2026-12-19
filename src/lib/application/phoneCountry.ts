@@ -246,6 +246,7 @@ export const phoneCountryOf = (steps: { prompt: string; content: string }[]) => 
 
 /**
  * An option that is this country: "United Kingdom" or "United Kingdom +44", never "United States Minor Outlying
- * Islands" for United States. Matching source for the worker; the extension builds the same one.
+ * Islands" for United States. A flag or the dial code may lead: "🇬🇧 United Kingdom", "+44 United Kingdom" (#2741).
+ * Matching source for the worker; the extension builds the same one.
  */
-export const countryOption = (name: string) => new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\s*[\\p{L}])`, "iu");
+export const countryOption = (name: string) => new RegExp(`^\\s*(?:(?:[\\u{1F1E6}-\\u{1F1FF}]{2}|\\(?\\+\\d{1,4}\\)?)\\s*){0,2}${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\s*[\\p{L}])`, "iu");
