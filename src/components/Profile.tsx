@@ -238,7 +238,8 @@ export function Profile() {
 
   // A refused save (a pay floor above the jump number) says why and never says "Saved" (#1662).
   const onSave = async () => {
-    if (!(await saveProfile())) return;
+    // An old "Saved at" line next to the refusal reads as if this save went through (walkthrough 12-17, 12-19).
+    if (!(await saveProfile())) return setSavedAt(null);
     setSavedAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
   };
   const closeNote = () => {
@@ -261,7 +262,8 @@ export function Profile() {
   const onNext = async () => {
     setBusy(true);
     try {
-      if (!(await saveProfile())) return;
+      // An old "Saved at" line next to the refusal reads as if this save went through (walkthrough 12-17, 12-19).
+    if (!(await saveProfile())) return setSavedAt(null);
       await next.run();
     } catch (e) {
       fail(e);

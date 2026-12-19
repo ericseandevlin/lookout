@@ -554,6 +554,15 @@ describe("addByUrl (#379)", () => {
     await expect(addByUrl(searchId, URL_A)).rejects.toThrow("That address isn't allowed");
   });
 
+  it("says the posting is gone when a closed job lands on the board's list with ?error=true (walkthrough 12-19)", async () => {
+    const board = "https://job-boards.greenhouse.io/acme?error=true";
+    redirects.set(URL_A, board);
+    pages.set(board, posting());
+    await expect(addByUrl(searchId, URL_A)).rejects.toThrow("That page is gone. The posting may have closed.");
+    expect(await runRow()).toMatchObject({ status: "failed", error: "That page is gone. The posting may have closed." });
+    expect(completeJSON).not.toHaveBeenCalledWith(expect.objectContaining({ name: "score" }));
+  });
+
   it("records an error when the page isn't a posting", async () => {
     pages.set(URL_A, posting());
     replies.score = () => ({ finds: [] });

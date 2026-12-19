@@ -9,7 +9,7 @@ import { findPay, foreignPayOnly, type Pay } from "@/lib/ai/pay";
 import { APPLICATION_STATUSES, type RunReport, type RunTally, type SearchProfile } from "@/lib/db/schema";
 import { ensureSearchProfile, loadRawInputs, renderSearchProfile } from "./searchProfile";
 import { buildTips, emptyTally } from "./report";
-import { doneStep } from "./runOutcome";
+import { doneStep, GONE_LINK } from "./runOutcome";
 import { autoQueue } from "@/lib/apply";
 import { completeJSON, emptyUsage, type Usage } from "@/lib/ai/llm";
 import { traceAs } from "@/lib/ai/trace";
@@ -22,7 +22,7 @@ import { findEventsIfDue } from "./networking";
 import { featureOn } from "@/lib/features";
 import { discoverRfp } from "./rfp";
 import { jobKey } from "@/lib/extension/match";
-import { CLOSED_NOTE_SQL, repostedNote } from "./linkState";
+import { boardSaysClosed, CLOSED_NOTE_SQL, repostedNote } from "./linkState";
 import { dayKey } from "@/lib/spend";
 import { env } from "@/lib/env";
 import { BRAND } from "@/lib/brand";
@@ -347,8 +347,9 @@ Read the resume before you write a reason it may not fit. Never claim a gap the 
  * roles" and counted as today's search (#920).
  */
 /** The progress line for one scoring batch. "of 12" keeps "postings 1 to 4" from reading as a 1-to-4 score (#2349). */
+// "Pages", not "postings": a page is only a posting once the scorer says so, and the report says how many were (walkthrough 12-19).
 export const scoringStep = (start: number, size: number, total: number) =>
-  `Scoring ${total === 1 ? "the posting" : size === 1 ? `posting ${start + 1} of ${total}` : `postings ${start + 1} to ${start + size} of ${total}`} against your profile`;
+  `Scoring ${total === 1 ? "the page" : size === 1 ? `page ${start + 1} of ${total}` : `pages ${start + 1} to ${start + size} of ${total}`} against your profile`;
 
 export async function scorePages(ctx: Context, pages: Page[], usage: Usage, report?: Report, strict = false): Promise<ScoredT[]> {
   const out: ScoredT[] = [];
@@ -867,7 +868,7 @@ export async function discover(searchId: string, trigger: "scheduled" | "manual"
     if (more.length) opened.push(...(await fetchAll(more, report)));
     const landed = uniquePages(opened, ctx.knownUrls);
     const pages = landed.pages;
-    await report(75, `Read ${pages.length} ${pages.length === 1 ? "posting" : "postings"}`);
+    await report(75, `Read ${pages.length} ${pages.length === 1 ? "page" : "pages"}`);
     const scored = await scorePages(ctx, pages, usage, report);
     await report(97, "Saving new finds");
     const { newFinds, ...tally } = await save(ctx, scored, "agent");
@@ -925,8 +926,10 @@ export async function addByUrl(searchId: string, url: string) {
     const ctx = await loadContext(searchId);
     let page: Page;
     try {
-      const { url: finalUrl, html } = await fetchPage(url);
+      const { url: finalUrl, html, redirects } = await fetchPage(url);
       page = { url: finalUrl, text: pageText(html, 12000), pay: findPay(html) };
+      // A closed Greenhouse or Workable job lands on the company's job list, which is not "not a job posting" (walkthrough 12-19).
+      if (boardSaysClosed(finalUrl, redirects)) throw new FetchError(GONE_LINK);
     } catch (e) {
       throw new Error(e instanceof FetchError ? e.message : "Couldn't load that page");
     }

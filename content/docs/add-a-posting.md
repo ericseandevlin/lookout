@@ -4,7 +4,7 @@ section: app
 group: Finds
 order: 7
 description: Found a role yourself? Paste its link and {brand} reads it, scores it and adds it to your board.
-updated: 2026-12-15
+updated: 2026-12-19
 ---
 
 You can add any posting you find, and {brand} treats it like one it found.
@@ -17,9 +17,10 @@ You can add any posting you find, and {brand} treats it like one it found.
 
 A panel shows **Adding your link** while {brand} opens the page and scores it. When it's done, you'll see one of these:
 
-- **Added**, with the role and company. It's on your board.
+- **Posting added to your board.** It has a green dot.
 - **That posting is already on your board.**
 - **That page didn't look like a job posting.** Nothing was added.
+- **That page is gone. The posting may have closed.** Nothing was added.
 - **Couldn't add that link.** Try again later, or try the link from the company's own careers page.
 
 ## Good to know

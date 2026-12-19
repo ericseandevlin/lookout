@@ -56,6 +56,7 @@ ${STORY_RULES}
 - Never make the whole question "Have you done X?" or another yes or no question.
 - After an answer that claims something, follow up to get what a recruiter needs: their exact part (led it or was on the team), the scope (budget, team size, how many), and a number for the result. Ask only for what is still missing. Use "follow_up" and keep the same topic.
 - When the topic has their part, the scope and a number, or follow-ups left is 0, move to a new topic with "new_topic".
+- When an answer says they haven't done something ("I never did food", "no union sites"), that topic is closed: never ask about it again in any words, even when it is a priority keyword. If that answer also asks you something, answer it first, in one short sentence, then move to a new topic.
 - Never ask about a topic in the "never ask again" list or one already covered. Never ask about pay, health, family, age or other protected traits.
 - If no real gap is left, return "done".
 - why: the evidence only, in one short clause: which finds ask for it, named by title and company, never by their number in the list. The person already knows the resume doesn't show it; that is why you ask. Never say what the resume or profile lacks, and never repeat the question. Speak to the person: "the role you want", never "the role they want". For a priority keyword, why is "The job you're applying to asks for <keyword>." Never write "priority keyword": that is our word, not theirs (#1662).

@@ -11,7 +11,7 @@ export function EeoSection({ d, act }: { d: Detail; act: Act }) {
   if (!d.eeoConsent)
     return (
       <div style={{ ...card, ...muted }}>
-        This form has {qs.length} voluntary EEO question{qs.length === 1 ? "" : "s"} (gender, race, veteran and disability status). {BRAND.name} leaves them blank. To have {BRAND.name} answer them from your own answers, set them up in <Link href="/profile/application">Profile › Application answers</Link>.
+        This form has {qs.length} voluntary EEO question{qs.length === 1 ? "" : "s"} (gender, race, veteran and disability status). {BRAND.name} leaves them blank. To have {BRAND.name} answer them from your own answers, set them up in <Link href="/profile/application">Search profile › Application answers</Link>.
       </div>
     );
   return (

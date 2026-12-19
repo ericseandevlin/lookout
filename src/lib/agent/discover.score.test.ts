@@ -149,8 +149,8 @@ describe("profileBlock (#1531, #2151)", () => {
 
 describe("scoringStep (#2349)", () => {
   it("names the batch out of the total, so it never reads as a 1-to-4 score", () => {
-    expect(scoringStep(0, 4, 12)).toBe("Scoring postings 1 to 4 of 12 against your profile");
-    expect(scoringStep(12, 1, 13)).toBe("Scoring posting 13 of 13 against your profile");
-    expect(scoringStep(0, 1, 1)).toBe("Scoring the posting against your profile");
+    expect(scoringStep(0, 4, 12)).toBe("Scoring pages 1 to 4 of 12 against your profile");
+    expect(scoringStep(12, 1, 13)).toBe("Scoring page 13 of 13 against your profile");
+    expect(scoringStep(0, 1, 1)).toBe("Scoring the page against your profile");
   });
 });
