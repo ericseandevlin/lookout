@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksBox, CONFIRMATION, degreeOf, degreeOption, inRange, listedIn, pickOne, pickOptions, placeName, placeOf, planFill, sameMeaning, sameOption, uploadLabels } from "./fillPlan";
+import { checksBox, CONFIRMATION, degreeOf, degreeOption, inRange, listedIn, pickOne, pickOptions, pickRadio, placeName, placeOf, planFill, sameMeaning, sameOption, uploadLabels } from "./fillPlan";
 
 const item = (o: Partial<Parameters<typeof planFill>[0][number]>) => ({ id: "i", kind: "answer" as const, prompt: "Q", required: true, fieldType: "text", options: null, approvedVersionId: null, ...o });
 
@@ -274,6 +274,30 @@ describe("pickOne (#695)", () => {
     expect(pickOne("They/them", ["She/her", "He/him"])).toBe(-1);
     expect(pickOne("Maybe", ["Yes", "No"])).toBe(-1);
     expect(pickOne("Yes", [])).toBe(-1);
+  });
+});
+
+describe("pickRadio (#2727)", () => {
+  it("picks a radio in other words, as a dropdown does", () => {
+    expect(pickRadio("ASAP", ["Available immediately", "In 2 weeks"])).toEqual(["Available immediately"]);
+    expect(pickRadio("Immediately", ["Available immediately", "In 2 weeks"])).toEqual(["Available immediately"]);
+    expect(pickRadio("Remote", ["Fully remote", "Hybrid", "In office"])).toEqual(["Fully remote"]);
+    expect(pickRadio("On-site", ["Fully remote", "Hybrid", "In office"])).toEqual(["In office"]);
+    expect(pickRadio("ET", ["Eastern Time", "Pacific Time"])).toEqual(["Eastern Time"]);
+    expect(pickRadio("Prefer not to say", ["Yes", "No", "I don't wish to answer"])).toEqual(["I don't wish to answer"]);
+    expect(pickRadio("Referral", ["Employee referral", "Careers page", "Other"])).toEqual(["Employee referral"]);
+    expect(pickRadio("Company website", ["Employee referral", "Careers page", "Other"])).toEqual(["Careers page"]);
+    expect(pickRadio("US citizen", ["U.S. Citizen", "Green card holder"])).toEqual(["U.S. Citizen"]);
+    expect(pickRadio("Not applicable", ["Yes", "No", "N/A"])).toEqual(["N/A"]);
+    expect(pickRadio("Freelance", ["Full-time", "Contractor / Freelance"])).toEqual(["Contractor / Freelance"]);
+  });
+
+  it("takes the first line that lands, one pick only", () => {
+    expect(pickRadio("Nothing here\nNo\nYes", ["Yes", "No"])).toEqual(["No"]);
+    expect(pickRadio("No", ["No", "None of the above"])).toEqual(["No"]);
+    expect(pickRadio("Something else", ["Yes", "No"])).toEqual([]);
+    expect(pickRadio("Free text\nSecond", [])).toEqual(["Free text"]);
+    expect(pickRadio("", ["Yes"])).toEqual([]);
   });
 });
 
