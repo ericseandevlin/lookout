@@ -345,12 +345,15 @@ const SAME_MEANING: RegExp[] = [
   /^(?:(?:(?:employee|staff|internal|friend|colleague|personal|team member) )?referral(?: (?:from|by) (?:an? |my )?(?:employee|friend|colleague|current employee|team member))?|referred(?: by (?:an? |my )?(?:employee|friend|colleague|current employee|team member))?)$/,
   // The employer's own site: "Company website", "Careers page", "Career site", "Our website", "Corporate website" (#2683).
   /^(?:(?:the |our )?(?:company(?:'s)?|corporate|employer(?:'s)?) (?:website|web site|site|careers? (?:page|site|website|portal))|(?:the |our )?careers? (?:page|site|website|portal)|our (?:website|web site|site))$/,
+  // A US citizen in any of its words: "US citizen", "U.S. Citizen", "I am a US citizen", "United States citizen", "American
+  // citizen", "Citizen of the United States" (#2720). Not "U.S. Citizen or Permanent Resident", nor "Non-US citizen".
+  /^(?:(?:i am|i'm) (?:an? )?)?(?:(?:us|u s|usa|united states|american) citizen(?:ship)?|citizen of the (?:us|u s|usa|united states(?: of america)?))$/,
 ];
 
 /**
  * The one option that says what the answer says in other words, or -1: "Immediately" is "ASAP" or "Available immediately"
  * (#2632), "Remote" is "Fully remote" and "On-site" is "In office" (#2633), "ET" is "Eastern Time" (#2640), "Prefer not to say" is
- * "I don't wish to answer" (#2644), "Referral" is "Employee referral" and "Company website" is "Careers page" (#2683). Whole
+ * "I don't wish to answer" (#2644), "Referral" is "Employee referral" and "Company website" is "Careers page" (#2683), "US citizen" is "Citizen of the United States" (#2720). Whole
  * answer and whole option only, and only one option may say it.
  */
 export function sameMeaning(answer: string, labels: string[]): number {
