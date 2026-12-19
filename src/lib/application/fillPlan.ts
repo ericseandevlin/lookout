@@ -457,6 +457,18 @@ export function degreeOption(answer: string, labels: string[]): number {
 }
 
 /**
+ * The option on a numbered scale whose words are the answer, or -1 (#2731): "Expert" is "4 - Expert" and "Advanced" is
+ * "3. Advanced". Only when every option starts with its own number and a dash, dot, colon or bracket, so a list where
+ * some options happen to start with a number is left alone. A number answer goes by the number, before this.
+ */
+export function scaleOption(answer: string, labels: string[]): number {
+  const words = labels.map((l) => /^\d{1,2} ?(?:-|[.:)]) ?([a-z].*)$/.exec(normChoice(l))?.[1]);
+  if (labels.length < 2 || words.some((w) => !w) || /^\d/.test(normChoice(answer))) return -1;
+  const [hit] = pickOptions(answer, words as string[]);
+  return hit == null ? -1 : words.indexOf(hit);
+}
+
+/**
  * The index of the one option a dropdown answer means, or -1 (#695): exact text, then the pickOptions rule, then the
  * long-label match (first 80 characters). A plain prefix put "No" on "None of the above" (#644).
  * extension/firefox/fill.js carries the same rule.
@@ -492,6 +504,9 @@ export function pickOne(answer: string, labels: string[]): number {
   // "LinkedIn" is "Job board (LinkedIn, Indeed, etc.)" (#2634), "Permanent resident" is "Green Card Holder / Permanent Resident" (#2638).
   const listed = listedIn(answer, labels);
   if (listed >= 0) return listed;
+  // "Expert" is "4 - Expert" on a numbered scale (#2731).
+  const scaled = scaleOption(answer, labels);
+  if (scaled >= 0) return scaled;
   const same = (x: string, y: string) => !!x && !!y && (x === y || x.startsWith(y.slice(0, 80)) || y.startsWith(x.slice(0, 80)));
   return labels.findIndex((l) => Math.min(a.length, norm(l).length) >= 80 && same(norm(l), a));
 }
