@@ -472,6 +472,14 @@ describe("runFill (#385)", () => {
     expect(["Dozens of projects", "decades of experience", "5 years and 3 months", "Between 150 and 170k"].map(numberAnswer)).toEqual(["", "", "5", "150000"]);
   });
 
+  it("reads a half written with a slash (#2716)", () => {
+    expect(["8 1/2 years", "1 1/2 years", "8-1/2 years", "1/2 year", "8 1/2"].map(numberAnswer)).toEqual(["8.5", "1.5", "8.5", "0.5", "8.5"]);
+    expect(numberIn("8 1/2 years", "How many years of experience do you have?")).toBe("8.5");
+    expect(numberIn("1 1/2 years", "Months of experience")).toBe("18");
+    // A date or a fraction that is not a half stays as it was.
+    expect(["1/2/2027", "12 1/2/2027", "3/4 year", "21/2"].map(numberAnswer)).toEqual(["1", "12", "3", "21"]);
+  });
+
   it("reads a lone decimal comma as a decimal point (#2118)", () => {
     expect(["7,5", "1,5 years", "$85,50 per hour", "€ 1,5k", "$150,000", "90.000,00 €", "$120,000 - 150k"].map(numberAnswer)).toEqual(["7.5", "1.5", "85.50", "1500", "150000", "90000", "120000"]);
   });
